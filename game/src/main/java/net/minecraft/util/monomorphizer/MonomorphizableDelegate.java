@@ -18,9 +18,9 @@ public abstract class MonomorphizableDelegate<Interface, Target extends Interfac
 
    protected MonomorphizableDelegate(final Target target) {
       this.target = target;
-      this.delegateTemplate = (MonomorphicDelegateTemplate<Target>)TEMPLATES.computeIfAbsent(
-         this.getClass(), MonomorphizableDelegate::validateAndCreateTemplate
-      );
+      // Eagler: the browser cannot define hidden classes, so the polymorphic
+      // delegate is used and no template is built.
+      this.delegateTemplate = null;
    }
 
    private static MonomorphicDelegateTemplate<?> validateAndCreateTemplate(final Class<?> delegateClass) {
@@ -64,7 +64,7 @@ public abstract class MonomorphizableDelegate<Interface, Target extends Interfac
    }
 
    public Interface makeMonomorphic(final Lookup lookup) {
-      if (SharedConstants.DEBUG_DISABLE_RUNTIME_MONOMORPHIZATION) {
+      if (SharedConstants.DEBUG_DISABLE_RUNTIME_MONOMORPHIZATION || this.delegateTemplate == null) {
          return this.asInterface();
       } else if (!lookup.lookupClass().isNestmateOf(this.target.getClass())) {
          throw new IllegalArgumentException("lookup must be a nestmate of " + this.target.getClass());

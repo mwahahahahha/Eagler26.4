@@ -74,8 +74,8 @@ public class SystemReport {
       this.setDetail("Memory (heap)", () -> printMemoryUsage(ManagementFactory.getMemoryMXBean().getHeapMemoryUsage()));
       this.setDetail("Memory (non-heap)", () -> printMemoryUsage(ManagementFactory.getMemoryMXBean().getNonHeapMemoryUsage()));
       this.setDetail("CPUs", () -> String.valueOf(Runtime.getRuntime().availableProcessors()));
-      this.ignoreErrors("hardware", () -> this.putHardware(SystemInfoFactory.create()));
-      this.ignoreErrors("software", () -> this.putSoftware(SystemInfoFactory.create()));
+      // Eagler: OSHI has no browser backend. The crash report keeps the JVM and
+      // memory details and skips the hardware/software probe.
       this.setDetail("JVM Flags", () -> printJvmFlags(arg -> arg.startsWith("-X")));
       this.setDetail("Debug Flags", () -> printJvmFlags(arg -> arg.startsWith("-D" + debugFlagPrefix)));
    }
