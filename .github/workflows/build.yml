@@ -36,8 +36,9 @@ env:
   # room for the Gradle daemon, Node and the OS; the linker rejects < 8 GiB.
   EAGLER_LINK_HEAP_MIB: "10240"
   EAGLER_SERVER_LINK_HEAP_MIB: "10240"
-  # Keep Node inside a predictable heap while it brotli-compresses ~120 MB images.
-  NODE_OPTIONS: "--max-old-space-size=3072"
+  # NODE_OPTIONS is deliberately not global: the standalone link cache treats it
+  # as an untracked runtime option and then never stores or reuses a receipt.
+  # It is set on the packaging step that runs Brotli.
   # One Gradle JVM at a time: the linker scripts start their own.
   GRADLE_OPTS: "-Dorg.gradle.daemon=false"
   EAGLER_TARGET_MINECRAFT: "26.4"
@@ -52,6 +53,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java
+        id: java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -65,6 +67,19 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+
+      # The TeaVM links dominate the build. Their content receipts live under
+      # build/generated; persist them so an unchanged tree skips the relink.
+      - name: Restore the TeaVM link cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            target_teavm_wasm_gc/build/generated/teavm/wasm-gc
+            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc
+            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc
+          key: teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-${{ hashFiles('game/src/main/java/**', 'platform/**', 'platform-teavm/**', 'teavm-compat/**', 'wasm-toolchain/**', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+          restore-keys: |
+            teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-
 
       - name: Report machine and build plan
         run: |
@@ -114,6 +129,8 @@ jobs:
         run: node wasm-toolchain/link-server-standalone.js
 
       - name: Assemble hosted web build
+        env:
+          NODE_OPTIONS: "--max-old-space-size=3072"
         run: |
           ./gradlew :target_lwjgl_desktop:buildAssetsEPK \
             --no-daemon --console=plain \

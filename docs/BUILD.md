@@ -245,5 +245,37 @@ must keep the three roots and the full-graph analysis per root.
 - a separate manual job can link the JavaScript client, but it never replaces
   the Wasm artifacts.
 
-The workflow parses as valid YAML and its commands match this repository. It has
-not been executed on GitHub's runners from here.
+The workflow parses as valid YAML and its commands match this repository.
+
+### 9.1 Measured runner timing
+
+First run on `ubuntu-latest` (4 vCPU, 16 GiB), 2026-12-09, from the imported
+workspace:
+
+| Step | Time |
+| --- | --- |
+| Import the pinned workspace | 18 s |
+| Java compile (4 modules) | 92 s |
+| WasmGC client link | 18 min and still running when this was written |
+
+The Java side is not the bottleneck. The TeaVM links are.
+
+### 9.2 Changes that cut rerun time
+
+- `gradle/actions/setup-gradle@v4` caches the Gradle User Home, including the
+  local build cache. A rerun with the same inputs restores the compiled classes
+  instead of compiling them again.
+- `actions/cache` stores the linker's content receipts and outputs under
+  `target_teavm_wasm_gc{,_mesh,_server}/build/generated/teavm/wasm-gc`. The
+  linker rehashes every input and output before it reuses a receipt, so a stale
+  entry cannot produce a wrong client. On an unchanged tree the link step prints
+  `content cache HIT` and returns in seconds instead of 15-30 minutes.
+- `NODE_OPTIONS` is deliberately not a global environment variable. The link
+  cache treats it as an untracked runtime option, and then it never writes or
+  reuses a receipt. It is set only on the Brotli packaging step.
+- Brotli stays at quality 11 for release artifacts. For a quick package, set
+  `EAGLER_BROTLI_QUALITY=9`; the payload is a little larger and the packaging is
+  much faster.
+
+The cache hit itself must still be observed on a second run. The first run that
+restores a cache still links once, because no earlier run saved a receipt.
