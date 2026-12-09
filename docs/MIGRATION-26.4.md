@@ -14,7 +14,8 @@ with measured numbers. It is not a plan.
 | Delta re-applied to 26.4 | Done: 3-way merge, 354 conflicts in 168 files, 0 tool failures |
 | 26.4 tree installed as the default source | **No.** The merged tree does not compile yet, so `game/src/main/java` stays on the verified 26.2 sources |
 | 26.2 build after the changes | Verified: `:game:compileJava` succeeds on a 3.9 GiB machine (see `docs/BUILD.md`) |
-| Playable 26.4 HTML | **Not produced** |
+| Browser renderer port | **Not implemented.** 26.4 moved the GPU types and moved shaders to SPIR-V via native shaderc (section 3.3). No browser-side GLSL-to-SPIR-V path exists in this workspace. |
+| Playable 26.4 HTML | **Not produced.** No client of either version can be linked on this host: the JavaScript link is killed at 5.9 GiB and the Wasm link needs 8-12.5 GiB. |
 
 The merged 26.4 tree is generated at `.mc-port-cache/26.4-port/game-java` and is
 git-ignored on purpose: it contains 354 unresolved merge conflicts and Mojang
@@ -110,11 +111,49 @@ Added:
 - `com.mojang.blaze3d.vertex.SectionBufferBuilder`, `PulledFormats`
 - `com.mojang.blaze3d.buffers.DynamicGpuData`, `DynamicGpuDataStorage(Mapped|NonMapped)`
 
-This is the decisive change for Eaglercraft. The browser backends in
-`platform-teavm` (`WebGL2Backend`, `WebGL2Device`, `WebGL2RenderPass`,
-`WebGL2CommandEncoder`, `WebGL2Buffer`, `WebGPU*`) implement the interfaces that
-26.4 deleted. They must be re-implemented against the new pipeline API. That is
-new engine work, not a signature update.
+The classes were not deleted. They moved into a new package root,
+`com.mojang.renderpearl`:
+
+| 26.2 | 26.4 |
+| --- | --- |
+| `com.mojang.blaze3d.systems.GpuDevice` (class) | `com.mojang.renderpearl.api.device.GpuDevice` (interface) |
+| `com.mojang.blaze3d.buffers.GpuBuffer` | `com.mojang.renderpearl.api.buffers.GpuBuffer` |
+| `com.mojang.blaze3d.systems.CommandEncoder` | `com.mojang.renderpearl.api.commands.CommandEncoder` |
+| `com.mojang.blaze3d.systems.GpuDeviceBackend` | `com.mojang.renderpearl.backend.api.GpuDeviceBackend` |
+| `com.mojang.blaze3d.opengl.*` | `com.mojang.renderpearl.backend.opengl.*` |
+| `com.mojang.blaze3d.pipeline.BindGroupLayout` etc. | `com.mojang.renderpearl.api.pipeline.*` |
+
+So the move itself is mechanical. The shader path is not; see 3.3.
+
+### 3.3 Shaders now go through SPIR-V, compiled by shaderc
+
+This is the decisive change for Eaglercraft.
+
+- `com.mojang.blaze3d.pipeline.PipelineBuilder` compiles every
+  `RenderPipeline`'s GLSL with `GlslCompiler.compileToSpv(...)`, uploads the
+  result with `GpuDevice.createSpvModule(...)`, then reflects the SPIR-V
+  interface variables to build vertex bindings.
+- `GlslCompiler` calls `org.lwjgl.util.shaderc.Shaderc` - a **native** shaderc
+  library loaded through LWJGL/JNI.
+- WebGL2 accepts GLSL ES 3.00 sources, not SPIR-V. A browser has no shaderc, and
+  TeaVM cannot load a native LWJGL library.
+
+A browser backend therefore needs one of these, none of which is a rename:
+
+1. **Build-time SPIR-V plus a SPIR-V-to-GLSL ES translator.** Compile every
+   shader and define-variant offline, then translate at runtime with a pure-Java
+   recompiler. Mojang's `renderpearl.backend.opengl.GlPipelineRecompiler` is a
+   Java starting point, but the define matrix and the reflection step still need
+   work.
+2. **A Java or Wasm GLSL-to-SPIR-V front end** (for example a glslang build) on
+   the TeaVM classpath. Large, and slow to compile at boot.
+3. **A browser-specific pipeline path** that bypasses `PipelineBuilder` and
+   compiles GLSL directly, while keeping the 26.4 draw and reflection contracts.
+
+31 files in `platform-teavm` reference the moved GPU types today
+(`WebGL2Backend/Device/RenderPass/CommandEncoder/Buffer`, `WebGPU*`,
+`PlatformRuntime`). They must be reattached to `com.mojang.renderpearl.backend.api`
+and given a shader path that works without shaderc.
 
 ### 3.2 Library changes (from Mojang's version JSON)
 
@@ -186,10 +225,11 @@ These are semantic decisions about changed engine code, not whitespace noise.
 
 ## 5. What still blocks a working 26.4 client
 
-1. **Browser renderer rewrite.** `platform-teavm` must implement the new
-   `PipelineBuilder`/`GlslCompiler`/`PipelineCache` model for WebGL2 and the SDL
-   window/event model instead of GLFW. The current backend compiles against
-   deleted types, so it cannot build until this is written.
+1. **Browser renderer and shader path.** `platform-teavm` must implement
+   `com.mojang.renderpearl.backend.api.GpuDeviceBackend` (the types moved, and
+   `GpuDevice` became an interface) and supply a shader path that does not need
+   native shaderc (section 3.3). The SDL window/event model replaces GLFW on the
+   desktop side only, which Eaglercraft already replaces with DOM events.
 2. **Resolve 354 conflicts** in 168 files, with the 26.4 side as the base and
    the Eaglercraft behaviour preserved.
 3. **Repair call sites** for the 328 deleted and 20 vanished classes. A compile

@@ -102,6 +102,9 @@ tree every 250 ms.
 | Incremental (one touched file) | 10.3 s | 483 MiB |
 | Incremental + configuration cache reuse | 6.7 s | 434 MiB |
 | First ever run, including dependency downloads | 164.5 s | 2,473 MiB |
+| JS client link, 2.6 GiB heap | failed after 271.8 s (`OutOfMemoryError`) | 3,631 MiB |
+| JS client link, 5.8 GiB heap | failed after 127.9 s (`OutOfMemoryError`) | 5,872 MiB |
+| JS client link, 7 GiB heap | failed after 126.4 s (daemon killed by the OS) | 5,880 MiB |
 
 What this shows:
 
@@ -213,6 +216,14 @@ must keep the three roots and the full-graph analysis per root.
   the explicit link commands in section 3.
 - A full Wasm link cannot run on a host with less than 8 GiB free. The verified
   Java compilation path is the part that fits a small machine.
+- The JavaScript client was also attempted here, three times. It reached a 5.9 GiB
+  peak and was then killed by the OS (heap limits 2.6, 5.8 and 7 GiB; the third
+  run lost the Gradle daemon at the same point). That is a hard ceiling of this
+  host, not a project setting: `docs/build-metrics.jsonl` records exit code 1 for
+  each attempt. No browser client, JavaScript or WebAssembly, can be linked on a
+  machine that kills the linker at 5.9 GiB.
+- Therefore the playable HTML was not produced here. The workflow in
+  `.github/workflows/build.yml` exists to run the same link on a 16 GiB runner.
 
 ## 9. CI
 
