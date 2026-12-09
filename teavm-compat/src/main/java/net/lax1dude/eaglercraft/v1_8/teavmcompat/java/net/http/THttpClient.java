@@ -22,6 +22,13 @@ public abstract class THttpClient {
 	public void close() {
 	}
 
+	public void shutdownNow() {
+	}
+
+	public TWebSocket$Builder newWebSocketBuilder() {
+		throw new UnsupportedOperationException("no java.net.http WebSocket in the browser runtime");
+	}
+
 	public java.util.concurrent.CompletableFuture sendAsync(THttpRequest request, THttpResponse$BodyHandler handler) {
 		throw new UnsupportedOperationException("no java.net.http HTTP client in the browser runtime");
 	}
