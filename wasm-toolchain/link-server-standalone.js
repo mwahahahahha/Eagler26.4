@@ -147,12 +147,12 @@ withOperationLock(path.join(generated, "standalone-link-cache"), cacheOwner => {
   // while allowing strict missing-class validation to remain enabled.
   programClasspath.push(
     findGradleModuleJar("com.mojang", "jtracy", "1.0.37", "jtracy-1.0.37.jar"),
-    findGradleModuleJar("io.netty", "netty-transport-classes-epoll", "4.2.15.Final",
-        "netty-transport-classes-epoll-4.2.15.Final.jar"),
-    findGradleModuleJar("io.netty", "netty-transport-classes-kqueue", "4.2.15.Final",
-        "netty-transport-classes-kqueue-4.2.15.Final.jar"),
-    findGradleModuleJar("io.netty", "netty-transport-native-unix-common", "4.2.15.Final",
-        "netty-transport-native-unix-common-4.2.15.Final.jar"),
+    findGradleModuleJar("io.netty", "netty-transport-classes-epoll", "4.2.19.Final",
+        "netty-transport-classes-epoll-4.2.19.Final.jar"),
+    findGradleModuleJar("io.netty", "netty-transport-classes-kqueue", "4.2.19.Final",
+        "netty-transport-classes-kqueue-4.2.19.Final.jar"),
+    findGradleModuleJar("io.netty", "netty-transport-native-unix-common", "4.2.19.Final",
+        "netty-transport-native-unix-common-4.2.19.Final.jar"),
   );
   fs.writeFileSync(classpathFile, `${programClasspath.join("\n")}\n`);
 

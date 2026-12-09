@@ -161,12 +161,12 @@ withOperationLock(path.join(generated, "standalone-link-cache"), cacheOwner => {
     // Keep strict validation enabled and provide only the small Java API jars;
     // no native classifier is linked or executed in the browser.
     programClasspath.push(
-      findGradleModuleJar("io.netty", "netty-transport-classes-epoll", "4.2.15.Final",
-          "netty-transport-classes-epoll-4.2.15.Final.jar"),
-      findGradleModuleJar("io.netty", "netty-transport-classes-kqueue", "4.2.15.Final",
-          "netty-transport-classes-kqueue-4.2.15.Final.jar"),
-      findGradleModuleJar("io.netty", "netty-transport-native-unix-common", "4.2.15.Final",
-          "netty-transport-native-unix-common-4.2.15.Final.jar"),
+      findGradleModuleJar("io.netty", "netty-transport-classes-epoll", "4.2.19.Final",
+          "netty-transport-classes-epoll-4.2.19.Final.jar"),
+      findGradleModuleJar("io.netty", "netty-transport-classes-kqueue", "4.2.19.Final",
+          "netty-transport-classes-kqueue-4.2.19.Final.jar"),
+      findGradleModuleJar("io.netty", "netty-transport-native-unix-common", "4.2.19.Final",
+          "netty-transport-native-unix-common-4.2.19.Final.jar"),
     );
   }
   fs.writeFileSync(classpathFile, `${programClasspath.join("\n")}\n`);
