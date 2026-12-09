@@ -68,15 +68,18 @@ jobs:
           node-version: "24"
           cache: npm
 
-      # The TeaVM links dominate the build. Their content receipts live under
-      # build/generated; persist them so an unchanged tree skips the relink.
+      # The TeaVM links dominate the build. Cache the verified receipts in
+      # wasm-toolchain/generated and the hashed artifacts in the wasm-gc-standalone
+      # directories. On a hit the code is not relinked, and the script still
+      # installs the artifact into wasm-gc for the deploy step.
       - name: Restore the TeaVM link cache
         uses: actions/cache@v4
         with:
           path: |
-            target_teavm_wasm_gc/build/generated/teavm/wasm-gc
-            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc
-            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc
+            wasm-toolchain/generated
+            target_teavm_wasm_gc/build/generated/teavm/wasm-gc-standalone
+            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc-standalone
+            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc-standalone
           key: teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-${{ hashFiles('game/src/main/java/**', 'platform/**', 'platform-teavm/**', 'teavm-compat/**', 'wasm-toolchain/**', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
           restore-keys: |
             teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-
