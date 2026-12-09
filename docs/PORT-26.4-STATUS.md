@@ -154,3 +154,35 @@ membership and CRC32. The archive is at
 `target_teavm/build/web/assets.epk` before a browser run, or download the
 `assets-epk` artifact from the `Assets EPK Build` workflow
 (`.github/workflows/assets-epk.yml`).
+
+## Wasm link result, December 9 2026
+
+The `Eaglercraft WebAssembly Build` workflow run `48414334006` (commit
+`878c4d508`) passed every step:
+
+| Step | Result |
+| --- | --- |
+| Link WasmGC client | success |
+| Link WasmGC mesh worker | success |
+| Link WasmGC integrated server worker | success |
+| Assemble hosted web build | success |
+| Verify WebAssembly output | success |
+| Upload WebAssembly web build | success |
+
+The artifact `eaglercraft-26.2-web-wasm` is 196,544,895 bytes zipped. It holds
+`index.html`, `classes.wasm` (110 MB), `mesh-worker.wasm`, `server-worker.wasm`,
+`worker-bootstrap.js` and `assets.epk` (5.4 MB), with `.br` and `.gz` variants
+and SHA-256 files.
+
+I served the unzipped build with a local static server and opened it in the
+cloud browser. Every file returned 200. The page made a 1280x960 canvas and
+drew the Mojang splash screen. The console had no errors. The page did not
+reach the main menu in the three minutes I watched, and I did not test input.
+
+Still open:
+
+- `SDLEvents.SDL_PollEvent` returns false, and no platform code feeds browser
+  keyboard, mouse or wheel events. The client cannot take input yet.
+- `TMac`, `TKeyAgreement`, `TKDF` and `THKDFParameterSpec` throw at runtime, so
+  a login path that uses them will fail.
+- The page title and the artifact name still say 26.2.
