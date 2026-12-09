@@ -87,22 +87,12 @@ public class ServerMetricsSamplersProvider implements MetricsSamplerProvider {
    }
 
    public static class CpuStats {
-      private final SystemInfoProvider systemInfo = SystemInfoFactory.create();
-      private final CentralProcessor processor = this.systemInfo.getHardware().getProcessor();
-      public final int nrOfCpus = this.processor.getLogicalProcessorCount();
-      private long[][] previousCpuLoadTick = this.processor.getProcessorCpuLoadTicks();
-      private double[] currentLoad = this.processor.getProcessorCpuLoadBetweenTicks(this.previousCpuLoadTick);
-      private long lastPollMs;
+      // Eagler: OSHI has no browser backend, so the sampler reports the JVM's
+      // processor count and a flat CPU load.
+      public final int nrOfCpus = Math.max(1, Runtime.getRuntime().availableProcessors());
 
       public double loadForCpu(final int i) {
-         long now = System.currentTimeMillis();
-         if (this.lastPollMs == 0L || this.lastPollMs + 501L < now) {
-            this.currentLoad = this.processor.getProcessorCpuLoadBetweenTicks(this.previousCpuLoadTick);
-            this.previousCpuLoadTick = this.processor.getProcessorCpuLoadTicks();
-            this.lastPollMs = now;
-         }
-
-         return this.currentLoad[i] * 100.0;
+         return 0.0;
       }
    }
 }

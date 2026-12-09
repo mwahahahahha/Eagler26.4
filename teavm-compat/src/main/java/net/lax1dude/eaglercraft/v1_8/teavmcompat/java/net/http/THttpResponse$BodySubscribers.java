@@ -6,11 +6,11 @@ package net.lax1dude.eaglercraft.v1_8.teavmcompat.java.net.http;
  */
 public interface THttpResponse$BodySubscribers {
 
-	static THttpResponse$BodyHandler ofInputStream() {
+	static THttpResponse$BodySubscriber<java.io.InputStream> ofInputStream() {
 		throw new UnsupportedOperationException("no java.net.http HTTP client in the browser runtime");
 	}
 
-	static THttpResponse$BodyHandler discarding() {
+	static THttpResponse$BodySubscriber<java.lang.Void> discarding() {
 		throw new UnsupportedOperationException("no java.net.http HTTP client in the browser runtime");
 	}
 }

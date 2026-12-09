@@ -13,6 +13,10 @@ public interface THttpClient$Builder {
 
 	THttpClient$Builder connectTimeout(java.time.Duration duration);
 
+	THttpClient$Builder followRedirects(THttpClient$Redirect redirect);
+
+	THttpClient$Builder proxy(java.net.ProxySelector proxySelector);
+
 	THttpClient build();
 
 }

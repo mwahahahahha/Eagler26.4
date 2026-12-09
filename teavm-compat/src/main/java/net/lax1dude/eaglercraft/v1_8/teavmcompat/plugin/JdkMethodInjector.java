@@ -304,6 +304,9 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		)),
 		Map.entry("java.lang.reflect.Type", List.of(
 			"getTypeName()Ljava/lang/String;"
+		)),
+		Map.entry("java.lang.invoke.MethodHandles", List.of(
+			"arrayElementVarHandle(Ljava/lang/Class;)Ljava/lang/invoke/VarHandle;"
 		))
 	);
 
