@@ -1,4 +1,5 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
 layout(std140) uniform LightmapInfo {
     float SkyFactor;
@@ -13,9 +14,9 @@ layout(std140) uniform LightmapInfo {
     vec3 NightVisionColor;
 } lightmapInfo;
 
-in vec2 texCoord;
+layout(location = 0) in vec2 texCoord;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 float get_brightness(float level) {
     return level / (4.0 - 3.0 * level);
@@ -34,8 +35,8 @@ float parabolicMixFactor(float level) {
 
 void main() {
     // Calculate block and sky brightness levels based on texture coordinates
-    float block_level = floor(texCoord.x * 16.0) / 15.0;
-    float sky_level = floor(texCoord.y * 16.0) / 15.0;
+    float block_level = floor(texCoord.x * 16) / 15;
+    float sky_level = floor(texCoord.y * 16) / 15;
 
     float block_brightness = get_brightness(block_level) * lightmapInfo.BlockFactor;
     float sky_brightness = get_brightness(sky_level) * lightmapInfo.SkyFactor;

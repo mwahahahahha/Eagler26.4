@@ -1,24 +1,21 @@
 /*
- * Copyright (c) 2026 lax1dude / Eagler 26.2. All Rights Reserved.
+ * Copyright (c) 2026 lax1dude / Eagler 26.4. All Rights Reserved.
  *
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
  * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
  * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
- * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
- * INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
  */
 
 package net.lax1dude.eaglercraft.v1_8.internal.webgl2;
 
 import java.util.OptionalLong;
 
-import com.mojang.blaze3d.systems.GpuQueryPool;
+import com.mojang.renderpearl.api.commands.GpuQueryPool;
 
 /**
- * Timestamp-query stub (recon §3, §6). WebGL2 has no timestamp queries
- * (EXT_disjoint_timer_query_webgl2 is unreliable / not exposed here), so every
- * query returns empty and writeTimestamp is a no-op. timestampPeriod is reported
- * such that the profiler treats timing as unavailable.
+ * Timestamp queries for WebGL2. The backend does not expose
+ * EXT_disjoint_timer_query_webgl2, so queries stay empty and the profiler treats
+ * device timing as unavailable.
  */
 public class WebGL2QueryPool implements GpuQueryPool {
 
@@ -52,7 +49,6 @@ public class WebGL2QueryPool implements GpuQueryPool {
 	}
 
 	public void writeTimestamp(final int index) {
-		// unsupported on WebGL2 — no-op
 	}
 
 	@Override

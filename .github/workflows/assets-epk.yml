@@ -1,0 +1,70 @@
+name: Assets EPK Build
+
+# Packs game/src/main/resources into assets.epk with the Eaglercraft packager.
+# The packager round-trip verifies every entry (name and CRC32), so a green job
+# means the archive the browser client downloads is complete and readable.
+#
+# This job only builds the asset archive. The client link stays in build.yml;
+# download the artifact and drop it in place before you run that build.
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "game/src/main/resources/**"
+      - "platform/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/server/export/**"
+      - "target_lwjgl_desktop/build.gradle.kts"
+      - ".github/workflows/assets-epk.yml"
+  pull_request:
+    paths:
+      - "game/src/main/resources/**"
+      - "platform/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/server/export/**"
+      - "target_lwjgl_desktop/build.gradle.kts"
+      - ".github/workflows/assets-epk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assets-epk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  epk:
+    name: Pack assets.epk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build assets.epk
+        run: |
+          ./gradlew :target_lwjgl_desktop:buildAssetsEPK \
+            --no-daemon --console=plain --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx2g -Xss8m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC" \
+            --max-workers=2
+
+      - name: Check the archive
+        run: |
+          epk=target_lwjgl_desktop/build/epk/assets.epk
+          test -s "$epk"
+          ls -l "$epk"
+          sha256sum "$epk"
+
+      - name: Upload assets.epk
+        uses: actions/upload-artifact@v4
+        with:
+          name: assets-epk
+          if-no-files-found: error
+          path: target_lwjgl_desktop/build/epk/assets.epk

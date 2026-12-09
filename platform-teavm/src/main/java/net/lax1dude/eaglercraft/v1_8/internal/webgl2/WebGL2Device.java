@@ -1,86 +1,66 @@
 /*
- * Copyright (c) 2026 lax1dude / Eagler 26.2. All Rights Reserved.
+ * Copyright (c) 2026 lax1dude / Eagler 26.4. All Rights Reserved.
  *
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
  * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
  * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
- * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
- * INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
  */
 
 package net.lax1dude.eaglercraft.v1_8.internal.webgl2;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.GpuOutOfMemoryException;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.preprocessor.GlslPreprocessor;
-import com.mojang.blaze3d.shaders.GpuDebugOptions;
-import com.mojang.blaze3d.shaders.ShaderSource;
-import com.mojang.blaze3d.shaders.ShaderType;
-import com.mojang.blaze3d.systems.CommandEncoderBackend;
-import com.mojang.blaze3d.systems.DeviceFeatures;
-import com.mojang.blaze3d.systems.DeviceInfo;
-import com.mojang.blaze3d.systems.DeviceLimits;
-import com.mojang.blaze3d.systems.DeviceType;
-import com.mojang.blaze3d.systems.GpuDeviceBackend;
-import com.mojang.blaze3d.systems.GpuQueryPool;
-import com.mojang.blaze3d.systems.GpuSurfaceBackend;
-import com.mojang.blaze3d.systems.HintsAndWorkarounds;
-import com.mojang.blaze3d.textures.AddressMode;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
-
-import net.minecraft.client.renderer.ShaderDefines;
-import net.minecraft.resources.Identifier;
+import com.mojang.blaze3d.pipeline.GlslCompiler;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.GpuQueryPool;
+import com.mojang.renderpearl.api.device.DeviceFeatures;
+import com.mojang.renderpearl.api.device.DeviceInfo;
+import com.mojang.renderpearl.api.device.DeviceLimits;
+import com.mojang.renderpearl.api.device.DeviceType;
+import com.mojang.renderpearl.api.device.GpuDebugOptions;
+import com.mojang.renderpearl.api.device.GpuOutOfMemoryException;
+import com.mojang.renderpearl.api.device.HintsAndWorkarounds;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.SpvModule;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
+import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
+import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
+import com.mojang.renderpearl.backend.api.GpuSurfaceBackend;
 
 import org.teavm.jso.webgl.WebGLTexture;
 
 /**
- * Phase 3.3a WebGL2 implementation of com.mojang.blaze3d.systems.GpuDeviceBackend
- * — ported from com.mojang.blaze3d.opengl.GlDevice. Constructed directly with a
- * live {@link WebGL2RenderingContextExt} (the game-side selection seam +
- * GpuBackend factory is Phase 3.3b). Key GL→WebGL2 changes per the recon:
- *  - DeviceFeatures are ALL false, isZZeroToOne=false (no glClipControl), and
- *    persistentMapping=false so the command encoder picks the Fallback transient
- *    path;
- *  - textures are per-mip glTexImage2D over TEXTURE_2D / TEXTURE_CUBE_MAP only;
- *  - the DirectStateAccess / FrameBufferCache / KHR_debug label layers collapse
- *    away (WebGL2 has no DSA; the encoder binds FBOs directly);
- *  - the command encoder is created lazily so a Device-only self-test does not
- *    drag the encoder/render-pass/transient graph (and its LWJGL/Vk signature
- *    references) into TeaVM reachability.
+ * WebGL2 implementation of GpuDeviceBackend.
+ *
+ * <p>All optional device features are reported false: WebGL2 has no multi-draw,
+ * no indirect draw, no base instance and no persistent mapping. Textures are
+ * per-mip texImage2D over TEXTURE_2D or TEXTURE_CUBE_MAP. Shaders arrive as
+ * browser GLSL (see GlslCompiler) and are compiled to GLSL ES 3.00 here.</p>
  */
 public class WebGL2Device implements GpuDeviceBackend {
 
 	private final WebGL2RenderingContextExt gl;
-	private final ShaderSource defaultShaderSource;
 	private final DeviceInfo deviceInfo;
 	private final boolean anisotropySupported;
-	private final WebGL2VertexArray vertexArrayCache;
 
 	private WebGL2CommandEncoder encoder;
 
-	private final Map<RenderPipeline, WebGL2RenderPipeline> pipelineCache = new IdentityHashMap<>();
-	private final Map<ShaderKey, WebGL2ShaderModule> shaderCache = new HashMap<>();
-
-	public WebGL2Device(final WebGL2RenderingContextExt gl, final ShaderSource defaultShaderSource, final GpuDebugOptions debugOptions) {
+	public WebGL2Device(final WebGL2RenderingContextExt gl, final GpuDebugOptions debugOptions) {
 		this.gl = gl;
-		this.defaultShaderSource = defaultShaderSource;
-		this.vertexArrayCache = new WebGL2VertexArray(gl);
 
 		Set<String> enabledExtensions = new HashSet<>();
 		int maxAnisotropy = 1;
@@ -88,7 +68,7 @@ public class WebGL2Device implements GpuDeviceBackend {
 		if (gl.getExtension("EXT_texture_filter_anisotropic") != null) {
 			aniso = true;
 			enabledExtensions.add("EXT_texture_filter_anisotropic");
-			maxAnisotropy = (int) gl.getParameterf(34047); // MAX_TEXTURE_MAX_ANISOTROPY_EXT
+			maxAnisotropy = (int) gl.getParameterf(34047);
 			if (maxAnisotropy < 1) {
 				maxAnisotropy = 1;
 			}
@@ -103,18 +83,15 @@ public class WebGL2Device implements GpuDeviceBackend {
 		String version = safeStr(gl.getParameterString(WebGL2Const.GL_VERSION), "WebGL 2.0");
 
 		int maxTextureSize = gl.getParameteri(WebGL2Const.GL_MAX_TEXTURE_SIZE);
-		int maxColorAttachments = gl.getParameteri(WebGL2Const.GL_MAX_COLOR_ATTACHMENTS);
 		int uboAlign = gl.getParameteri(WebGL2Const.GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT);
 		if (uboAlign <= 0) {
 			uboAlign = 256;
 		}
 
-		DeviceLimits limits = new DeviceLimits(maxAnisotropy, uboAlign, maxTextureSize, Long.MAX_VALUE, 0, maxColorAttachments);
-		// ALL device features false (recon §3): no multiDraw*, no drawIndirect, no
-		// baseInstance (nonZeroFirstInstance), no persistent mapping.
-		DeviceFeatures features = new DeviceFeatures(false, false, false, false, false, false, false);
-		this.deviceInfo = new DeviceInfo(renderer, vendor, version, /* isZZeroToOne */ false, "WebGL2", 0.0F, limits, features,
-				Collections.unmodifiableSet(enabledExtensions), new HintsAndWorkarounds(false, false), DeviceType.OTHER);
+		DeviceLimits limits = new DeviceLimits(maxAnisotropy, uboAlign, maxTextureSize, Long.MAX_VALUE, 0, 0, 0);
+		DeviceFeatures features = new DeviceFeatures(false, false, false, false, false, false, false, false, false);
+		this.deviceInfo = new DeviceInfo(renderer, vendor, version, false, "WebGL2", 0.0F, limits, features,
+				Collections.unmodifiableSet(enabledExtensions), new HintsAndWorkarounds(false, false, false, false), DeviceType.OTHER);
 	}
 
 	private static String safeStr(final String s, final String fallback) {
@@ -125,12 +102,11 @@ public class WebGL2Device implements GpuDeviceBackend {
 		return this.gl;
 	}
 
-	public WebGL2VertexArray vertexArrayCache() {
-		return this.vertexArrayCache;
-	}
-
 	@Override
-	public GpuSurfaceBackend createSurface(final long windowHandle) {
+	public GpuSurfaceBackend createSurface(final long windowHandle, final BooleanSupplier isIconified, final boolean dxgi) {
+		if (dxgi) {
+			throw new IllegalArgumentException("WebGL2 does not support a DXGI surface");
+		}
 		return new WebGL2Surface(this.gl);
 	}
 
@@ -145,93 +121,70 @@ public class WebGL2Device implements GpuDeviceBackend {
 	@Override
 	public GpuSampler createSampler(final AddressMode addressModeU, final AddressMode addressModeV, final FilterMode minFilter,
 			final FilterMode magFilter, final int maxAnisotropy, final OptionalDouble maxLod) {
-		return new WebGL2Sampler(this.gl, addressModeU, addressModeV, minFilter, magFilter, maxAnisotropy, maxLod, this.anisotropySupported);
+		int anisotropy = Math.min(Math.max(1, maxAnisotropy), this.deviceInfo.limits().maxAnisotropy());
+		return new WebGL2Sampler(this.gl, addressModeU, addressModeV, minFilter, magFilter, anisotropy, maxLod, this.anisotropySupported);
 	}
 
 	@Override
-	public GpuTexture createTexture(final Supplier<String> label, final @GpuTexture.Usage int usage, final GpuFormat format, final int width,
+	public GpuTexture createTexture(final String label, final @GpuTexture.Usage int usage, final GpuFormat format, final int width,
 			final int height, final int depthOrLayers, final int mipLevels) {
-		return this.createTexture(label != null ? label.get() : null, usage, format, width, height, depthOrLayers, mipLevels);
-	}
-
-	@Override
-	public GpuTexture createTexture(String label, final @GpuTexture.Usage int usage, final GpuFormat format, final int width, final int height,
-			final int depthOrLayers, final int mipLevels) {
 		boolean isCubemap = (usage & 16) != 0;
 		WebGLTexture id = this.gl.createTexture();
 		if (id == null) {
 			throw new GpuOutOfMemoryException("Could not create texture object of " + width + "x" + height);
 		}
 		try {
-		if (label == null) {
-			label = "webgl2-tex";
-		}
-		int target = isCubemap ? WebGL2Const.GL_TEXTURE_CUBE_MAP : WebGL2Const.GL_TEXTURE_2D;
-		this.gl.bindTexture(target, id);
-		this.gl.texParameteri(target, WebGL2Const.GL_TEXTURE_MAX_LEVEL, mipLevels - 1);
-		this.gl.texParameteri(target, WebGL2Const.GL_TEXTURE_BASE_LEVEL, 0);
-		if (format.hasDepthAspect()) {
-			this.gl.texParameteri(target, WebGL2Const.GL_TEXTURE_COMPARE_MODE, 0);
-		}
+			String textureLabel = label == null ? "webgl2-tex" : label;
+			int target = isCubemap ? WebGL2Const.GL_TEXTURE_CUBE_MAP : WebGL2Const.GL_TEXTURE_2D;
+			this.gl.bindTexture(target, id);
+			this.gl.texParameteri(target, WebGL2Const.GL_TEXTURE_MAX_LEVEL, mipLevels - 1);
+			this.gl.texParameteri(target, WebGL2Const.GL_TEXTURE_BASE_LEVEL, 0);
+			if (format.hasDepthAspect()) {
+				this.gl.texParameteri(target, WebGL2Const.GL_TEXTURE_COMPARE_MODE, 0);
+			}
 
-		int glInternalID = WebGL2Const.toGlInternalId(format);
-		int glExternalID = WebGL2Const.toGlExternalId(format);
-		int glType = WebGL2Const.toGlType(format);
-		if (glInternalID == 0 || glExternalID == 0 || glType == 0) {
-			throw new IllegalArgumentException(format + " format cannot be used to create textures");
-		}
+			int glInternalID = WebGL2Const.toGlInternalId(format);
+			int glExternalID = WebGL2Const.toGlExternalId(format);
+			int glType = WebGL2Const.toGlType(format);
+			if (glInternalID == 0 || glExternalID == 0 || glType == 0) {
+				throw new IllegalArgumentException(format + " format cannot be used to create textures");
+			}
 
-		// Eagler: WebGL getError() returns the FIRST error since the previous getError() call,
-		// so an unrelated error left by an earlier draw/UBO/upload (e.g. the sampler/format-
-		// mismatch warnings) would be MISATTRIBUTED to this texImage2D and crash the game (the
-		// intermittent vignette 1282). Drain any stale error here so the check after texImage2D
-		// reflects ONLY this texture's real errors.
-		for (int drain = 0; drain < 64 && this.gl.getError() != WebGL2Const.GL_NO_ERROR; drain++) {
-		}
+			for (int drain = 0; drain < 64 && this.gl.getError() != WebGL2Const.GL_NO_ERROR; drain++) {
+			}
 
-		if (isCubemap) {
-			for (int cubeTarget : WebGL2Const.CUBEMAP_TARGETS) {
+			if (isCubemap) {
+				for (int cubeTarget : WebGL2Const.CUBEMAP_TARGETS) {
+					for (int i = 0; i < mipLevels; i++) {
+						this.gl.texImage2D(cubeTarget, i, glInternalID, width >> i, height >> i, 0, glExternalID, glType,
+								(org.teavm.jso.typedarrays.ArrayBufferView) null);
+					}
+				}
+			} else {
 				for (int i = 0; i < mipLevels; i++) {
-					this.gl.texImage2D(cubeTarget, i, glInternalID, width >> i, height >> i, 0, glExternalID, glType,
+					this.gl.texImage2D(target, i, glInternalID, width >> i, height >> i, 0, glExternalID, glType,
 							(org.teavm.jso.typedarrays.ArrayBufferView) null);
 				}
 			}
-		} else {
-			for (int i = 0; i < mipLevels; i++) {
-				this.gl.texImage2D(target, i, glInternalID, width >> i, height >> i, 0, glExternalID, glType,
-						(org.teavm.jso.typedarrays.ArrayBufferView) null);
-			}
-		}
 
-		int error = this.gl.getError();
-		if (error == WebGL2Const.GL_OUT_OF_MEMORY) {
-			throw new GpuOutOfMemoryException("Could not allocate texture of " + width + "x" + height + " for " + label);
-		}
-		if (error != WebGL2Const.GL_NO_ERROR) {
-			// getError() returns the FIRST error since the last check, so this may be a
-			// stale error left by an earlier draw/upload rather than this texImage2D
-			// (that is exactly how a UBO-bind 1282 got misattributed to a texture). Name
-			// the format/dims so the real cause is at least narrowable from the report.
-			throw new IllegalStateException("WebGL error " + error + " creating texture '" + label + "' ("
-					+ format + " " + width + "x" + height + " mips=" + mipLevels + " internal=" + glInternalID
-					+ " external=" + glExternalID + " type=" + glType + "); note: may be a stale error from a"
-					+ " prior GL call (glGetError is deferred).");
-		}
-		return new WebGL2Texture(this.gl, usage, label, format, width, height, depthOrLayers, mipLevels, id);
+			int error = this.gl.getError();
+			if (error == WebGL2Const.GL_OUT_OF_MEMORY) {
+				throw new GpuOutOfMemoryException("Could not allocate texture of " + width + "x" + height + " for " + textureLabel);
+			}
+			if (error != WebGL2Const.GL_NO_ERROR) {
+				throw new IllegalStateException("WebGL error " + error + " creating texture '" + textureLabel + "' ("
+						+ format + " " + width + "x" + height + " mips=" + mipLevels + " internal=" + glInternalID
+						+ " external=" + glExternalID + " type=" + glType + ")");
+			}
+			return new WebGL2Texture(this.gl, usage, textureLabel, format, width, height, depthOrLayers, mipLevels, id);
 		} catch (RuntimeException | Error exception) {
 			try {
 				this.gl.deleteTexture(id);
 			} catch (RuntimeException | Error cleanupException) {
 				exception.addSuppressed(cleanupException);
 			}
-
 			throw exception;
 		}
-	}
-
-	@Override
-	public GpuTextureView createTextureView(final GpuTexture texture) {
-		return this.createTextureView(texture, 0, texture.getMipLevels());
 	}
 
 	@Override
@@ -260,66 +213,41 @@ public class WebGL2Device implements GpuDeviceBackend {
 	}
 
 	@Override
-	public com.mojang.blaze3d.pipeline.CompiledRenderPipeline precompilePipeline(final RenderPipeline pipeline, final ShaderSource shaderSource) {
-		ShaderSource src = shaderSource == null ? this.defaultShaderSource : shaderSource;
-		return this.pipelineCache.computeIfAbsent(pipeline, p -> this.compilePipeline(p, src));
-	}
-
-	public WebGL2RenderPipeline getOrCompilePipeline(final RenderPipeline pipeline) {
-		return this.pipelineCache.computeIfAbsent(pipeline, p -> this.compilePipeline(p, this.defaultShaderSource));
-	}
-
-	private WebGL2RenderPipeline compilePipeline(final RenderPipeline pipeline, final ShaderSource shaderSource) {
-		WebGL2ShaderModule vsh = this.getOrCompileShader(pipeline.getVertexShader(), ShaderType.VERTEX, pipeline.getShaderDefines(), shaderSource);
-		WebGL2ShaderModule fsh = this.getOrCompileShader(pipeline.getFragmentShader(), ShaderType.FRAGMENT, pipeline.getShaderDefines(), shaderSource);
-		if (vsh == WebGL2ShaderModule.INVALID_SHADER || fsh == WebGL2ShaderModule.INVALID_SHADER) {
-			return new WebGL2RenderPipeline(pipeline, WebGL2Program.INVALID_PROGRAM);
+	public BackendRenderPipeline.Pending compilePipeline(final CompiledRenderPipeline.CreateInfo createInfo) {
+		if (createInfo.pushConstantsSize() > 0) {
+			System.err.println("eagler-webgl2: pipeline " + createInfo.name() + " uses push constants, which WebGL2 does not support");
+			return BackendRenderPipeline.Pending.NULL;
 		}
-		try {
-			WebGL2Program program = WebGL2Program.link(this.gl, vsh, fsh, pipeline.getVertexFormatBindings(), pipeline.getLocation().toString());
-			program.setupBindGroupLayouts(pipeline.getBindGroupLayouts());
-			return new WebGL2RenderPipeline(pipeline, program);
-		} catch (WebGL2ShaderException | IllegalArgumentException e) {
-			System.err.println("eagler-webgl2: couldn't compile pipeline " + pipeline.getLocation() + ": " + e.getMessage());
-			return new WebGL2RenderPipeline(pipeline, WebGL2Program.INVALID_PROGRAM);
-		}
-	}
-
-	private WebGL2ShaderModule getOrCompileShader(final Identifier id, final ShaderType type, final ShaderDefines defines, final ShaderSource shaderSource) {
-		ShaderKey key = new ShaderKey(id, type, defines);
-		return this.shaderCache.computeIfAbsent(key, k -> {
-			if (shaderSource == null) {
-				return WebGL2ShaderModule.INVALID_SHADER;
+		return () -> {
+			List<WebGL2ShaderModule> modules = new ArrayList<>();
+			try {
+				for (SpvModule shader : createInfo.shaders()) {
+					String source = GlslCompiler.sourceOf(shader.spv());
+					if (source == null) {
+						System.err.println("eagler-webgl2: pipeline " + createInfo.name() + " shader " + shader.name() + " is not browser GLSL");
+						return null;
+					}
+					WebGL2ShaderModule module = WebGL2Program.compileShaderModule(this.gl, source, shader.name(), shader.type());
+					if (module == WebGL2ShaderModule.INVALID_SHADER) {
+						return null;
+					}
+					modules.add(module);
+				}
+				WebGL2Program program = WebGL2Program.link(this.gl, modules, createInfo);
+				return new WebGL2RenderPipeline(createInfo, program, WebGL2VertexArray.create(this.gl, createInfo));
+			} catch (RuntimeException e) {
+				System.err.println("eagler-webgl2: couldn't compile pipeline " + createInfo.name() + ": " + e.getMessage());
+				return null;
+			} finally {
+				for (WebGL2ShaderModule module : modules) {
+					module.close();
+				}
 			}
-			String source = shaderSource.get(id, type);
-			if (source == null) {
-				System.err.println("eagler-webgl2: no source for " + type + " shader (" + id + ")");
-				return WebGL2ShaderModule.INVALID_SHADER;
-			}
-			String withDefines = GlslPreprocessor.injectDefines(source, defines);
-			return WebGL2Program.compileShaderModule(this.gl, withDefines, id.toString(), type);
-		});
-	}
-
-	@Override
-	public void clearPipelineCache() {
-		for (WebGL2RenderPipeline pipeline : this.pipelineCache.values()) {
-			if (pipeline.program() != WebGL2Program.INVALID_PROGRAM) {
-				pipeline.program().close();
-			}
-		}
-		this.pipelineCache.clear();
-		for (WebGL2ShaderModule shader : this.shaderCache.values()) {
-			if (shader != WebGL2ShaderModule.INVALID_SHADER) {
-				shader.close();
-			}
-		}
-		this.shaderCache.clear();
+		};
 	}
 
 	@Override
 	public void close() {
-		this.clearPipelineCache();
 		if (this.encoder != null) {
 			this.encoder.close();
 		}
@@ -331,15 +259,12 @@ public class WebGL2Device implements GpuDeviceBackend {
 	}
 
 	@Override
-	public long getTimestampNow() {
-		return 0L; // timestamp queries unsupported on WebGL2
+	public long getTimestampCalibrationOffset() {
+		return 0L;
 	}
 
 	@Override
 	public DeviceInfo getDeviceInfo() {
 		return this.deviceInfo;
-	}
-
-	private record ShaderKey(Identifier id, ShaderType type, ShaderDefines defines) {
 	}
 }

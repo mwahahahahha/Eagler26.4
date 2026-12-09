@@ -1,11 +1,9 @@
 /*
- * Copyright (c) 2026 lax1dude / Eagler 26.2. All Rights Reserved.
+ * Copyright (c) 2026 lax1dude / Eagler 26.4. All Rights Reserved.
  *
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
  * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
  * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
- * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
- * INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
  */
 
 package net.lax1dude.eaglercraft.v1_8.internal.teavm;
@@ -14,10 +12,10 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.shaders.GpuDebugOptions;
-import com.mojang.blaze3d.shaders.ShaderType;
-import com.mojang.blaze3d.systems.DeviceInfo;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.device.DeviceInfo;
+import com.mojang.renderpearl.api.device.GpuDebugOptions;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
 
 import net.lax1dude.eaglercraft.v1_8.EagRuntime;
 import net.lax1dude.eaglercraft.v1_8.internal.PlatformRuntime;
@@ -31,21 +29,14 @@ import net.lax1dude.eaglercraft.v1_8.internal.webgl2.WebGL2ShaderTranslator;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.typedarrays.Uint8Array;
 import org.teavm.jso.webgl.WebGLProgram;
+import org.teavm.jso.webgl.WebGLShader;
 import org.teavm.jso.webgl.WebGLVertexArrayObject;
 
 /**
- * Phase 3.3a headless self-test for the WebGL2 GpuDeviceBackend. Opt-in only
- * (eaglercraftXOpts.webgl2SelfTest === true); {@link ClientMain} guards the call
- * so this is dead code otherwise (mirrors {@link InputSelfTest}).
- *
- * It proves the core plumbing WITHOUT the full RenderPipeline/RenderPass/
- * CommandEncoder machinery (which the task explicitly permits): acquire the
- * WebGL2 context, construct {@link WebGL2Device} directly (bypassing the GpuBackend
- * selection seam, which is Phase 3.3b), create a triangle vertex buffer through
- * the device, compile a GLSL-300-es shader pair THROUGH
- * {@link WebGL2ShaderTranslator} from real "#version 330" source, link a program,
- * bind a VAO, clear to black, draw the triangle red over the whole viewport, and
- * read back the centre pixel — expecting 255,0,0.
+ * Opt-in headless self-test for the WebGL2 backend (eaglercraftXOpts.
+ * webgl2SelfTest === true). It acquires the WebGL2 context, constructs the
+ * device, uploads a buffer through it, compiles a GLSL 330 pair through the
+ * browser translator, draws a fullscreen triangle and reads the centre pixel.
  */
 public class WebGL2SelfTest {
 
@@ -59,12 +50,15 @@ public class WebGL2SelfTest {
 	private static final int GL_SCISSOR_TEST = 3089;
 	private static final int GL_RGBA = 6408;
 	private static final int GL_UNSIGNED_BYTE = 5121;
+	private static final int GL_VERTEX_SHADER = 35633;
+	private static final int GL_FRAGMENT_SHADER = 35632;
+	private static final int GL_COMPILE_STATUS = 35713;
+	private static final int GL_LINK_STATUS = 35714;
 
-	// A single oversized triangle that fully covers clip space, so the centre
-	// pixel is guaranteed inside it: (-1,-1), (3,-1), (-1,3).
 	private static final float[] TRIANGLE = new float[] { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
 
-	private static final String VSH_330 = "#version 330 core\n" + "in vec2 aPos;\n" + "void main() {\n" + "\tgl_Position = vec4(aPos, 0.0, 1.0);\n" + "}\n";
+	private static final String VSH_330 = "#version 330 core\n" + "in vec2 aPos;\n" + "void main() {\n"
+			+ "\tgl_Position = vec4(aPos, 0.0, 1.0);\n" + "}\n";
 
 	private static final String FSH_330 = "#version 330 core\n" + "out vec4 fragColor;\n" + "void main() {\n"
 			+ "\tfragColor = vec4(1.0, 0.0, 0.0, 1.0);\n" + "}\n";
@@ -79,19 +73,15 @@ public class WebGL2SelfTest {
 			}
 			log("eagler-webgl2-selftest: context acquired");
 
-			WebGL2Device device = new WebGL2Device(gl, null, new GpuDebugOptions(0, false, false, false));
+			WebGL2Device device = new WebGL2Device(gl, new GpuDebugOptions(0, false, false, false, false, false));
 			DeviceInfo info = device.getDeviceInfo();
 			log("eagler-webgl2-selftest: device ok renderer=\"" + info.name() + "\" backend=" + info.backendName()
-					+ " maxTexSize=" + info.limits().maxTextureSize() + " uboAlign=" + info.limits().minUniformOffsetAlignment()
-					+ " zZeroToOne=" + info.isZZeroToOne());
+					+ " maxTexSize=" + info.limits().maxTextureSize() + " uboAlign=" + info.limits().minUniformOffsetAlignment());
 
-			// ==== GLSL 330 -> 300es translation (prove the pass) ====
 			String esVsh = WebGL2ShaderTranslator.translate(VSH_330, ShaderType.VERTEX);
 			String esFsh = WebGL2ShaderTranslator.translate(FSH_330, ShaderType.FRAGMENT);
 			log("eagler-webgl2-selftest: translated vsh line1=\"" + firstLine(esVsh) + "\"");
-				log("eagler-webgl2-selftest: translated fsh has precision=" + esFsh.contains("precision highp float"));
-				log("eagler-webgl2-selftest: shader-pack api macro="
-						+ esFsh.contains("#define EAGLER_SHADER_PACK_API 1"));
+			log("eagler-webgl2-selftest: translated fsh has precision=" + esFsh.contains("precision highp float"));
 
 			WebGL2ShaderModule vsh = WebGL2Program.compileShaderModule(gl, VSH_330, "selftest.vsh", ShaderType.VERTEX);
 			WebGL2ShaderModule fsh = WebGL2Program.compileShaderModule(gl, FSH_330, "selftest.fsh", ShaderType.FRAGMENT);
@@ -101,8 +91,16 @@ public class WebGL2SelfTest {
 			}
 			log("eagler-webgl2-selftest: shaders compiled (300 es)");
 
-			WebGL2Program program = WebGL2Program.link(gl, vsh, fsh, null, "selftest");
-			WebGLProgram programId = program.getProgramId();
+			WebGLProgram programId = gl.createProgram();
+			gl.attachShader(programId, vsh.getShader());
+			gl.attachShader(programId, fsh.getShader());
+			gl.linkProgram(programId);
+			if (!gl.getProgramParameterb(programId, GL_LINK_STATUS)) {
+				log("eagler-webgl2-selftest: FAIL program link: " + gl.getProgramInfoLog(programId));
+				return;
+			}
+			vsh.close();
+			fsh.close();
 			int loc = gl.getAttribLocation(programId, "aPos");
 			if (loc < 0) {
 				log("eagler-webgl2-selftest: FAIL aPos attribute location not found");
@@ -110,7 +108,6 @@ public class WebGL2SelfTest {
 			}
 			log("eagler-webgl2-selftest: program linked aPos@" + loc);
 
-			// ==== vertex buffer via the device (exercises WebGL2Buffer + fromJavaBuffer) ====
 			ByteBuffer triData = ByteBuffer.allocateDirect(TRIANGLE.length * 4).order(ByteOrder.LITTLE_ENDIAN);
 			FloatBuffer fb = triData.asFloatBuffer();
 			fb.put(TRIANGLE);
@@ -119,14 +116,12 @@ public class WebGL2SelfTest {
 			GpuBuffer vbo = device.createBuffer(() -> "selftest-tri", GpuBuffer.USAGE_VERTEX, triData);
 			log("eagler-webgl2-selftest: vertex buffer uploaded (" + vbo.size() + " bytes)");
 
-			// ==== VAO ====
 			WebGLVertexArrayObject vao = gl.createVertexArray();
 			gl.bindVertexArray(vao);
 			gl.bindBuffer(GL_ARRAY_BUFFER, ((WebGL2Buffer) vbo).handle());
 			gl.enableVertexAttribArray(loc);
 			gl.vertexAttribPointer(loc, 2, GL_FLOAT, false, 0, 0);
 
-			// ==== draw ====
 			int w = Math.max(1, PlatformRuntime.canvas.getWidth());
 			int h = Math.max(1, PlatformRuntime.canvas.getHeight());
 			gl.disable(GL_SCISSOR_TEST);
@@ -141,13 +136,11 @@ public class WebGL2SelfTest {
 				log("eagler-webgl2-selftest: WARN gl error after draw = " + err);
 			}
 
-			// ==== read back centre pixel ====
 			Uint8Array px = Uint8Array.create(4);
 			gl.readPixels(w / 2, h / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
 			int r = px.get(0) & 0xFF;
 			int g = px.get(1) & 0xFF;
 			int b = px.get(2) & 0xFF;
-
 			if (r == 255 && g == 0 && b == 0) {
 				log("eagler-webgl2-selftest: PASS pixel=" + r + "," + g + "," + b);
 			} else {

@@ -188,7 +188,7 @@ public class MeshWorkerCompileTest {
 			BlockColors blockColors = mc.getBlockColors();
 			boolean ao = mc.options.ambientOcclusion().get();
 			boolean cutout = mc.options.cutoutLeaves().get();
-			boolean isDebug = level.isDebug();
+			boolean isDebug = mc.getSingleplayerServer() != null && mc.getSingleplayerServer().getWorldData().isDebugWorld();
 
 			double camX = player.getX();
 			double camY = player.getY();
@@ -540,7 +540,7 @@ public class MeshWorkerCompileTest {
 		if (ma.tintIndex() != mb.tintIndex()) {
 			return "tintIndex " + ma.tintIndex() + " vs " + mb.tintIndex();
 		}
-		if (ma.shade() != mb.shade()) {
+		if (ma.shadeDirectionOverride() != mb.shadeDirectionOverride()) {
 			return "shade";
 		}
 		if (ma.lightEmission() != mb.lightEmission()) {

@@ -1,54 +1,43 @@
 /*
- * Copyright (c) 2026 lax1dude / Eagler 26.2. All Rights Reserved.
+ * Copyright (c) 2026 lax1dude / Eagler 26.4. All Rights Reserved.
  *
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
  * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
  * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
- * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
- * INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
  */
 
 package net.lax1dude.eaglercraft.v1_8.internal.webgl2;
 
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.IndexType;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.platform.BlendFactor;
-import com.mojang.blaze3d.platform.BlendOp;
-import com.mojang.blaze3d.platform.CompareOp;
-import com.mojang.blaze3d.shaders.ShaderType;
-import com.mojang.blaze3d.textures.AddressMode;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
+import com.mojang.renderpearl.api.pipeline.BlendOp;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.IndexType;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.renderpearl.api.textures.AddressMode;
 
 /**
- * Phase 3.3a: enum→GL-enum tables, ported from
- * com.mojang.blaze3d.opengl.GlConst but PRUNED per the recon (§3, §6):
- *  - no glPolygonMode (WebGL2 lacks it; wireframe is a no-op)
- *  - no logicOp table (no live caller)
- *  - no texel-buffer (TBO) internal-format usage
- * The GL token numbers are identical between GL3.3-core and WebGL2 for the
- * shared subset, so the int constants are copied verbatim. WebGL2-only buffer
- * usage uses the STATIC/DYNAMIC/STREAM DRAW/READ hints (no ARB_buffer_storage
- * flags, since WebGL2 has no immutable storage / persistent mapping).
+ * GL token tables for the WebGL2 backend. WebGL2 uses the same numeric tokens as
+ * desktop GL 3.3 for the subset this backend needs.
  */
 public final class WebGL2Const {
 
 	private WebGL2Const() {
 	}
 
-	// texture cubemap face targets (GL_TEXTURE_CUBE_MAP_POSITIVE_X ..)
 	public static final int GL_TEXTURE_CUBE_MAP = 34067;
 	public static final int[] CUBEMAP_TARGETS = new int[] { 34069, 34070, 34071, 34072, 34073, 34074 };
 	public static final int GL_TEXTURE_2D = 3553;
 
-	// framebuffer bind targets
 	public static final int GL_FRAMEBUFFER = 36160;
 	public static final int GL_READ_FRAMEBUFFER = 36008;
 	public static final int GL_DRAW_FRAMEBUFFER = 36009;
 	public static final int GL_COLOR_ATTACHMENT0 = 36064;
 	public static final int GL_DEPTH_ATTACHMENT = 36096;
+	public static final int GL_STENCIL_ATTACHMENT = 36128;
 
-	// buffer bind targets
 	public static final int GL_ARRAY_BUFFER = 34962;
 	public static final int GL_ELEMENT_ARRAY_BUFFER = 34963;
 	public static final int GL_UNIFORM_BUFFER = 35345;
@@ -57,7 +46,6 @@ public final class WebGL2Const {
 	public static final int GL_PIXEL_PACK_BUFFER = 35051;
 	public static final int GL_PIXEL_UNPACK_BUFFER = 35052;
 
-	// pixelStore
 	public static final int GL_UNPACK_ROW_LENGTH = 3314;
 	public static final int GL_UNPACK_SKIP_ROWS = 3315;
 	public static final int GL_UNPACK_SKIP_PIXELS = 3316;
@@ -66,15 +54,13 @@ public final class WebGL2Const {
 	public static final int GL_PACK_ROW_LENGTH = 3330;
 	public static final int GL_PACK_ALIGNMENT = 3333;
 
-	// clears
 	public static final int GL_COLOR_BUFFER_BIT = 16384;
 	public static final int GL_DEPTH_BUFFER_BIT = 256;
+	public static final int GL_STENCIL_BUFFER_BIT = 1024;
 
-	// buffer/blit filter
 	public static final int GL_NEAREST = 9728;
 	public static final int GL_LINEAR = 9729;
 
-	// texture params
 	public static final int GL_TEXTURE_MAG_FILTER = 10240;
 	public static final int GL_TEXTURE_MIN_FILTER = 10241;
 	public static final int GL_TEXTURE_WRAP_S = 10242;
@@ -90,29 +76,24 @@ public final class WebGL2Const {
 	public static final int GL_LINEAR_MIPMAP_LINEAR = 9987;
 	public static final int GL_TEXTURE_MAX_ANISOTROPY_EXT = 34046;
 
-	// shader / program
 	public static final int GL_COMPILE_STATUS = 35713;
 	public static final int GL_LINK_STATUS = 35714;
 	public static final int GL_VERTEX_SHADER = 35633;
 	public static final int GL_FRAGMENT_SHADER = 35632;
 	public static final int GL_ACTIVE_UNIFORM_BLOCKS = 35382;
-	/** getActiveUniformBlockParameter pname: the std140 byte size the driver requires
-	 *  for a uniform block. A bindBufferRange smaller than this makes drawArrays/
-	 *  ElementsInstanced raise GL_INVALID_OPERATION on real ANGLE (SwiftShader ignores it). */
 	public static final int GL_UNIFORM_BLOCK_DATA_SIZE = 35392;
 
-	// caps
 	public static final int GL_DEPTH_TEST = 2929;
 	public static final int GL_CULL_FACE = 2884;
 	public static final int GL_BLEND = 3042;
 	public static final int GL_SCISSOR_TEST = 3089;
 	public static final int GL_STENCIL_TEST = 2960;
 	public static final int GL_POLYGON_OFFSET_FILL = 32823;
+	public static final int GL_FRONT = 1028;
+	public static final int GL_BACK = 1029;
 
-	// draw modes
 	public static final int GL_TRIANGLES = 4;
 
-	// getParameter names
 	public static final int GL_MAX_TEXTURE_SIZE = 3379;
 	public static final int GL_MAX_COLOR_ATTACHMENTS = 36063;
 	public static final int GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT = 35380;
@@ -121,7 +102,6 @@ public final class WebGL2Const {
 	public static final int GL_VERSION = 7938;
 	public static final int GL_MAX_SAMPLES = 36183;
 
-	// sync
 	public static final int GL_SYNC_GPU_COMMANDS_COMPLETE = 37143;
 	public static final int GL_SYNC_STATUS = 37140;
 	public static final int GL_SIGNALED = 37145;
@@ -131,7 +111,6 @@ public final class WebGL2Const {
 	public static final int GL_WAIT_FAILED = 37149;
 	public static final int GL_SYNC_FLUSH_COMMANDS_BIT = 1;
 
-	// errors
 	public static final int GL_NO_ERROR = 0;
 	public static final int GL_OUT_OF_MEMORY = 1285;
 
@@ -202,6 +181,19 @@ public final class WebGL2Const {
 		return switch (addressMode) {
 			case REPEAT -> 10497;
 			case CLAMP_TO_EDGE -> 33071;
+		};
+	}
+
+	public static int toGl(final com.mojang.renderpearl.api.pipeline.StencilTest.Op op) {
+		return switch (op) {
+			case KEEP -> 7680;
+			case ZERO -> 0;
+			case REPLACE -> 7681;
+			case INCREMENT_CLAMP -> 7682;
+			case DECREEMENT_CLAMP -> 7683;
+			case INVERT -> 5386;
+			case INCREMENT_WRAP -> 34055;
+			case DECREMENT_WRAP -> 34056;
 		};
 	}
 
@@ -325,15 +317,14 @@ public final class WebGL2Const {
 		};
 	}
 
-	/** WebGL2 has no immutable buffer storage; pick a usage hint from the flags. */
 	public static int bufferUsageToGlEnum(final @GpuBuffer.Usage int usage) {
 		boolean clientStorage = (usage & 4) != 0;
 		if ((usage & 2) != 0) {
-			return clientStorage ? 35040 : 35044; // STREAM_DRAW : STATIC_DRAW
+			return clientStorage ? 35040 : 35044;
 		} else if ((usage & 1) != 0) {
-			return clientStorage ? 35041 : 35045; // STREAM_READ : STATIC_READ
+			return clientStorage ? 35041 : 35045;
 		} else {
-			return 35044; // STATIC_DRAW
+			return 35044;
 		}
 	}
 

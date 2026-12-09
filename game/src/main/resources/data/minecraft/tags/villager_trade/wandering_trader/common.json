@@ -53,6 +53,7 @@
     "minecraft:wandering_trader/emerald_cherry_sapling",
     "minecraft:wandering_trader/emerald_pale_oak_sapling",
     "minecraft:wandering_trader/emerald_mangrove_propagule",
+    "minecraft:wandering_trader/emerald_poplar_sapling",
     "minecraft:wandering_trader/emerald_brain_coral_block",
     "minecraft:wandering_trader/emerald_bubble_coral_block",
     "minecraft:wandering_trader/emerald_fire_coral_block",
@@ -68,6 +69,7 @@
     "minecraft:wandering_trader/emerald_red_sand",
     "minecraft:wandering_trader/emerald_pointed_dripstone",
     "minecraft:wandering_trader/emerald_sulfur_spike",
+    "minecraft:wandering_trader/emerald_icicle",
     "minecraft:wandering_trader/emerald_rooted_dirt",
     "minecraft:wandering_trader/emerald_moss_block",
     "minecraft:wandering_trader/emerald_pale_moss_block",
@@ -75,6 +77,8 @@
     "minecraft:wandering_trader/emerald_dry_tall_grass",
     "minecraft:wandering_trader/emerald_firefly_bush",
     "minecraft:wandering_trader/emerald_golden_dandelion",
-    "minecraft:wandering_trader/emerald_name_tag"
+    "minecraft:wandering_trader/emerald_name_tag",
+    "minecraft:wandering_trader/emerald_shelf_mushroom",
+    "minecraft:wandering_trader/emerald_ice_crystal"
   ]
 }

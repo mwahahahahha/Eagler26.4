@@ -314,20 +314,6 @@ public class ClientMain {
 				}
 			}
 
-			// ==== WebGPU backend increment-1 self-test (opt-in: eaglercraftXOpts.webgpuSelfTest
-			//      or ?webgputest) ====
-			// Dead code unless the flag is set. Requests a WebGPU adapter/device, compiles
-			// the manifest 'position_color' WGSL from the shader pack, builds a tiny
-			// pipeline, renders one red triangle to a 64x64 offscreen texture and reads the
-			// centre pixel back — logging [WebGPUSelfTest] PASS/FAIL. Non-blocking to boot.
-			if(getWebGPUSelfTestFlag()) {
-				try {
-					WebGPUSelfTest.run();
-				}catch(Throwable t) {
-					systemErr.println("[WebGPUSelfTest] EXCEPTION");
-					EagRuntime.debugPrintStackTraceToSTDERR(t);
-				}
-			}
 
 			// ==== Mesh-worker plan Phase A self-test (opt-in: eaglercraftXOpts.meshWorkerSelfTest
 			//      or ?meshtest) ====
@@ -387,18 +373,10 @@ public class ClientMain {
 			//  (3) titleProbe flag -> WebGL2Surface (120-frame pixel/drawcall log).
 			// Worker/SP seams stay unwired (SP join is Phase 3.4; the hosted pump's
 			// SingleplayerServerController26.runTick() no-ops without a booted server).
-			// Backend selection (WebGPU backend increment 1): default WebGL2. Choose the
-			// modern WebGPU blaze3d backend ONLY when navigator.gpu exists AND the opt-in
-			// flag is set (eaglercraftXOpts.webgpu === true OR ?webgpu). The default path
-			// is untouched, so the existing WebGL2 client keeps booting exactly as before.
-			if(getWebGPUFlag() && net.lax1dude.eaglercraft.v1_8.internal.webgpu.WebGPU.isSupported()) {
-				systemOut.println("ClientMain: [INFO] WebGPU backend selected (navigator.gpu present + webgpu flag)");
-				net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webGpuBackendFactory =
-						() -> new net.lax1dude.eaglercraft.v1_8.internal.webgpu.WebGPUBackend();
-			} else {
-				net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webGpuBackendFactory =
-						() -> new net.lax1dude.eaglercraft.v1_8.internal.webgl2.WebGL2Backend();
-			}
+			// Backend selection: WebGL2 is the only browser backend. The WebGPU tree
+			// was removed from this module until a real WebGPU renderer exists.
+			net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webGpuBackendFactory =
+					() -> new net.lax1dude.eaglercraft.v1_8.internal.webgl2.WebGL2Backend();
 			net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webAssetMapSupplier =
 					PlatformRuntime::getAssetsMapTeaVM;
 			net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webToggleFullscreen =
@@ -534,30 +512,6 @@ public class ClientMain {
 				+ "var search = (typeof location !== \"undefined\" && location.search) ? location.search : \"\";"
 				+ "return !!((o && o.webgl2SelfTest === true) || search.indexOf(\"webgl2test\") >= 0);")
 	private static native boolean getWebGL2SelfTestFlag();
-
-	// WebGPU backend increment 1: opt-in flag to select the WebGPU backend over
-	// WebGL2. True if eaglercraftXOpts.webgpu === true OR the URL has ?webgpu.
-	@JSBody(params = {}, script = "var o = (typeof eaglercraftXOpts !== \"undefined\") ? eaglercraftXOpts : null;"
-			+ "if(typeof o === \"string\") { try { o = JSON.parse(o); } catch(e) { o = null; } }"
-			+ "var urlFlag = false;"
-			+ "if(typeof location !== \"undefined\") { try {"
-			+ " var p = new URLSearchParams(location.search || \"\");"
-			+ " urlFlag = p.has(\"webgpu\") && p.get(\"webgpu\") !== \"0\" && p.get(\"webgpu\") !== \"false\";"
-			+ "} catch(e) {} }"
-			+ "return !!((o && o.webgpu === true) || urlFlag);")
-	private static native boolean getWebGPUFlag();
-
-	// WebGPU backend increment 1: opt-in flag for the WebGPU backend self-test.
-	// True if eaglercraftXOpts.webgpuSelfTest === true OR the URL has ?webgputest.
-	@JSBody(params = {}, script = "var o = (typeof eaglercraftXOpts !== \"undefined\") ? eaglercraftXOpts : null;"
-			+ "if(typeof o === \"string\") { try { o = JSON.parse(o); } catch(e) { o = null; } }"
-			+ "var urlFlag = false;"
-			+ "if(typeof location !== \"undefined\") { try {"
-			+ " var p = new URLSearchParams(location.search || \"\");"
-			+ " urlFlag = p.has(\"webgputest\") && p.get(\"webgputest\") !== \"0\" && p.get(\"webgputest\") !== \"false\";"
-			+ "} catch(e) {} }"
-			+ "return !!((o && o.webgpuSelfTest === true) || urlFlag);")
-	private static native boolean getWebGPUSelfTestFlag();
 
 	// Phase 3.3b: opt-in flag for the title-screen pixel/drawcall probe.
 	@JSBody(params = {}, script = "var o = (typeof eaglercraftXOpts !== \"undefined\") ? eaglercraftXOpts : null;"
@@ -973,7 +927,7 @@ public class ClientMain {
 				if(!isCrashed) {
 				isCrashed = true;
 				try {
-					net.minecraft.client.Minecraft.eaglerEmergencyShutdownForNativeCrash();
+					net.minecraft.client.Minecraft.getInstance().stop();
 				}catch(Throwable tt) {
 				}
 				try {

@@ -84,5 +84,72 @@ Fixed in this pass:
   the saved world; the 26.2 guest-policy methods must be restored.
 - `platform-teavm` still targets the 26.2 GPU API; 26.4 needs a browser
   GLSL to SPIR-V path (see `docs/MIGRATION-26.4.md`).
-- The tree is not pushed to a remote. The destination repository needs a
-  runner-side transfer, as with the 26.2 import.
+
+## Browser (HTML) renderer port: measured state, December 9 2026
+
+`:platform-teavm:compileJava` against 26.4 `:game` gives **855 errors in 39
+files** (log: `/tmp/teavm-compile.log`, reproducer below). No error is a rename;
+the causes are:
+
+- The whole backend API moved from `com.mojang.blaze3d.systems` to
+  `com.mojang.renderpearl.api.*` and `com.mojang.renderpearl.backend.api`.
+  `GpuDevice` is now an interface. `GpuDeviceBackend.createSurface` and
+  `createTexture` and `CommandEncoderBackend` all changed signatures.
+- Every 26.4 host is a SPIR-V host. `PipelineBuilder` calls `GlslCompiler`,
+  which calls native shaderc, then `GpuDevice.createSpvModule`. Reflection of
+  SPIR-V drives the vertex bindings and the uniform bindings. The desktop GL
+  backend recompiles SPIR-V to GLSL 330 with SPIRV-Cross (native `spvc`).
+  `org.lwjgl.util.shaderc` and `org.lwjgl.util.spvc` do not exist in
+  `platform-teavm`.
+- The web entry classes use 26.2 base classes directly (`RenderPipeline`,
+  `ShaderSource.getShader`, `GlslPreprocessor`, GLSL translation in
+  `WebGL2ShaderTranslator`). None of that exists in 26.4.
+
+### Result (December 9 2026): compile passes, plan adjusted
+
+`:platform-teavm:compileJava :target_teavm:compileJava` now finishes with
+`BUILD SUCCESSFUL`. The plan changed in one place: no SPIR-V to GLSL writer is
+needed. The browser path keeps the GLSL text from end to end.
+
+Implemented:
+
+1. **Shader path: GLSL pass-through.** `com.mojang.blaze3d.pipeline.GlslCompiler`
+   is shadowed. It resolves `#include`, applies the pipeline defines, evaluates
+   `#ifdef`/`#if`/`#else`, drops desktop `#extension` lines, and returns the
+   finished GLSL in a marker buffer (`0x4541474C`). `PipelineValidator` accepts
+   that marker, and `SPIRVModule` reflects the GLSL (interface locations, uniform
+   names) instead of parsing SPIR-V. `WebGL2Program` compiles the source through
+   `WebGL2ShaderTranslator` (`#version 300 es`, precision qualifiers, varying
+   locations removed).
+2. **Backend.** Every `WebGL2*` class implements the 26.4
+   `com.mojang.renderpearl.api.*` and `backend.api` interfaces. Uniforms bind by
+   binding index, attributes use the pipeline's explicit locations, and
+   baseVertex is folded into the attribute offsets.
+3. **WebGPU.** The `internal/webgpu` tree and `WebGPUSelfTest` are removed from
+   the module. `ClientMain` always installs `WebGL2Backend`.
+4. **Shadows.** `com.mojang.renderpearl.backend.opengl.GlBackend` and
+   `...backend.vulkan.VulkanBackend` keep SDL and Vulkan out of the TeaVM link.
+   `com.mojang.blaze3d.pipeline.ShaderSource` keeps include text as a Java
+   string.
+
+Assets: `game/src/main/resources` now holds the 26.4 client assets and data
+(11,843 asset files, 10,283 data files) taken from `client-26.4.jar`, the Eagler
+asset tree, `pack.png`, `version.json`, and a 26.4 `pack.mcmeta` (format 104).
+`assets/eagler` is unchanged.
+
+Still open:
+
+- The JS link (`:target_teavm:generateJavaScript`) was not run after this
+  change. The earlier attempts died with `daemon disappeared` (OOM) at 7 GiB
+  heap on a 7 GiB VM. The link needs more memory or a swap file.
+- OIT pipelines use `subpassInput`, which WebGL2 cannot run; the backend skips
+  input attachments. The default pipelines do not use them.
+
+`assets.epk` for 26.4 is built and verified.
+`:target_lwjgl_desktop:buildAssetsEPK` packed 22,123 files (16,082 kB) into a
+5,517 kB archive and the packager round-tripped every entry with exact
+membership and CRC32. The archive is at
+`target_lwjgl_desktop/build/epk/assets.epk`. Copy it to
+target_teavm/build/web/assets.epk before a browser run, or download the
+`assets-epk` artifact from the `Assets EPK Build` workflow
+(`.github/workflows/assets-epk.yml`).

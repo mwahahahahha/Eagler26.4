@@ -1,29 +1,21 @@
 /*
- * Copyright (c) 2026 lax1dude / Eagler 26.2. All Rights Reserved.
+ * Copyright (c) 2026 lax1dude / Eagler 26.4. All Rights Reserved.
  *
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
  * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
  * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
- * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
- * INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
  */
 
 package net.lax1dude.eaglercraft.v1_8.internal.webgl2;
 
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.backend.common.BaseGpuTexture;
 
 import org.teavm.jso.webgl.WebGLTexture;
 
-/**
- * Ported from com.mojang.blaze3d.opengl.GlTexture, simplified: WebGL2 uses only
- * TEXTURE_2D + TEXTURE_CUBE_MAP (recon §3; array/3D textures are rejected
- * upstream). The elaborate FrameBufferCache back-reference bookkeeping is dropped
- * — WebGL2CommandEncoder manages a small transient FBO set directly rather than
- * caching per-attachment FBOs (documented deviation). A view refcount keeps the
- * GL object alive while any GpuTextureView references it.
- */
-public class WebGL2Texture extends GpuTexture {
+/** WebGL2 texture over TEXTURE_2D or TEXTURE_CUBE_MAP. */
+public class WebGL2Texture extends BaseGpuTexture {
 
 	private final WebGL2RenderingContextExt gl;
 	final WebGLTexture id;

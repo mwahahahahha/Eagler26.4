@@ -1,31 +1,26 @@
 /*
- * Copyright (c) 2026 lax1dude / Eagler 26.2. All Rights Reserved.
+ * Copyright (c) 2026 lax1dude / Eagler 26.4. All Rights Reserved.
  *
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
  * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
  * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
- * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
- * INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
  */
 
 package net.lax1dude.eaglercraft.v1_8.internal.webgl2;
 
-import com.mojang.blaze3d.GLFWErrorCapture;
-import com.mojang.blaze3d.shaders.GpuDebugOptions;
-import com.mojang.blaze3d.shaders.ShaderSource;
-import com.mojang.blaze3d.systems.BackendCreationException;
-import com.mojang.blaze3d.systems.GpuBackend;
-import com.mojang.blaze3d.systems.GpuDevice;
+import com.mojang.renderpearl.api.device.BackendCreationException;
+import com.mojang.renderpearl.api.device.GpuBackend;
+import com.mojang.renderpearl.api.device.GpuDebugOptions;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.frontend.FrontendGpuDevice;
 
 import net.lax1dude.eaglercraft.v1_8.internal.PlatformRuntime;
 
 /**
- * Phase 3.3a WebGL2 GpuBackend factory, ported from
- * com.mojang.blaze3d.opengl.GlBackend. This is the entry point the game-side
- * selection seam (PreferredGraphicsApi.getBackendsToTry, under the web flag) will
- * choose in Phase 3.3b. setWindowHints / handleWindowCreationErrors are the GLFW
- * coupling points that the browser build stubs (TODO 3.3b). createDevice acquires
- * the WebGL2 context from PlatformRuntime and wraps a WebGL2Device.
+ * WebGL2 backend factory. ClientMain installs this through EaglerHosted, so it
+ * is the only backend PreferredGraphicsApi tries in the browser. The canvas and
+ * its WebGL2 context are owned by PlatformRuntime; there is no browser window
+ * handle, so createWindow returns a fixed token.
  */
 public class WebGL2Backend implements GpuBackend {
 
@@ -35,22 +30,26 @@ public class WebGL2Backend implements GpuBackend {
 	}
 
 	@Override
-	public void setWindowHints() {
-		// No GLFW window hints in the browser. TODO(3.3b): GLFW window/hint stubs.
+	public void loadLibrary() {
 	}
 
 	@Override
-	public void handleWindowCreationErrors(final GLFWErrorCapture.Error error) throws BackendCreationException {
-		throw new BackendCreationException("Failed to create WebGL2 context", BackendCreationException.Reason.OTHER);
+	public void unloadLibrary() {
 	}
 
 	@Override
-	public GpuDevice createDevice(final long window, final ShaderSource defaultShaderSource, final GpuDebugOptions debugOptions,
-			final Runnable criticalShaderLoader) throws BackendCreationException {
+	public long createWindow(final String title, final int width, final int height, final long flags) {
+		return 1L;
+	}
+
+	@Override
+	public GpuDevice createDevice(final String applicationName, final int applicationVersion, final GpuDebugOptions debugOptions)
+			throws BackendCreationException {
 		WebGL2RenderingContextExt gl = PlatformRuntime.getWebGL2Context();
 		if (gl == null) {
-			throw new BackendCreationException("WebGL 2.0 is not supported by this browser", BackendCreationException.Reason.OPENGL_MISSING);
+			throw new BackendCreationException("WebGL 2.0 is not supported by this browser",
+					BackendCreationException.Reason.OPENGL_MISSING);
 		}
-		return new GpuDevice(new WebGL2Device(gl, defaultShaderSource, debugOptions), criticalShaderLoader);
+		return new FrontendGpuDevice(new WebGL2Device(gl, debugOptions), debugOptions);
 	}
 }

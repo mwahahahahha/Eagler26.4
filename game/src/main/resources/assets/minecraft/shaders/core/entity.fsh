@@ -1,7 +1,12 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:fog.glsl>
-#moj_import <minecraft:dynamictransforms.glsl>
+#ifdef GLINT
+#include <minecraft:globals.glsl>
+#endif
+#include <minecraft:fog.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:oit.glsl>
 
 uniform sampler2D Sampler0;
 
@@ -9,73 +14,96 @@ uniform sampler2D Sampler0;
 uniform sampler2D DissolveMaskSampler;
 #endif
 
-in float sphericalVertexDistance;
-in float cylindricalVertexDistance;
+#ifdef GLINT
+uniform sampler2D GlintSampler;
+#endif
+
+layout(location = 0) in float sphericalVertexDistance;
+layout(location = 1) in float cylindricalVertexDistance;
 #ifdef PER_FACE_LIGHTING
-in vec4 vertexPerFaceColorBack;
-in vec4 vertexPerFaceColorFront;
+layout(location = 2) in vec4 vertexPerFaceColorBack;
+layout(location = 3) in vec4 vertexPerFaceColorFront;
 #else
-in vec4 vertexColor;
+layout(location = 2) in vec4 vertexColor;
 #endif
 
 #ifndef EMISSIVE
-in vec4 lightMapColor;
+layout(location = 4) in vec4 lightMapColor;
 #endif
 
 #ifndef NO_OVERLAY
-in vec4 overlayColor;
+layout(location = 5) in vec4 overlayColor;
 #endif
 
-in vec2 texCoord0;
+layout(location = 6) in vec2 texCoord0;
+#ifdef GLINT
+layout(location = 7) in vec2 texCoordGlint;
+#endif
 
-out vec4 fragColor;
+#ifndef OIT_ALPHA_ONLY
+layout(location = 0) out vec4 fragColor;
+#endif
+
+vec4 calculateFinalColor(vec4 color) {
+    #ifndef NO_OVERLAY
+    color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
+    #endif
+
+    #ifndef EMISSIVE
+    color *= lightMapColor;
+    #endif
+
+    #ifdef GLINT
+    vec4 glintColor = GlintAlpha * texture(GlintSampler, texCoordGlint);
+    // Matches BlendFuntion.GLINT
+    color.rgb += glintColor.rgb * glintColor.rgb;
+    #endif
+
+    color = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
+
+    #ifdef OIT_ACCUMULATE
+    color = sampleColorForAccumulation(color);
+    #endif
+
+    return color;
+}
 
 void main() {
-    // Entity and skin textures are uploaded with exactly one mip level. Some WebGL2
-    // drivers still derive a positive implicit LOD for a small on-screen mob before
-    // applying the sampler clamp, which smears or drops one-pixel facial details.
-    // Sampling the only level explicitly is exact and keeps vanilla pixels crisp.
-    vec4 color = textureLod(Sampler0, texCoord0, 0.0);
-#ifdef ALPHA_CUTOUT
+    vec4 color = texture(Sampler0, texCoord0);
+
+    #ifdef OIT_ADDITIVE
+    color.a = min(0.99, color.a);
+    #endif
+
+    #ifdef ALPHA_CUTOUT
     if (color.a < ALPHA_CUTOUT) {
         discard;
     }
-#endif
+    #endif
 
-#ifdef PER_FACE_LIGHTING
+    #ifdef PER_FACE_LIGHTING
     vec4 faceVertexColor = gl_FrontFacing ? vertexPerFaceColorFront : vertexPerFaceColorBack;
-#else
+    #else
     vec4 faceVertexColor = vertexColor;
-#endif
+    #endif
 
-#ifdef DISSOLVE
+    #ifdef DISSOLVE
     if (faceVertexColor.a < texture(DissolveMaskSampler, texCoord0).a) {
         discard;
     }
     // The dissolve effect entirely replaces translucency
     faceVertexColor.a = 1.0;
-#endif
+    #endif
 
     color *= faceVertexColor * ColorModulator;
-#ifndef NO_OVERLAY
-    // Eagler 26.2 web robustness guard (entity "white blob" fix): on some real-GPU WebGL2
-    // backends (ANGLE-D3D11 / Metal) the integer UV1 overlay coordinate can be mis-delivered,
-    // making texelFetch sample the OverlayTexture's NEUTRAL WHITE "no-hurt" band with alpha < 1.
-    // The unguarded mix then blends the whole entity toward white -> untextured "white blob"
-    // mobs (terrain is unaffected: it has no overlay). Only let the overlay tint the model where
-    // the sample is actually COLORED (the red hurt-flash); treat the neutral white/grey band as a
-    // strict no-op, so a bad UV1 can never white-wash the texture. The common non-hurt case
-    // (UV1.u == 0 -> overlay alpha 1.0) is already a no-op on every backend, so desktop/correct
-    // hardware is unchanged for it; the red hurt-flash is fully preserved. Only cost: the rarely
-    // seen white spawn/charge flash (u > 0 white band) is dropped in favor of correct textures.
-    float overlayChroma = max(overlayColor.r, max(overlayColor.g, overlayColor.b))
-                        - min(overlayColor.r, min(overlayColor.g, overlayColor.b));
-    float overlayAmount = mix(1.0, overlayColor.a, step(0.04, overlayChroma));
-    color.rgb = mix(overlayColor.rgb, color.rgb, overlayAmount);
-#endif
-#ifndef EMISSIVE
-    color *= lightMapColor;
-#endif
 
-    fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
+    #ifdef GLINT
+    color.a = max(color.a, GlintAlpha);
+    #endif
+
+    #ifdef OIT_ALPHA_ONLY
+    executeAlphaOnlyPhase(gl_FragCoord.z, color.a);
+    #else
+    fragColor = calculateFinalColor(color);
+    #endif
 }

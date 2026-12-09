@@ -1,24 +1,20 @@
 /*
- * Copyright (c) 2026 lax1dude / Eagler 26.2. All Rights Reserved.
+ * Copyright (c) 2026 lax1dude / Eagler 26.4. All Rights Reserved.
  *
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
  * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
  * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
- * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
- * INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
  */
 
 package net.lax1dude.eaglercraft.v1_8.internal.webgl2;
 
-import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.common.BaseGpuTextureView;
 
 /**
- * Ported from com.mojang.blaze3d.opengl.GlTextureView. WebGL2 has no separate
- * texture-view object (no glTextureView); a view is a base-mip / mip-count
- * window over its texture, applied via TEXTURE_BASE_LEVEL/MAX_LEVEL at bind time
- * in the render pass. It just holds a refcount on the underlying texture.
+ * WebGL2 has no separate texture-view object. A view is a mip window over its
+ * texture, applied through TEXTURE_BASE_LEVEL / TEXTURE_MAX_LEVEL at bind time.
  */
-public class WebGL2TextureView extends GpuTextureView {
+public class WebGL2TextureView extends BaseGpuTextureView {
 
 	private boolean closed;
 
