@@ -258,9 +258,14 @@ workspace:
 | Java compile (4 modules) | 92 s |
 | WasmGC client link | 19 min 12 s |
 | WasmGC mesh link | 58 s |
-| WasmGC server link | 12 min and still running when this was written |
+| WasmGC server link | 12 min 11 s |
+| Assemble, deploy and precompress | 3 min 40 s |
+| Verify output | under 1 s |
+| Upload artifact | 12 s |
 
-The Java side is not the bottleneck. The client link is.
+The whole job took 37 min 54 s and uploaded a 169 MiB artifact
+(`eaglercraft-26.2-web-wasm`). The Java side is not the bottleneck. The client
+link is.
 
 ### 9.2 Changes that cut rerun time
 
