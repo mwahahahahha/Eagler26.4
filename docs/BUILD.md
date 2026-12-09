@@ -256,20 +256,26 @@ workspace:
 | --- | --- |
 | Import the pinned workspace | 18 s |
 | Java compile (4 modules) | 92 s |
-| WasmGC client link | 18 min and still running when this was written |
+| WasmGC client link | 19 min 12 s |
+| WasmGC mesh link | 58 s |
+| WasmGC server link | 12 min and still running when this was written |
 
-The Java side is not the bottleneck. The TeaVM links are.
+The Java side is not the bottleneck. The client link is.
 
 ### 9.2 Changes that cut rerun time
 
 - `gradle/actions/setup-gradle@v4` caches the Gradle User Home, including the
   local build cache. A rerun with the same inputs restores the compiled classes
   instead of compiling them again.
-- `actions/cache` stores the linker's content receipts and outputs under
-  `target_teavm_wasm_gc{,_mesh,_server}/build/generated/teavm/wasm-gc`. The
-  linker rehashes every input and output before it reuses a receipt, so a stale
-  entry cannot produce a wrong client. On an unchanged tree the link step prints
-  `content cache HIT` and returns in seconds instead of 15-30 minutes.
+- `actions/cache` stores the linker's verified receipts and slices in
+  `wasm-toolchain/generated`, and its hashed artifacts in
+  `target_teavm_wasm_gc{,_mesh,_server}/build/generated/teavm/wasm-gc-standalone`.
+  Those are the paths the linker actually checks: the receipt is at
+  `wasm-toolchain/generated/standalone-link-cache/*.json` and `outputs` is the
+  `wasm-gc-standalone` directory. A hit skips the link; the script still installs
+  the artifact into `wasm-gc`, which the deploy step reads.
+- The linker rehashes every input and output before it reuses a receipt, so a
+  stale entry cannot produce a wrong client.
 - `NODE_OPTIONS` is deliberately not a global environment variable. The link
   cache treats it as an untracked runtime option, and then it never writes or
   reuses a receipt. It is set only on the Brotli packaging step.
