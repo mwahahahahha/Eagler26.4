@@ -9,5 +9,5 @@ public interface THKDFParameterSpec$Builder {
 
 	THKDFParameterSpec$Builder addSalt(byte[] salt);
 
-	THKDFParameterSpec thenExpand(byte[] info, int length);
+	THKDFParameterSpec$ExtractThenExpand thenExpand(byte[] info, int length);
 }
