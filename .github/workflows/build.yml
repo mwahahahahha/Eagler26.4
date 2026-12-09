@@ -50,8 +50,12 @@ jobs:
           git config user.name "Freebuff"
           git config user.email "noreply@codebuff.com"
           git add -A
-          git commit -m "Port Eaglercraft to Minecraft 26.4 and optimize build system"
-          git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo "Workspace is already imported; nothing to commit."
+          else
+            git commit -m "Port Eaglercraft to Minecraft 26.4 and optimize build system"
+            git push origin HEAD:main
+          fi
 
   wasm:
     name: WebAssembly browser client
@@ -59,8 +63,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - name: Checkout
+      - name: Checkout the imported tree
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Java
         uses: actions/setup-java@v4
