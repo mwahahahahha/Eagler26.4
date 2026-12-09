@@ -86,17 +86,20 @@ jobs:
           node-version: "24"
           cache: npm
 
-      # Each TeaVM link costs 15-30 minutes. The linker already writes content
-      # receipts under build/generated/teavm/wasm-gc; persist that directory so
-      # an unchanged tree links instantly on the next run. A stale entry is safe:
-      # the receipt rehashes every input and output before it is used.
+      # Each TeaVM link costs 15-30 minutes. The linker writes its verified
+      # receipt to wasm-toolchain/generated/standalone-link-cache and its hashed
+      # artifact to .../build/generated/teavm/wasm-gc-standalone. Cache both; a
+      # hit skips the link, and the script still installs the artifact into the
+      # wasm-gc directory that the deploy step reads. A stale entry is safe: the
+      # receipt rehashes every input and output before it is used.
       - name: Restore the TeaVM link cache
         uses: actions/cache@v4
         with:
           path: |
-            target_teavm_wasm_gc/build/generated/teavm/wasm-gc
-            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc
-            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc
+            wasm-toolchain/generated
+            target_teavm_wasm_gc/build/generated/teavm/wasm-gc-standalone
+            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc-standalone
+            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc-standalone
           key: teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-${{ hashFiles('game/src/main/java/**', 'platform/**', 'platform-teavm/**', 'teavm-compat/**', 'wasm-toolchain/**', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
           restore-keys: |
             teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-
