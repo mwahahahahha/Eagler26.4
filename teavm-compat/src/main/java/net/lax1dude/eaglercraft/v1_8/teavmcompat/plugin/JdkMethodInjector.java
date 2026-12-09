@@ -165,6 +165,9 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		),
 		"java.lang.invoke.MethodHandles", List.of(
 			"arrayElementVarHandle(Ljava/lang/Class;)Ljava/lang/invoke/VarHandle;"
+		),
+		"java.lang.Thread", List.of(
+			"ofPlatform()Ljava/lang/Thread$Builder$OfPlatform;"
 		)
 	);
 
@@ -259,7 +262,8 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		)),
 		Map.entry("java.net.HttpURLConnection", List.of(
 			"getContentLengthLong()J",
-			"setAuthenticator(Ljava/net/Authenticator;)V"
+			"setAuthenticator(Ljava/net/Authenticator;)V",
+			"setFixedLengthStreamingMode(J)V"
 		)),
 		Map.entry("javax.net.ssl.HttpsURLConnection", List.of(
 			"getSSLSession()Ljava/util/Optional;"
@@ -307,6 +311,9 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		)),
 		Map.entry("java.lang.invoke.MethodHandles", List.of(
 			"arrayElementVarHandle(Ljava/lang/Class;)Ljava/lang/invoke/VarHandle;"
+		)),
+		Map.entry("java.lang.Thread", List.of(
+			"ofPlatform()Ljava/lang/Thread$Builder$OfPlatform;"
 		))
 	);
 

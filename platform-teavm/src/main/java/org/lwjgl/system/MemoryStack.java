@@ -51,6 +51,10 @@ public class MemoryStack implements AutoCloseable {
 		return this.malloc(count * 4).asFloatBuffer();
 	}
 
+	public ByteBuffer UTF8(final CharSequence text) {
+		return this.UTF8(text, true);
+	}
+
 	public ByteBuffer UTF8(final CharSequence text, final boolean nullTerminate) {
 		ByteBuffer buffer = MemoryUtil.memUTF8(text, nullTerminate);
 		this.frameAllocations.add(buffer);

@@ -19,6 +19,10 @@ public class SDLKeyboard {
 		return 0;
 	}
 
+	public static String SDL_GetKeyName(final int keycode) {
+		return "";
+	}
+
 	public static boolean SDL_StartTextInput(final long window) {
 		return true;
 	}
