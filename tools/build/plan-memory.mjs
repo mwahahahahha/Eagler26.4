@@ -35,14 +35,6 @@ function memAvailableMiB() {
   return Math.floor(os.totalmem() / MIB);
 }
 
-function diskFreeGiB(_dir) {
-  // Deliberately not implemented with statfsSync: on some container filesystems
-  // (overlay on a read-only compressed image) that call blocks for minutes.
-  // The disk budget is reported by the build itself, and the CI workflow checks
-  // the free space with df before it starts.
-  return null;
-}
-
 const available = memAvailableMiB();
 const cpus = os.cpus().length || 1;
 
@@ -65,7 +57,6 @@ while (daemonMiB + javacMiB > available - 512 && daemonMiB > 1280) daemonMiB -= 
 // budget supports, even if the CPU count is higher.
 const workers = clamp(Math.floor(available / 2600), 1, cpus);
 const parallel = workers > 1 && available >= 8192;
-const freeDisk = diskFreeGiB(process.cwd());
 
 const plan = {
   memAvailableMiB: available,
@@ -75,9 +66,6 @@ const plan = {
   workers,
   parallel,
   linkHeapMiB,
-  diskFreeGiB: freeDisk === null ? null : Number(freeDisk.toFixed(1)),
-  // The documented budget for a full HTML/IWA build is a 10 GiB build tree.
-  diskOkForHtml: freeDisk === null ? true : freeDisk >= 10,
   linkPossible: linkHeapMiB !== null,
   gradleJvmArgs: `-Xmx${daemonMiB}m -Xss8m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC`
 };
@@ -106,9 +94,6 @@ if (mode === "--json") {
       ? "not possible on this machine (needs >= 12.5 GiB available)"
       : `${plan.linkHeapMiB} MiB`
   );
-  if (plan.diskFreeGiB !== null) {
-    line("free disk", `${plan.diskFreeGiB} GiB${plan.diskOkForHtml ? "" : " (HTML build wants 10 GiB)"}`);
-  }
   process.stdout.write(
     "\nRun the build with:\n" +
       `  tools/build/gradlew-adaptive.sh <tasks>\n` +

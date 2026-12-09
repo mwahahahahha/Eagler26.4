@@ -49,6 +49,18 @@ fi
 
 sed -i "s/__EAGLER_SERVER_WORKER_AVAILABLE__/$SERVER_WORKER_AVAILABLE/g" "$WEB/index.html"
 
+# Audio packs are optional in a source workspace (the patcher's audio kit builds
+# them). The client treats every entry in eaglercraftXOpts.assetsURI as required:
+# EPKDownloadHelper throws RuntimeInitializationFailureException after three
+# failed fetches. Remove the sounds entry when the archive is absent so the
+# hosted build still reaches the title screen, with audio disabled.
+if [ ! -f "$JSWEB/sounds.epk" ]; then
+	sed -i '/{ url: "sounds\.epk/d' "$WEB/index.html"
+	sed -i '/<link rel="preload" href="sounds\.epk/d' "$WEB/index.html"
+	rm -f "$WEB/sounds.epk" "$WEB/sounds.epk.br" "$WEB/sounds.epk.gz"
+	echo "[deploy_wasm_web] sounds.epk absent: removed its assetsURI entry and preload, audio is disabled"
+fi
+
 # Every browser-facing runtime URL carries the Wasm content hash. The filenames are
 # stable across local rebuilds, so without this token an older immutable cache entry
 # can survive an otherwise correct deploy and execute stale code.

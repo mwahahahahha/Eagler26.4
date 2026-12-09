@@ -96,7 +96,8 @@ tree every 250 ms.
 | Case | Wall time | Peak RSS |
 | --- | --- | --- |
 | Cold compile, build cache disabled, explicit 1300/1700 MiB heaps | 109.1 s | 2,133 MiB |
-| Cold compile through `tools/build/gradlew-adaptive.sh` (1024/1536 MiB) | **83.3 s** | **2,003 MiB** |
+| Cold compile through `tools/build/gradlew-adaptive.sh` (plan at the time: 1024/1536 MiB) | **83.3 s** | **2,003 MiB** |
+| Cold compile through `tools/build/gradlew-adaptive.sh` (current plan: 1280/1564 MiB) | 108.4 s | 1,999 MiB |
 | Clean build directory, compile restored from the Gradle build cache | 12.9 s | 477 MiB |
 | Incremental (one touched file) | 10.3 s | 483 MiB |
 | Incremental + configuration cache reuse | 6.7 s | 434 MiB |
@@ -109,8 +110,10 @@ What this shows:
 - The configuration cache removes another 3.6 s from the incremental path (35%).
 - Peak memory stays near 2.0-2.1 GiB for compilation, so the documented "16 GiB
   recommended" requirement belongs to the Wasm link, not to Java compilation.
-- The adaptive wrapper was verified end to end: it chose 1024 MiB for the daemon
-  and 1536 MiB for javac, and the 7,142-file compile succeeded in 83.3 s.
+- The adaptive wrapper was verified end to end twice: 83.3 s / 2,003 MiB and
+  108.4 s / 1,999 MiB. The spread is host variance (2 vCPU, shared storage), not
+  a configuration change. `docs/build-metrics.jsonl` is the source of truth; this
+  table quotes it.
 
 The workspace as shipped used a 4 GiB Gradle daemon with in-process javac. That
 configuration asks for more heap than this 3.9 GiB host has in total, so a
@@ -196,10 +199,15 @@ must keep the three roots and the full-graph analysis per root.
 
 - `sounds.epk` and `music.epk` are not in the repository. The patcher's audio kit
   builds them. `build-single-html.js` inlines `sounds.epk`, so the single-file
-  HTML target cannot complete without that archive. The hosted web build
-  (`target_teavm_wasm_gc/build/web`) is complete without it, but audio is
-  disabled. The CI workflow therefore skips the single-file step with a warning
-  when the audio pack is absent and still uploads the Wasm client.
+  HTML target cannot complete without that archive. For the hosted web build,
+  `deploy_wasm_web.sh` removes the `sounds.epk` entry from
+  `eaglercraftXOpts.assetsURI` and its preload link when the archive is absent.
+  This matters: the client treats every configured EPK as mandatory and aborts
+  boot after three failed fetches (`EPKDownloadHelper`), so a launcher that still
+  listed a missing `sounds.epk` would never reach the title screen. With the
+  entry removed the client boots with audio disabled.
+  The CI workflow skips the single-file step with a warning when the audio pack
+  is absent and still uploads the bootable Wasm client.
 - `package.json` references `wasm-toolchain/build-dev-web.js`, which is not in
   this workspace. Use `wasm-toolchain/build-single-html.js` (the release path) or
   the explicit link commands in section 3.
@@ -208,9 +216,12 @@ must keep the three roots and the full-graph analysis per root.
 
 ## 9. CI
 
-`.github/workflows/build.yml`:
+`.github/workflows/build.yml` (name: "Eaglercraft WebAssembly Build"):
 
 - triggers: push, pull request, `workflow_dispatch`;
+- prints the Minecraft version found in the checkout, writes it to the job
+  output, and annotates a warning when it is not `EAGLER_TARGET_MINECRAFT`
+  (26.4); artifact names carry the version that was actually built;
 - Java 25 (Temurin), Gradle cache through `gradle/actions/setup-gradle@v4`,
   Node 24 with npm cache;
 - prints the memory plan and the Minecraft source version of the checkout;

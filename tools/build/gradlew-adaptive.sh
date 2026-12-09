@@ -33,5 +33,14 @@ if [ "$parallel" = "true" ]; then
   args+=("-Dorg.gradle.parallel=true")
 fi
 
+# Hand the link budget to the standalone linkers when this machine can host one.
+# They read these variables directly and refuse a value below 8192 MiB.
+link_heap="$(read_json linkHeapMiB)"
+if [ "$link_heap" != "null" ]; then
+  export EAGLER_LINK_HEAP_MIB="$link_heap"
+  export EAGLER_SERVER_LINK_HEAP_MIB="$link_heap"
+  echo "[gradlew-adaptive] link heap=${link_heap}m" >&2
+fi
+
 echo "[gradlew-adaptive] daemon=${daemon_heap}m javac=${javac_heap}m workers=${workers} parallel=${parallel}" >&2
 exec "$repo/gradlew" "${args[@]}" "$@"

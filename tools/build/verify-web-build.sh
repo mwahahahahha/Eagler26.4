@@ -80,8 +80,16 @@ printf 'Audio packs (optional in source workspaces)\n'
 for name in assets.epk sounds.epk; do
   if [ -s "$web/$name" ]; then
     ok "web/$name: $(stat -c '%s' "$web/$name") bytes"
+  elif [ "$name" = "sounds.epk" ]; then
+    # assetsURI entries are mandatory at boot. deploy_wasm_web.sh must have
+    # removed the entry when the archive is absent, or the client aborts startup.
+    if [ -s "$web/index.html" ] && grep -q 'sounds\.epk' "$web/index.html"; then
+      bad "web/sounds.epk is absent but index.html still requests it (boot will fail)"
+    else
+      note "web/sounds.epk absent - audio is disabled and the launcher entry was removed"
+    fi
   else
-    note "web/$name absent - the client boots without it, but audio is disabled"
+    note "web/$name absent - the client cannot load resources"
   fi
 done
 

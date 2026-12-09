@@ -134,9 +134,10 @@ new engine work, not a signature update.
 | jspecify | 1.0.0 | 1.0.1 |
 | commons-codec / io / lang3 | 1.22 / 2.20 / 3.20 | 1.23 / 2.22 / 3.22 |
 
-`wasm-toolchain/build-server-fastutil-slice.js` and
-`link-server-standalone.js` look up fastutil by version string, so 8.5.19 must be
-threaded through before a 26.4 link can run.
+The standalone linkers look up dependency jars by exact version:
+`build-server-fastutil-slice.js` and `link-server-standalone.js` use fastutil
+`8.5.18`, and `link-web-target-standalone.js` filters netty `4.2.15.Final`. Both
+strings must move to `8.5.19` / `4.2.19.Final` before a 26.4 link can run.
 
 ## 4. The Eaglercraft delta and its re-application
 
@@ -201,7 +202,10 @@ These are semantic decisions about changed engine code, not whitespace noise.
    pack 104.0, including the new blocks, mobs, sounds and language keys.
 6. **Supply the audio archives.** This workspace has no `sounds.epk` or
    `music.epk`; the patcher's audio kit builds them. The single-file HTML path
-   needs at least `sounds.epk`.
+   needs `sounds.epk` as an inline payload. The hosted web build can boot without
+   it only because `deploy_wasm_web.sh` removes the `sounds.epk` entry from
+   `eaglercraftXOpts.assetsURI`; a launcher that still lists a missing EPK aborts
+   boot after three failed fetches.
 
 ## 6. Reproduce the migration
 
@@ -222,7 +226,8 @@ node tools/mc-port/mc-port.mjs port --from 26.2 --to 26.4 \
 
 The `port` command writes `port-26.2-to-26.4.json` with every conflicted file and
 its conflict count. Merged files keep `<<<<<<<`/`=======`/`>>>>>>>` markers so no
-side is silently lost. `--dry-run` reports without writing.
+side is silently lost. `--dry-run` merges into a scratch directory to count
+conflicts and writes nothing into the output tree.
 
 ## 7. Recommended order for finishing the port
 

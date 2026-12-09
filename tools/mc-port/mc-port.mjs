@@ -101,10 +101,15 @@ function versionEntry(manifest, id) {
   return entry;
 }
 
-async function readManifest() {
+async function readManifest(options = {}) {
   const cacheFile = path.join(CACHE, "version_manifest_v2.json");
-  if (fs.existsSync(cacheFile)) return JSON.parse(fs.readFileSync(cacheFile, "utf8"));
-  await download(VERSION_MANIFEST, cacheFile);
+  const maxAgeMs = 24 * 60 * 60 * 1000;
+  // A permanently cached manifest hides new versions. Refresh after one day, or
+  // immediately with --refresh.
+  const stale = fs.existsSync(cacheFile)
+    ? Date.now() - fs.statSync(cacheFile).mtimeMs > maxAgeMs
+    : true;
+  if (stale || options.refresh) await download(VERSION_MANIFEST, cacheFile);
   return JSON.parse(fs.readFileSync(cacheFile, "utf8"));
 }
 
@@ -125,7 +130,7 @@ function baselineFor(id, options) {
 async function commandFetch({ positional, options }) {
   const id = positional[0];
   if (!id) fail("fetch needs a version id, for example: fetch 26.4");
-  const manifest = await readManifest();
+  const manifest = await readManifest(options);
   const entry = versionEntry(manifest, id);
   const versionJsonUrl = entry.url;
   const versionJsonFile = path.join(versionDir(id), "version.json");
@@ -204,9 +209,17 @@ async function commandDecompile({ positional, options }) {
   const vineflower = await vineflowerJar(options);
   const output = path.join(dir, options.output || "src");
   const heap = options.heap || "2600m";
-  if (fs.existsSync(output) && countJava(output) > 0 && !options.force) {
-    log(`decompiled sources already present: ${countJava(output)} files in ${path.relative(REPO, output)}`);
-    return;
+  // Only the receipt written after a successful Vineflower run proves the tree is
+  // complete. A non-empty directory can be a truncated run.
+  const receipt = path.join(dir, "decompile-receipt.json");
+  if (fs.existsSync(receipt) && !options.force) {
+    const previous = JSON.parse(fs.readFileSync(receipt, "utf8"));
+    const present = countJava(output);
+    if (previous.files > 0 && present === previous.files) {
+      log(`decompiled sources already present: ${present} files in ${path.relative(REPO, output)}`);
+      return;
+    }
+    log(`previous decompile receipt lists ${previous.files} files but ${present} exist; decompiling again`);
   }
   fs.rmSync(output, { recursive: true, force: true });
   ensureDir(output);
@@ -251,18 +264,24 @@ function relativeToRepo(file) {
   return path.relative(REPO, file).split(path.sep).join("/");
 }
 
-function compareTrees(oldRoot, newRoot) {
-  const oldFiles = javaFiles(oldRoot);
-  const newFiles = javaFiles(newRoot);
+function digestTree(root) {
+  const digests = new Map();
+  for (const [relative, file] of javaFiles(root)) {
+    digests.set(relative, createHash("sha1").update(fs.readFileSync(file)).digest("hex"));
+  }
+  return digests;
+}
+
+function diffDigests(oldTree, newTree) {
   const added = [];
   const removed = [];
   const modified = [];
-  for (const [relative, file] of newFiles) {
-    if (!oldFiles.has(relative)) added.push(relative);
-    else if (!fs.readFileSync(file).equals(fs.readFileSync(oldFiles.get(relative)))) modified.push(relative);
+  for (const [relative, digest] of newTree) {
+    if (!oldTree.has(relative)) added.push(relative);
+    else if (oldTree.get(relative) !== digest) modified.push(relative);
   }
-  for (const relative of oldFiles.keys()) {
-    if (!newFiles.has(relative)) removed.push(relative);
+  for (const relative of oldTree.keys()) {
+    if (!newTree.has(relative)) removed.push(relative);
   }
   return { added: added.sort(), removed: removed.sort(), modified: modified.sort() };
 }
@@ -276,32 +295,34 @@ function commandReport({ positional, options }) {
   const oldRoot = baselineFor(from, options);
   const newRoot = baselineFor(to, options);
   if (!fs.existsSync(newRoot)) fail(`missing new baseline ${relativeToRepo(newRoot)}; run: fetch/decompile ${to}`);
-  const vanilla = compareTrees(oldRoot, newRoot);
-  const eaglerOld = javaFiles(path.join(REPO, PATCHED_DIR));
+  // One hash pass per tree. Reading both 7,000-file trees five times was slow on
+  // overlay filesystems and made the report harder to reason about.
+  const oldTree = digestTree(oldRoot);
+  const newTree = digestTree(newRoot);
+  const patchedTree = digestTree(path.join(REPO, PATCHED_DIR));
+  const vanilla = diffDigests(oldTree, newTree);
   const eaglerAdditions = [];
   const eaglerModifications = [];
-  for (const [relative, patchedFile] of eaglerOld) {
-    const oldBase = path.join(oldRoot, relative);
-    if (!fs.existsSync(oldBase)) {
+  for (const [relative, digest] of patchedTree) {
+    if (!oldTree.has(relative)) {
       eaglerAdditions.push(relative);
-    } else if (!fs.readFileSync(oldBase).equals(fs.readFileSync(patchedFile))) {
+    } else if (oldTree.get(relative) !== digest) {
       // Only files whose bytes differ are Eaglercraft modifications. Counting
       // every overridden path would report 7052 "modifications" instead of 572.
       eaglerModifications.push(relative);
     }
   }
-  const newBaselineFiles = javaFiles(newRoot);
   const removedByEagler = [];
-  for (const relative of javaFiles(oldRoot).keys()) {
-    if (!eaglerOld.has(relative)) removedByEagler.push(relative);
+  for (const relative of oldTree.keys()) {
+    if (!patchedTree.has(relative)) removedByEagler.push(relative);
   }
-  const patchedFilesMissingFromNewVersion = eaglerModifications.filter((relative) => !newBaselineFiles.has(relative));
+  const patchedFilesMissingFromNewVersion = eaglerModifications.filter((relative) => !newTree.has(relative));
   const report = {
     from,
     to,
     baselines: { from: relativeToRepo(oldRoot), to: relativeToRepo(newRoot) },
     vanillaChanges: {
-      javaFiles: { from: javaFiles(oldRoot).size, to: newBaselineFiles.size },
+      javaFiles: { from: oldTree.size, to: newTree.size },
       added: vanilla.added.length,
       removed: vanilla.removed.length,
       modified: vanilla.modified.length
@@ -329,11 +350,6 @@ function commandReport({ positional, options }) {
 
 // ---------------------------------------------------------------- port
 
-function countConflicts(file) {
-  const text = fs.readFileSync(file, "utf8");
-  return (text.match(/^<<<<<<< /gm) || []).length;
-}
-
 function commandPort({ positional, options }) {
   const from = options.from;
   const to = options.to;
@@ -348,8 +364,10 @@ function commandPort({ positional, options }) {
   const work = path.resolve(REPO, options.work || path.join(CACHE, `${to}-port`, "merge-work"));
   fs.rmSync(work, { recursive: true, force: true });
   ensureDir(work);
-  if (!dryRun) fs.rmSync(output, { recursive: true, force: true });
-  ensureDir(output);
+  if (!dryRun) {
+    fs.rmSync(output, { recursive: true, force: true });
+    ensureDir(output);
+  }
 
   const newFiles = javaFiles(newRoot);
   const oldFiles = javaFiles(oldRoot);
@@ -373,11 +391,15 @@ function commandPort({ positional, options }) {
   };
 
   const copied = new Set();
-  // 1. Copy the new baseline, then overlay the Eaglercraft delta.
+  // 1. Copy the new baseline, then overlay the Eaglercraft delta. A dry run never
+  // touches the output tree; it still merges in the scratch directory to count
+  // conflicts accurately.
   for (const relative of newFiles.keys()) {
-    const destination = path.join(output, relative);
-    ensureDir(path.dirname(destination));
-    fs.copyFileSync(newFiles.get(relative), destination);
+    if (!dryRun) {
+      const destination = path.join(output, relative);
+      ensureDir(path.dirname(destination));
+      fs.copyFileSync(newFiles.get(relative), destination);
+    }
     copied.add(relative);
   }
 
@@ -385,9 +407,11 @@ function commandPort({ positional, options }) {
     const oldBase = oldFiles.get(relative);
     if (!oldBase) {
       // Eaglercraft addition: keep it verbatim.
-      const destination = path.join(output, relative);
-      ensureDir(path.dirname(destination));
-      fs.copyFileSync(patchedFile, destination);
+      if (!dryRun) {
+        const destination = path.join(output, relative);
+        ensureDir(path.dirname(destination));
+        fs.copyFileSync(patchedFile, destination);
+      }
       result.added.push(relative);
       continue;
     }
@@ -406,7 +430,7 @@ function commandPort({ positional, options }) {
     }
     if (fs.readFileSync(oldBase).equals(fs.readFileSync(newBase))) {
       // Upstream did not touch the file: the patch is exact.
-      fs.copyFileSync(patchedFile, path.join(output, relative));
+      if (!dryRun) fs.copyFileSync(patchedFile, path.join(output, relative));
       result.clean += 1;
       continue;
     }
@@ -425,7 +449,7 @@ function commandPort({ positional, options }) {
     const conflicts = merge.status > 0 ? merge.status : 0;
     if (merge.status < 0) {
       result.failed.push({ file: relative, status: merge.status });
-      fs.copyFileSync(patchedFile, path.join(output, relative));
+      if (!dryRun) fs.copyFileSync(patchedFile, path.join(output, relative));
       continue;
     }
     if (!dryRun) fs.writeFileSync(path.join(output, relative), merged);
