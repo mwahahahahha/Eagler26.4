@@ -248,6 +248,17 @@ public final class MemoryUtil {
 		return sb.toString();
 	}
 
+	public static ByteBuffer memUTF8(final CharSequence text, final boolean nullTerminate) {
+		byte[] bytes = text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+		ByteBuffer buffer = memAlloc(bytes.length + (nullTerminate ? 1 : 0));
+		buffer.put(bytes);
+		if (nullTerminate) {
+			buffer.put((byte)0);
+		}
+		buffer.flip();
+		return buffer;
+	}
+
 	public static String memASCII(final long address, final int length) {
 		if (address == 0L) {
 			return "";

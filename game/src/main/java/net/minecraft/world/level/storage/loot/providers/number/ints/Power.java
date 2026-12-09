@@ -20,7 +20,24 @@ public record Power(Holder<ContextIntProvider> base, Holder<ContextIntProvider> 
       if (base == 0 && exponent == 0) {
          throw new ArithmeticException("Result of 0 to the power of 0 is undefined");
       } else {
-         return Math.powExact(base, exponent);
+         return powExact(base, exponent);
       }
+   }
+
+   private static int powExact(final int base, final int exponent) {
+      if (exponent < 0) {
+         throw new ArithmeticException("Negative exponent");
+      }
+      long result = 1L;
+      long factor = base;
+      for (int e = exponent; e != 0; e >>= 1) {
+         if ((e & 1) != 0) {
+            result = Math.multiplyExact(result, factor);
+         }
+         if (e > 1) {
+            factor = Math.multiplyExact(factor, factor);
+         }
+      }
+      return Math.toIntExact(result);
    }
 }

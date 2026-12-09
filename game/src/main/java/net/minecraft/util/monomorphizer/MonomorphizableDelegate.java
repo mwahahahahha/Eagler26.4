@@ -64,13 +64,9 @@ public abstract class MonomorphizableDelegate<Interface, Target extends Interfac
    }
 
    public Interface makeMonomorphic(final Lookup lookup) {
-      if (SharedConstants.DEBUG_DISABLE_RUNTIME_MONOMORPHIZATION || this.delegateTemplate == null) {
-         return this.asInterface();
-      } else if (!lookup.lookupClass().isNestmateOf(this.target.getClass())) {
-         throw new IllegalArgumentException("lookup must be a nestmate of " + this.target.getClass());
-      } else {
-         return (Interface)this.delegateTemplate.create(lookup, this.target);
-      }
+      // Eagler: hidden-class generation is unavailable in the browser, so the
+      // polymorphic delegate is always used.
+      return this.asInterface();
    }
 
    @Override

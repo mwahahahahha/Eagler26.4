@@ -38,6 +38,15 @@ public final class FilesInject {
 		throw new UnsupportedOperationException("Files.getAttribute is unsupported in the browser runtime");
 	}
 
+	public static java.util.Map<String, Object> readAttributes(Path path, String attributes,
+			LinkOption... options) throws IOException {
+		// Only the Windows reparse-point probe asks for "dos:attributes". The
+		// browser has no DOS flags, so report a plain, non-reparse file.
+		java.util.Map<String, Object> values = new java.util.HashMap<>();
+		values.put("attributes", Integer.valueOf(0));
+		return values;
+	}
+
 	public static UserPrincipal getOwner(Path path, LinkOption... options) throws IOException {
 		throw new UnsupportedOperationException("Files.getOwner is unsupported in the browser runtime");
 	}

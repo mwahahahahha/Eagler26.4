@@ -7,4 +7,8 @@ package net.lax1dude.eaglercraft.v1_8.teavmcompat.java.net.http;
  */
 public interface THttpRequest$BodyPublisher {
 
+	long contentLength();
+
+	void subscribe(java.util.concurrent.Flow.Subscriber subscriber);
+
 }

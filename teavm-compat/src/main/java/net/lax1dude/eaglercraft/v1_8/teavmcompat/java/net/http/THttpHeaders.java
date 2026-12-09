@@ -12,8 +12,19 @@ import java.util.Optional;
  */
 public final class THttpHeaders {
 
+	private final Map<String, List<String>> headers;
+
+	private THttpHeaders(Map<String, List<String>> headers) {
+		this.headers = headers;
+	}
+
+	public static THttpHeaders of(Map<String, List<String>> headers,
+			java.util.function.BiPredicate<String, String> filter) {
+		return new THttpHeaders(headers);
+	}
+
 	public Map<String, List<String>> map() {
-		return Collections.emptyMap();
+		return this.headers;
 	}
 
 	public Optional<String> firstValue(String name) {

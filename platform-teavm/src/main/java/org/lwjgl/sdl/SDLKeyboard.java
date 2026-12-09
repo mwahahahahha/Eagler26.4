@@ -15,6 +15,10 @@ public class SDLKeyboard {
 		return 0;
 	}
 
+	public static int SDL_GetKeyFromScancode(final int scancode, final short modstate, final boolean keyEvent) {
+		return 0;
+	}
+
 	public static boolean SDL_StartTextInput(final long window) {
 		return true;
 	}

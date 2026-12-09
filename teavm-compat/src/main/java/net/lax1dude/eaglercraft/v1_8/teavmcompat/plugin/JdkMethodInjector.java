@@ -162,6 +162,9 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 	private static final Map<String, List<String>> SYNTHETIC_STATIC_THROWERS = Map.of(
 		"java.util.Collections", List.of(
 			"unmodifiableSequencedSet(Ljava/util/SequencedSet;)Ljava/util/SequencedSet;"
+		),
+		"java.lang.invoke.MethodHandles", List.of(
+			"arrayElementVarHandle(Ljava/lang/Class;)Ljava/lang/invoke/VarHandle;"
 		)
 	);
 
@@ -209,7 +212,26 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 			"set([BIJ)V",
 			"setRelease(Lio/netty/util/internal/RefCnt;I)V",
 				// cycle52: netty ByteBuf short accessors reached via the SP world graph
-				"get([BI)S", "get(Ljava/nio/ByteBuffer;I)S", "set([BIS)V", "set(Ljava/nio/ByteBuffer;IS)V"
+				"get([BI)S", "get(Ljava/nio/ByteBuffer;I)S", "set([BIS)V", "set(Ljava/nio/ByteBuffer;IS)V",
+			// JCTools varhandle queues reached through netty's allocator graph;
+			// the browser never enables netty's VarHandle path at runtime.
+			"getVolatile(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/BaseMpscLinkedVarHandleArrayQueueConsumerFields;)J",
+			"getVolatile(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/unpadded/MpscVarHandleUnpaddedArrayQueueConsumerIndexField;)J",
+			"getVolatile([JI)J",
+			"getVolatile([Ljava/lang/Object;I)Ljava/lang/Object;",
+			"set([Ljava/lang/Object;ILjava/lang/Object;)V",
+			"setRelease(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/BaseMpscLinkedVarHandleArrayQueueColdProducerFields;J)V",
+			"setRelease(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/BaseMpscLinkedVarHandleArrayQueueConsumerFields;J)V",
+			"setRelease(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/BaseMpscLinkedVarHandleArrayQueueProducerFields;J)V",
+			"setRelease(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/unpadded/MpscVarHandleUnpaddedArrayQueueConsumerIndexField;J)V",
+			"setRelease(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/unpadded/MpscVarHandleUnpaddedArrayQueueProducerLimitField;J)V",
+			"setRelease([JIJ)V",
+			"setRelease([Ljava/lang/Object;ILjava/lang/Object;)V",
+			"compareAndSet(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/BaseMpscLinkedVarHandleArrayQueueColdProducerFields;JJ)Z",
+			"compareAndSet(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/BaseMpscLinkedVarHandleArrayQueueProducerFields;JJ)Z",
+			"compareAndSet(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/MpmcVarHandleArrayQueueConsumerIndexField;JJ)Z",
+			"compareAndSet(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/MpmcVarHandleArrayQueueProducerIndexField;JJ)Z",
+			"compareAndSet(Lio/netty/util/internal/shaded/org/jctools/queues/varhandle/unpadded/MpscVarHandleUnpaddedArrayQueueProducerIndexField;JJ)Z"
 		)),
 		// Phase 3.3b cycle 5: instance methods on dead paths (raw sockets, real
 		// file channels, watch services, HTTP client) — the browser has none of
@@ -236,7 +258,14 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 			"group(Ljava/lang/String;)Ljava/lang/String;"
 		)),
 		Map.entry("java.net.HttpURLConnection", List.of(
-			"getContentLengthLong()J"
+			"getContentLengthLong()J",
+			"setAuthenticator(Ljava/net/Authenticator;)V"
+		)),
+		Map.entry("javax.net.ssl.HttpsURLConnection", List.of(
+			"getSSLSession()Ljava/util/Optional;"
+		)),
+		Map.entry("java.security.KeyPairGenerator", List.of(
+			"initialize(Ljava/security/spec/AlgorithmParameterSpec;Ljava/security/SecureRandom;)V"
 		)),
 		Map.entry("java.io.BufferedReader", List.of(
 			"transferTo(Ljava/io/Writer;)J"

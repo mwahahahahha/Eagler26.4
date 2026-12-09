@@ -74,4 +74,7 @@ public class SDL_Event {
 	public SDL_DropEvent drop() {
 		return this.drop;
 	}
+
+	public void close() {
+	}
 }

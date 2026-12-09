@@ -11,22 +11,14 @@ import net.minecraft.util.Util;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
-import oshi.hardware.CentralProcessor;
-import oshi.spi.SystemInfoFactory;
 
 public class DebugEntrySystemSpecs implements DebugScreenEntry {
    private static @Nullable String cpuInfo;
 
    public static String getCpuInfo() {
       if (cpuInfo == null) {
+         // Eagler: OSHI has no browser backend, so the CPU name stays generic.
          cpuInfo = "<unknown>";
-
-         try {
-            CentralProcessor processor = SystemInfoFactory.create().getHardware().getProcessor();
-            cpuInfo = String.format(Locale.ROOT, "%dx %s", processor.getLogicalProcessorCount(), processor.getProcessorIdentifier().getName())
-               .replaceAll("\\s+", " ");
-         } catch (Throwable var1) {
-         }
       }
 
       return cpuInfo;

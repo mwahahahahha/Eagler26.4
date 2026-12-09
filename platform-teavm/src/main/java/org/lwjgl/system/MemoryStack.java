@@ -1,6 +1,7 @@
 package org.lwjgl.system;
 
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +45,16 @@ public class MemoryStack implements AutoCloseable {
 
 	public IntBuffer mallocInt(final int count) {
 		return this.malloc(count * 4).asIntBuffer();
+	}
+
+	public FloatBuffer mallocFloat(final int count) {
+		return this.malloc(count * 4).asFloatBuffer();
+	}
+
+	public ByteBuffer UTF8(final CharSequence text, final boolean nullTerminate) {
+		ByteBuffer buffer = MemoryUtil.memUTF8(text, nullTerminate);
+		this.frameAllocations.add(buffer);
+		return buffer;
 	}
 
 	public IntBuffer callocInt(final int count) {

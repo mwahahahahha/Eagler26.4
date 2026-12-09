@@ -23,4 +23,10 @@ public abstract class THttpRequest {
 
 	public abstract String method();
 
+	public abstract THttpHeaders headers();
+
+	public abstract java.util.Optional<java.time.Duration> timeout();
+
+	public abstract java.util.Optional<THttpRequest$BodyPublisher> bodyPublisher();
+
 }

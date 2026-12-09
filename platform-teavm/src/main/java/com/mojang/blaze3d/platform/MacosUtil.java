@@ -27,4 +27,13 @@ public class MacosUtil {
 
 	public static void setWindowColorSpaceForOpenGLBecauseGLFWDoesnt(final long window) {
 	}
+
+	public static void disableCloseWindowMenuItem() {
+	}
+
+	public static void setCtrlClickEmulatesRightClick(final boolean value) {
+	}
+
+	public static void setFullscreenMenuVisibility(final boolean visible) {
+	}
 }

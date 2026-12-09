@@ -19,4 +19,17 @@ public interface THttpRequest$BodyPublishers {
 		throw new UnsupportedOperationException("no java.net.http HTTP client in the browser runtime");
 	}
 
+	static THttpRequest$BodyPublisher noBody() {
+		return new THttpRequest$BodyPublisher() {
+			@Override
+			public long contentLength() {
+				return 0L;
+			}
+
+			@Override
+			public void subscribe(java.util.concurrent.Flow.Subscriber subscriber) {
+			}
+		};
+	}
+
 }
