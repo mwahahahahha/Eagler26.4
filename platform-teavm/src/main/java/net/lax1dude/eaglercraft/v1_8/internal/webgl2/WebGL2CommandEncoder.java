@@ -10,7 +10,9 @@ package net.lax1dude.eaglercraft.v1_8.internal.webgl2;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -19,10 +21,12 @@ import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import com.mojang.renderpearl.api.pipeline.StencilTest;
 import com.mojang.renderpearl.api.pipeline.StencilTest;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -52,6 +56,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 	private WebGL2TransientMemory transientMemory;
 	private final WebGLFramebuffer readFbo;
 	private final WebGLFramebuffer drawFbo;
+	private final Map<WebGLFramebuffer, Integer> colorAttachmentCounts = new HashMap<>();
 
 	private CompiledRenderPipeline.CreateInfo lastPipelineInfo;
 	private WebGL2Program lastProgram;
@@ -100,14 +105,22 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 		return this.transientMemory;
 	}
 
-	private void bindColorDepthFbo(final WebGLFramebuffer fbo, final int target, final List<WebGL2Texture> colors, final int colorMip,
+	private void bindColorDepthFbo(final WebGLFramebuffer fbo, final int target, final List<WebGL2Texture> colors, final int[] colorMips,
 			final WebGL2Texture depth, final int depthMip, final WebGL2Texture stencil, final int stencilMip) {
 		this.gl.bindFramebuffer(target, fbo);
 		for (int i = 0; i < colors.size(); i++) {
 			WebGL2Texture texture = colors.get(i);
+			int mip = i < colorMips.length ? colorMips[i] : 0;
 			this.gl.framebufferTexture2D(target, WebGL2Const.GL_COLOR_ATTACHMENT0 + i, WebGL2Const.GL_TEXTURE_2D,
-					texture == null ? null : texture.id, texture == null ? 0 : colorMip);
+					texture == null ? null : texture.id, texture == null ? 0 : mip);
 		}
+		// Detach color attachments left over from a pass that had more targets.
+		// Framebuffer attachment state is per-FBO, so count per FBO.
+		int previous = this.colorAttachmentCounts.getOrDefault(fbo, 0);
+		for (int i = colors.size(); i < previous; i++) {
+			this.gl.framebufferTexture2D(target, WebGL2Const.GL_COLOR_ATTACHMENT0 + i, WebGL2Const.GL_TEXTURE_2D, null, 0);
+		}
+		this.colorAttachmentCounts.put(fbo, colors.size());
 		this.gl.framebufferTexture2D(target, WebGL2Const.GL_DEPTH_ATTACHMENT, WebGL2Const.GL_TEXTURE_2D,
 				depth == null ? null : depth.id, depth == null ? 0 : depthMip);
 		this.gl.framebufferTexture2D(target, WebGL2Const.GL_STENCIL_ATTACHMENT, WebGL2Const.GL_TEXTURE_2D,
@@ -128,20 +141,18 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 	@Override
 	public RenderPassBackend createRenderPass(final RenderPassDescriptor descriptor) {
 		List<WebGL2Texture> colors = new ArrayList<>();
+		List<Integer> colorMipLevels = new ArrayList<>();
 		WebGL2Texture depth = null;
 		int depthMip = 0;
 		WebGL2Texture stencil = null;
 		int stencilMip = 0;
 		WebGL2TextureView first = null;
-		int colorMip = 0;
 		for (RenderPassDescriptor.Attachment attachment : descriptor.attachments()) {
 			WebGL2TextureView view = (WebGL2TextureView) attachment.textureView();
 			GpuFormat format = view.texture().getFormat();
 			if (format.hasColorAspect()) {
 				colors.add(view.texture());
-				if (first == null) {
-					colorMip = view.baseMipLevel();
-				}
+				colorMipLevels.add(view.baseMipLevel());
 			} else {
 				if (format.hasDepthAspect()) {
 					depth = view.texture();
@@ -156,7 +167,11 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 				first = view;
 			}
 		}
-		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, colors, colorMip, depth, depthMip, stencil, stencilMip);
+		int[] colorMips = new int[colorMipLevels.size()];
+		for (int i = 0; i < colorMips.length; i++) {
+			colorMips[i] = colorMipLevels.get(i);
+		}
+		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, colors, colorMips, depth, depthMip, stencil, stencilMip);
 
 		this.gl.enable(WebGL2Const.GL_SCISSOR_TEST);
 		this.gl.scissor(descriptor.renderArea().x(), descriptor.renderArea().y(), descriptor.renderArea().width(), descriptor.renderArea().height());
@@ -208,7 +223,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 
 	@Override
 	public void clearColorTexture(final GpuTexture colorTexture, final Vector4fc clearColor) {
-		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, List.of((WebGL2Texture) colorTexture), 0, null, 0, null, 0);
+		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, List.of((WebGL2Texture) colorTexture), new int[] { 0 }, null, 0, null, 0);
 		this.gl.clearColor(clearColor.x(), clearColor.y(), clearColor.z(), clearColor.w());
 		this.gl.disable(WebGL2Const.GL_SCISSOR_TEST);
 		this.gl.colorMask(true, true, true, true);
@@ -221,7 +236,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 			final double clearDepth) {
 		WebGL2Texture depth = (WebGL2Texture) depthTexture;
 		WebGL2Texture stencil = depthTexture.getFormat().hasStencilAspect() ? depth : null;
-		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, List.of((WebGL2Texture) colorTexture), 0,
+		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, List.of((WebGL2Texture) colorTexture), new int[] { 0 },
 				depth, 0, stencil, 0);
 		this.gl.disable(WebGL2Const.GL_SCISSOR_TEST);
 		this.gl.clearDepth((float) clearDepth);
@@ -234,7 +249,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 
 	@Override
 	public void clearDepthTexture(final GpuTexture depthTexture, final double clearDepth) {
-		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, new ArrayList<>(), 0, (WebGL2Texture) depthTexture, 0, null, 0);
+		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, new ArrayList<>(), new int[0], (WebGL2Texture) depthTexture, 0, null, 0);
 		this.gl.clearDepth((float) clearDepth);
 		this.gl.depthMask(true);
 		this.gl.disable(WebGL2Const.GL_SCISSOR_TEST);
@@ -244,7 +259,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 
 	@Override
 	public void clearStencilTexture(final GpuTexture stencilTexture, final byte clearStencil) {
-		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, new ArrayList<>(), 0, null, 0, (WebGL2Texture) stencilTexture, 0);
+		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_FRAMEBUFFER, new ArrayList<>(), new int[0], null, 0, (WebGL2Texture) stencilTexture, 0);
 		this.gl.stencilMask(0xFF);
 		this.gl.clearStencil(clearStencil);
 		this.gl.disable(WebGL2Const.GL_SCISSOR_TEST);
@@ -343,7 +358,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 			final int y, final int width, final int height) {
 		WebGL2Buffer dst = (WebGL2Buffer) destination;
 		dst.checkCanBeUsed();
-		this.bindColorDepthFbo(this.readFbo, WebGL2Const.GL_READ_FRAMEBUFFER, List.of((WebGL2Texture) source), mipLevel, null, 0, null, 0);
+		this.bindColorDepthFbo(this.readFbo, WebGL2Const.GL_READ_FRAMEBUFFER, List.of((WebGL2Texture) source), new int[] { mipLevel }, null, 0, null, 0);
 		this.gl.bindBuffer(WebGL2Const.GL_PIXEL_PACK_BUFFER, dst.handle());
 		this.gl.pixelStorei(WebGL2Const.GL_PACK_ROW_LENGTH, width);
 		this.gl.readPixels(x, y, width, height, WebGL2Const.toGlExternalId(source.getFormat()),
@@ -358,9 +373,9 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 		boolean isDepth = source.getFormat().hasDepthAspect();
 		WebGL2Texture srcTex = (WebGL2Texture) source;
 		WebGL2Texture dstTex = (WebGL2Texture) destination;
-		this.bindColorDepthFbo(this.readFbo, WebGL2Const.GL_READ_FRAMEBUFFER, isDepth ? new ArrayList<>() : List.of(srcTex), mipLevel,
+		this.bindColorDepthFbo(this.readFbo, WebGL2Const.GL_READ_FRAMEBUFFER, isDepth ? new ArrayList<>() : List.of(srcTex), new int[] { mipLevel },
 				isDepth ? srcTex : null, mipLevel, null, 0);
-		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_DRAW_FRAMEBUFFER, isDepth ? new ArrayList<>() : List.of(dstTex), mipLevel,
+		this.bindColorDepthFbo(this.drawFbo, WebGL2Const.GL_DRAW_FRAMEBUFFER, isDepth ? new ArrayList<>() : List.of(dstTex), new int[] { mipLevel },
 				isDepth ? dstTex : null, mipLevel, null, 0);
 		int mask = isDepth ? WebGL2Const.GL_DEPTH_BUFFER_BIT : WebGL2Const.GL_COLOR_BUFFER_BIT;
 		this.gl.blitFramebuffer(sourceX, sourceY, sourceX + width, sourceY + height, destX, destY, destX + width, destY + height, mask,
@@ -630,6 +645,13 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 	}
 
 	private void applyStencilFace(final int face, final StencilTest.PerFace state) {
+		if (state == null) {
+			this.gl.stencilFuncSeparate(face, WebGL2Const.toGl(CompareOp.ALWAYS_PASS), 0, 0xFF);
+			this.gl.stencilOpSeparate(face, WebGL2Const.toGl(StencilTest.Op.KEEP), WebGL2Const.toGl(StencilTest.Op.KEEP),
+					WebGL2Const.toGl(StencilTest.Op.KEEP));
+			this.gl.stencilMaskSeparate(face, 0xFF);
+			return;
+		}
 		this.gl.stencilFuncSeparate(face, WebGL2Const.toGl(state.compare()), state.reference() & 0xFF, state.compareMask() & 0xFF);
 		this.gl.stencilOpSeparate(face, WebGL2Const.toGl(state.fail()), WebGL2Const.toGl(state.depthFail()), WebGL2Const.toGl(state.pass()));
 		this.gl.stencilMaskSeparate(face, state.writeMask() & 0xFF);

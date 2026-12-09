@@ -10,17 +10,13 @@ name: Assets EPK Build
 on:
   push:
     branches: ["**"]
-    paths:
+    paths: &epk-paths
       - "game/src/main/resources/**"
       - "platform/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/server/export/**"
       - "target_lwjgl_desktop/build.gradle.kts"
       - ".github/workflows/assets-epk.yml"
   pull_request:
-    paths:
-      - "game/src/main/resources/**"
-      - "platform/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/server/export/**"
-      - "target_lwjgl_desktop/build.gradle.kts"
-      - ".github/workflows/assets-epk.yml"
+    paths: *epk-paths
   workflow_dispatch:
 
 permissions:

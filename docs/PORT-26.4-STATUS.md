@@ -11,7 +11,7 @@ Branch `port/26.4`. The `main` branch keeps the working 26.2 build.
   fastutil 8.5.19, LWJGL 3.4.3-mojang, SDL instead of GLFW.
 - `gradle.properties` sets `eaglerJavaRelease=25`, so a plain
   `./gradlew :game:compileJava` resolves the 26.4 libraries.
-- The 26.4 assets and data packs are not installed.
+- The 26.4 assets and data packs are installed (see the Assets section below).
 
 ## Conflicts
 
@@ -82,8 +82,9 @@ Fixed in this pass:
   `GuiGraphicsExtractor.skin` overload has no cape parameter.
 - Relay publish uses `setWorldGameType`/`setWorldAllowCommands`, which write
   the saved world; the 26.2 guest-policy methods must be restored.
-- `platform-teavm` still targets the 26.2 GPU API; 26.4 needs a browser
-  GLSL to SPIR-V path (see `docs/MIGRATION-26.4.md`).
+- The browser renderer now compiles against the 26.4 API and keeps shaders as
+  GLSL text (see the result section below). `docs/MIGRATION-26.4.md` still
+  describes the older SPIR-V plan.
 
 ## Browser (HTML) renderer port: measured state, December 9 2026
 
@@ -150,6 +151,6 @@ Still open:
 5,517 kB archive and the packager round-tripped every entry with exact
 membership and CRC32. The archive is at
 `target_lwjgl_desktop/build/epk/assets.epk`. Copy it to
-target_teavm/build/web/assets.epk before a browser run, or download the
+`target_teavm/build/web/assets.epk` before a browser run, or download the
 `assets-epk` artifact from the `Assets EPK Build` workflow
 (`.github/workflows/assets-epk.yml`).
