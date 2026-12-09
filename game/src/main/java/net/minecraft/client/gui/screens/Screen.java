@@ -1,39 +1,42 @@
 package net.minecraft.client.gui.screens;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Lists;
+import com.mojang.blaze3d.Blaze3D;
 import com.mojang.logging.LogUtils;
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
-import net.minecraft.CrashReport;
-import net.minecraft.CrashReportCategory;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.NarratorStatus;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.TabOrderedElement;
+import net.minecraft.client.gui.components.Updatable;
 import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import net.minecraft.client.gui.narration.ScreenNarrationCollector;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.navigation.ScreenDirection;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -47,24 +50,27 @@ import net.minecraft.world.item.TooltipFlag;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
-public abstract class Screen extends AbstractContainerEventHandler implements Renderable {
+public abstract class Screen extends AbstractContainerEventHandler implements Renderable, Updatable {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final Component SCREEN_USAGE_NARRATION = Component.translatable("narrator.screen.usage");
    public static final Identifier MENU_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_background.png");
    public static final Identifier HEADER_SEPARATOR = Identifier.withDefaultNamespace("textures/gui/header_separator.png");
    public static final Identifier FOOTER_SEPARATOR = Identifier.withDefaultNamespace("textures/gui/footer_separator.png");
+   public static final Identifier MENU_LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
    private static final Identifier INWORLD_MENU_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/inworld_menu_background.png");
-   public static final Identifier INWORLD_HEADER_SEPARATOR = Identifier.withDefaultNamespace("textures/gui/inworld_header_separator.png");
-   public static final Identifier INWORLD_FOOTER_SEPARATOR = Identifier.withDefaultNamespace("textures/gui/inworld_footer_separator.png");
+   private static final Identifier INWORLD_HEADER_SEPARATOR = Identifier.withDefaultNamespace("textures/gui/inworld_header_separator.png");
+   private static final Identifier INWORLD_FOOTER_SEPARATOR = Identifier.withDefaultNamespace("textures/gui/inworld_footer_separator.png");
+   public static final Identifier INWORLD_MENU_LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/inworld_menu_list_background.png");
    protected static final float FADE_IN_TIME = 2000.0F;
    protected final Component title;
-   private final List<GuiEventListener> children = Lists.newArrayList();
-   private final List<NarratableEntry> narratables = Lists.newArrayList();
+   private final List<GuiEventListener> children = new ArrayList<>();
+   private final List<NarratableEntry> narratables = new ArrayList<>();
    protected final Minecraft minecraft;
    private boolean initialized;
    public int width;
    public int height;
-   private final List<Renderable> renderables = Lists.newArrayList();
+   private final List<Renderable> renderables = new ArrayList<>();
+   private final List<Updatable> updatables = new ArrayList<>();
    protected final Font font;
    private static final long NARRATE_SUPPRESS_AFTER_INIT_TIME = TimeUnit.SECONDS.toMillis(2L);
    private static final long NARRATE_DELAY_NARRATOR_ENABLED = NARRATE_SUPPRESS_AFTER_INIT_TIME;
@@ -76,6 +82,7 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
    private long nextNarrationTime = Long.MAX_VALUE;
    protected @Nullable CycleButton<NarratorStatus> narratorButton;
    private @Nullable NarratableEntry lastNarratable;
+   private NarrationTrigger nextNarrationTriggeredBy = NarrationTrigger.SYSTEM;
    protected final Executor screenExecutor;
 
    protected Screen(final Component title) {
@@ -101,18 +108,18 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       return this.getTitle();
    }
 
-   public final void extractRenderStateWithTooltipAndSubtitles(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public final void extractRenderStateWithTooltipAndSubtitles(final GuiGraphicsExtractor graphics) {
       graphics.nextStratum();
-      this.extractBackground(graphics, mouseX, mouseY, a);
+      this.extractBackground(graphics);
       graphics.nextStratum();
-      this.extractRenderState(graphics, mouseX, mouseY, a);
-      graphics.extractDeferredElements(mouseX, mouseY, a);
+      this.extractRenderState(graphics);
+      graphics.extractDeferredElements();
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       for (Renderable renderable : this.renderables) {
-         renderable.extractRenderState(graphics, mouseX, mouseY, a);
+         renderable.extractRenderState(graphics);
       }
    }
 
@@ -127,13 +134,13 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
          return true;
       }
 
-      FocusNavigationEvent navigationEvent = switch (event.key()) {
-         case 258 -> this.createTabEvent(!event.hasShiftDown());
+      FocusNavigationEvent navigationEvent = switch (event.shortcutKey()) {
+         case 9 -> this.createTabEvent(!event.hasShiftDown());
+         case 1073741903 -> this.createArrowEvent(ScreenDirection.RIGHT);
+         case 1073741904 -> this.createArrowEvent(ScreenDirection.LEFT);
+         case 1073741905 -> this.createArrowEvent(ScreenDirection.DOWN);
+         case 1073741906 -> this.createArrowEvent(ScreenDirection.UP);
          default -> null;
-         case 262 -> this.createArrowEvent(ScreenDirection.RIGHT);
-         case 263 -> this.createArrowEvent(ScreenDirection.LEFT);
-         case 264 -> this.createArrowEvent(ScreenDirection.DOWN);
-         case 265 -> this.createArrowEvent(ScreenDirection.UP);
       };
       if (navigationEvent != null) {
          ComponentPath focusPath = super.nextFocusPath(navigationEvent);
@@ -182,6 +189,11 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       }
    }
 
+   public boolean isInputCaptured() {
+      ComponentPath focusPath = this.getCurrentFocusPath();
+      return focusPath != null && focusPath.leafComponent().capturesInput();
+   }
+
    @VisibleForTesting
    protected void changeFocus(final ComponentPath componentPath) {
       this.clearFocus();
@@ -201,14 +213,13 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       return this.addWidget(widget);
    }
 
-   protected <T extends Renderable> T addRenderableOnly(final T renderable) {
-      this.renderables.add(renderable);
-      return renderable;
-   }
-
    protected <T extends GuiEventListener & NarratableEntry> T addWidget(final T widget) {
       this.children.add(widget);
       this.narratables.add(widget);
+      if (widget instanceof Updatable updatable) {
+         this.updatables.add(updatable);
+      }
+
       return widget;
    }
 
@@ -219,6 +230,10 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
 
       if (widget instanceof NarratableEntry narratableEntry) {
          this.narratables.remove(narratableEntry);
+      }
+
+      if (widget instanceof Updatable updatable) {
+         this.updatables.remove(updatable);
       }
 
       if (this.getFocused() == widget) {
@@ -232,6 +247,7 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       this.renderables.clear();
       this.children.clear();
       this.narratables.clear();
+      this.updatables.clear();
    }
 
    public static List<Component> getTooltipFromItem(final Minecraft minecraft, final ItemStack itemStack) {
@@ -272,7 +288,7 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
             yield false;
          }
          case ClickEvent.OpenFile openFile -> {
-            Util.getPlatform().openFile(openFile.file());
+            Blaze3D.openPath(openFile.file().toPath());
             yield true;
          }
          case ClickEvent.SuggestCommand(String command) -> {
@@ -304,13 +320,13 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       if (minecraft.options.chatLinksPrompt().get()) {
          minecraft.gui.setScreen(new ConfirmLinkScreen(result -> {
             if (result) {
-               Util.getPlatform().openUri(uri);
+               Blaze3D.openUri(uri);
             }
 
             minecraft.gui.setScreen(screen);
-         }, uri.toString(), false));
+         }, uri, false));
       } else {
-         Util.getPlatform().openUri(uri);
+         Blaze3D.openUri(uri);
       }
 
       return true;
@@ -318,6 +334,10 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
 
    protected static void clickCommandAction(final LocalPlayer player, final String command, final @Nullable Screen screenAfterCommand) {
       player.connection.sendUnattendedCommand(Commands.trimOptionalPrefix(command), screenAfterCommand);
+   }
+
+   protected final boolean isInitialized() {
+      return this.initialized;
    }
 
    public final void init(final int width, final int height) {
@@ -365,18 +385,25 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
    public void tick() {
    }
 
+   @Override
+   public void update(final DeltaTracker deltaTracker) {
+      for (Updatable updatable : this.updatables) {
+         updatable.update(deltaTracker);
+      }
+   }
+
    public void removed() {
    }
 
    public void added() {
    }
 
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
       if (this.isInGameUi()) {
          this.extractTransparentBackground(graphics);
       } else {
          if (this.minecraft.level == null) {
-            this.extractPanorama(graphics, a);
+            this.extractPanorama(graphics);
          }
 
          this.extractBlurredBackground(graphics);
@@ -386,6 +413,14 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       this.minecraft.gui.hud.extractDeferredSubtitles();
    }
 
+   protected static void extractBackgroundScreen(final GuiGraphicsExtractor graphics, final Screen screen) {
+      graphics.extractWithoutMouse(() -> {
+         screen.extractBackground(graphics);
+         graphics.nextStratum();
+         screen.extractRenderState(graphics);
+      });
+   }
+
    protected void extractBlurredBackground(final GuiGraphicsExtractor graphics) {
       float blurRadius = this.minecraft.options.getMenuBackgroundBlurriness();
       if (blurRadius >= 1.0F) {
@@ -393,7 +428,7 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       }
    }
 
-   protected void extractPanorama(final GuiGraphicsExtractor graphics, final float a) {
+   protected void extractPanorama(final GuiGraphicsExtractor graphics) {
       this.minecraft.gameRenderer.panorama().extractRenderState(graphics, this.width, this.height);
    }
 
@@ -416,11 +451,26 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       final int height
    ) {
       int size = 32;
-      graphics.blit(RenderPipelines.GUI_TEXTURED, menuBackground, x, y, u, v, width, height, 32, 32);
+      graphics.blit(GuiPipeline.TEXTURED, menuBackground, x, y, u, v, width, height, 32, 32);
    }
 
    public void extractTransparentBackground(final GuiGraphicsExtractor graphics) {
       graphics.fillGradient(0, 0, this.width, this.height, -1072689136, -804253680);
+   }
+
+   public void extractListSeparators(final GuiGraphicsExtractor graphics, final HeaderAndFooterLayout layout, final int separatorHeight) {
+      int top = layout.getHeaderHeight();
+      int bottom = this.height - layout.getFooterHeight();
+      extractListSeparators(graphics, 0, top, bottom, this.width, separatorHeight, this.minecraft.level != null);
+   }
+
+   public static void extractListSeparators(
+      final GuiGraphicsExtractor graphics, final int left, final int top, final int bottom, final int width, final int separatorHeight, final boolean inWorld
+   ) {
+      Identifier headerSeparator = inWorld ? INWORLD_HEADER_SEPARATOR : HEADER_SEPARATOR;
+      Identifier footerSeparator = inWorld ? INWORLD_FOOTER_SEPARATOR : FOOTER_SEPARATOR;
+      graphics.blit(GuiPipeline.TEXTURED, headerSeparator, left, top - 2, 0.0F, 0.0F, width, separatorHeight, 32, separatorHeight);
+      graphics.blit(GuiPipeline.TEXTURED, footerSeparator, left, bottom, 0.0F, 0.0F, width, separatorHeight, 32, separatorHeight);
    }
 
    public boolean isPauseScreen() {
@@ -445,11 +495,6 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       this.repositionElements();
    }
 
-   public void fillCrashDetails(final CrashReport report) {
-      CrashReportCategory category = report.addCategory("Affected screen", 1);
-      category.setDetail("Screen name", () -> this.getClass().getCanonicalName());
-   }
-
    protected boolean isValidCharacterForName(final String currentName, final int newChar, final int cursorPos) {
       int colonPos = currentName.indexOf(58);
       int slashPos = currentName.indexOf(47);
@@ -470,8 +515,9 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
    public void onFilesDrop(final List<Path> files) {
    }
 
-   private void scheduleNarration(final long delay, final boolean ignoreSuppression) {
+   private void scheduleNarration(final long delay, final boolean ignoreSuppression, final NarrationTrigger narrationTrigger) {
       this.nextNarrationTime = Util.getMillis() + delay;
+      this.nextNarrationTriggeredBy = narrationTrigger;
       if (ignoreSuppression) {
          this.narrationSuppressTime = Long.MIN_VALUE;
       }
@@ -485,16 +531,20 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       this.narrationSuppressTime = narrationSuppressTime;
    }
 
+   public void scheduleNarration() {
+      this.scheduleNarration(0L, true, NarrationTrigger.SYSTEM);
+   }
+
    public void afterMouseMove() {
-      this.scheduleNarration(750L, false);
+      this.scheduleNarration(750L, false, NarrationTrigger.MOUSE);
    }
 
    public void afterMouseAction() {
-      this.scheduleNarration(200L, true);
+      this.scheduleNarration(200L, true, NarrationTrigger.MOUSE);
    }
 
    public void afterKeyboardAction() {
-      this.scheduleNarration(200L, true);
+      this.scheduleNarration(200L, true, NarrationTrigger.KEYBOARD);
    }
 
    private boolean shouldRunNarration() {
@@ -505,7 +555,7 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       if (this.shouldRunNarration()) {
          long currentTime = Util.getMillis();
          if (currentTime > this.nextNarrationTime && currentTime > this.narrationSuppressTime) {
-            this.runNarration(true);
+            this.runNarration(true, this.nextNarrationTriggeredBy);
             this.nextNarrationTime = Long.MAX_VALUE;
          }
       }
@@ -513,12 +563,12 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
 
    public void triggerImmediateNarration(final boolean onlyChanged) {
       if (this.shouldRunNarration()) {
-         this.runNarration(onlyChanged);
+         this.runNarration(onlyChanged, NarrationTrigger.SYSTEM);
       }
    }
 
-   private void runNarration(final boolean onlyChanged) {
-      this.narrationState.update(this::updateNarrationState);
+   private void runNarration(final boolean onlyChanged, final NarrationTrigger narrationTrigger) {
+      this.narrationState.update(this::updateNarrationState, narrationTrigger);
       String narration = this.narrationState.collectNarrationText(!onlyChanged);
       if (!narration.isEmpty()) {
          this.minecraft.getNarrator().saySystemNow(narration);
@@ -541,7 +591,9 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
          .filter(NarratableEntry::isActive)
          .sorted(Comparator.comparingInt(TabOrderedElement::getTabOrderGroup))
          .toList();
-      Screen.NarratableSearchResult result = findNarratableWidget(activeNarratables, this.lastNarratable);
+      Screen.NarratableSearchResult result = findNarratableWidget(
+         activeNarratables, output.narrationTrigger() == NarrationTrigger.KEYBOARD ? null : this.lastNarratable, output.narrationTrigger()
+      );
       if (result != null) {
          if (result.priority.isTerminal()) {
             this.lastNarratable = result.entry;
@@ -565,7 +617,7 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
    }
 
    public static Screen.@Nullable NarratableSearchResult findNarratableWidget(
-      final List<? extends NarratableEntry> narratableEntries, final @Nullable NarratableEntry lastNarratable
+      final List<? extends NarratableEntry> narratableEntries, final @Nullable NarratableEntry lastNarratable, final NarrationTrigger narrationTrigger
    ) {
       Screen.NarratableSearchResult result = null;
       Screen.NarratableSearchResult lowPrioNarratable = null;
@@ -573,7 +625,7 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
 
       for (int narratablesSize = narratableEntries.size(); i < narratablesSize; i++) {
          NarratableEntry narratable = narratableEntries.get(i);
-         NarratableEntry.NarrationPriority priority = narratable.narrationPriority();
+         NarratableEntry.NarrationPriority priority = narratable.narrationPriority(narrationTrigger);
          if (priority.isTerminal()) {
             if (narratable != lastNarratable) {
                return new Screen.NarratableSearchResult(narratable, i, priority);
@@ -588,9 +640,9 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
       return result != null ? result : lowPrioNarratable;
    }
 
-   public void updateNarratorStatus(final boolean wasDisabled) {
+   public void updateNarratorStatus(final boolean wasDisabled, final NarrationTrigger narrationTrigger) {
       if (wasDisabled) {
-         this.scheduleNarration(NARRATE_DELAY_NARRATOR_ENABLED, false);
+         this.scheduleNarration(NARRATE_DELAY_NARRATOR_ENABLED, false, narrationTrigger);
       }
 
       if (this.narratorButton != null) {

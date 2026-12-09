@@ -1,10 +1,10 @@
 package net.minecraft.server;
 
 import com.mojang.authlib.GameProfileRepository;
-import com.mojang.authlib.minecraft.MinecraftSessionService;
-import com.mojang.authlib.yggdrasil.ServicesKeySet;
-import com.mojang.authlib.yggdrasil.ServicesKeyType;
-import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
+import com.mojang.authlib.minecraft.SessionService;
+import com.mojang.authlib.services.MinecraftServicesDiscoveryService;
+import com.mojang.authlib.services.ServicesKeySet;
+import com.mojang.authlib.services.ServicesKeyType;
 import java.io.File;
 import net.minecraft.server.players.CachedUserNameToIdResolver;
 import net.minecraft.server.players.ProfileResolver;
@@ -13,7 +13,7 @@ import net.minecraft.util.SignatureValidator;
 import org.jspecify.annotations.Nullable;
 
 public record Services(
-   MinecraftSessionService sessionService,
+   SessionService sessionService,
    ServicesKeySet servicesKeySet,
    GameProfileRepository profileRepository,
    UserNameToIdResolver nameToIdCache,
@@ -21,8 +21,8 @@ public record Services(
 ) {
    private static final String USERID_CACHE_FILE = "usercache.json";
 
-   public static Services create(final YggdrasilAuthenticationService serviceAccess, final File nameCacheDir) {
-      MinecraftSessionService sessionService = serviceAccess.createMinecraftSessionService();
+   public static Services create(final MinecraftServicesDiscoveryService serviceAccess, final File nameCacheDir) {
+      SessionService sessionService = serviceAccess.createMinecraftSessionService();
       GameProfileRepository profileRepository = serviceAccess.createProfileRepository();
       UserNameToIdResolver profileCache = new CachedUserNameToIdResolver(profileRepository, new File(nameCacheDir, "usercache.json"));
       ProfileResolver profileResolver = new ProfileResolver.Cached(sessionService, profileCache);

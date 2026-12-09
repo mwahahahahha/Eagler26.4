@@ -33,20 +33,6 @@ import org.slf4j.Logger;
 
 public class ChunkGeneratorStructureState {
    private static final Logger LOGGER = LogUtils.getLogger();
-   // Web only (c88, 2026-07-12): each stronghold's findBiomeHorizontal scans a (2*28+1)^2 =
-   // 57x57 = 3249 climate-sample grid; the overworld places 128 strongholds = 415,872 samples,
-   // each ~215us under TeaVM (double-heavy noise + BigInt-long biome RTree). That IS the ~86s
-   // "silent" server-init gap between "Generating keypair" and "Selecting global world spawn"
-   // (measured 78.7s in a node spike; profiled to this call, NOT RandomState.create which is
-   // ~0.2s). skipSteps=4 samples every 16 blocks = chunk granularity — strongholds are placed at
-   // ChunkPos (16-block) resolution anyway, so the chosen cell shifts by at most ~1 chunk and a
-   // preferred biome within 112 blocks is still found (near-lossless). 3249 -> 15x15 = 225
-   // samples/stronghold; measured 78.7s -> 5.9s (13.4x). Desktop keeps skipSteps=1 (byte-identical
-   // stronghold positions). Same idiom as Climate.SpawnFinder.WEB_REDUCED / PrepareSpawnTask.
-   // See scratchpad/worldgen-init-86s.md.
-   private static final int STRONGHOLD_BIOME_SEARCH_SKIP =
-      net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-         != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP ? 4 : 1;
    private final RandomState randomState;
    private final BiomeSource biomeSource;
    private final long levelSeed;
@@ -54,22 +40,27 @@ public class ChunkGeneratorStructureState {
    private final Map<Structure, List<StructurePlacement>> placementsForStructure = new Object2ObjectOpenHashMap();
    private final Map<ConcentricRingsStructurePlacement, CompletableFuture<List<ChunkPos>>> ringPositions = new Object2ObjectArrayMap();
    private boolean hasGeneratedPositions;
+   private final ChunkPos origin;
    private final List<Holder<StructureSet>> possibleStructureSets;
 
    public static ChunkGeneratorStructureState createForFlat(
-      final RandomState randomState, final long levelSeed, final BiomeSource biomeSource, final Stream<Holder<StructureSet>> structureOverrides
+      final RandomState randomState,
+      final long levelSeed,
+      final ChunkPos origin,
+      final BiomeSource biomeSource,
+      final Stream<Holder<StructureSet>> structureOverrides
    ) {
       List<Holder<StructureSet>> structures = structureOverrides.filter(structureSet -> hasBiomesForStructureSet(structureSet.value(), biomeSource)).toList();
-      return new ChunkGeneratorStructureState(randomState, biomeSource, levelSeed, 0L, structures);
+      return new ChunkGeneratorStructureState(randomState, biomeSource, levelSeed, origin, 0L, structures);
    }
 
    public static ChunkGeneratorStructureState createForNormal(
-      final RandomState randomState, final long levelSeed, final BiomeSource biomeSource, final HolderLookup<StructureSet> allStructures
+      final RandomState randomState, final long levelSeed, final ChunkPos origin, final BiomeSource biomeSource, final HolderLookup<StructureSet> allStructures
    ) {
       List<Holder<StructureSet>> structures = allStructures.listElements()
          .filter(structureSet -> hasBiomesForStructureSet(structureSet.value(), biomeSource))
          .collect(Collectors.toUnmodifiableList());
-      return new ChunkGeneratorStructureState(randomState, biomeSource, levelSeed, levelSeed, structures);
+      return new ChunkGeneratorStructureState(randomState, biomeSource, levelSeed, origin, levelSeed, structures);
    }
 
    private static boolean hasBiomesForStructureSet(final StructureSet structureSet, final BiomeSource biomeSource) {
@@ -84,11 +75,13 @@ public class ChunkGeneratorStructureState {
       final RandomState randomState,
       final BiomeSource biomeSource,
       final long levelSeed,
+      final ChunkPos origin,
       final long concentricRingsSeed,
       final List<Holder<StructureSet>> possibleStructureSets
    ) {
       this.randomState = randomState;
       this.levelSeed = levelSeed;
+      this.origin = origin;
       this.biomeSource = biomeSource;
       this.concentricRingsSeed = concentricRingsSeed;
       this.possibleStructureSets = possibleStructureSets;
@@ -149,11 +142,9 @@ public class ChunkGeneratorStructureState {
                         0,
                         SectionPos.sectionToBlockCoord(initialZ, 8),
                         112,
-                        STRONGHOLD_BIOME_SEARCH_SKIP,
                         preferredBiomes::contains,
                         biomeSearchGenerator,
-                        false,
-                        this.randomState.sampler()
+                        this.randomState
                      );
                   if (closestBiome != null) {
                      BlockPos position = (BlockPos)closestBiome.getFirst();
@@ -180,6 +171,10 @@ public class ChunkGeneratorStructureState {
          LOGGER.debug("Calculation for {} took {}s", structureSet, elapsedSeconds);
          return ringPositions;
       });
+   }
+
+   public ChunkPos getDimensionOrigin() {
+      return this.origin;
    }
 
    public void ensureStructuresGenerated() {

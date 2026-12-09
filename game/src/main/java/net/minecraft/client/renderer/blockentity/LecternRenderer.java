@@ -45,21 +45,26 @@ public class LecternRenderer implements BlockEntityRenderer<LecternBlockEntity, 
       if (state.hasBook) {
          poseStack.pushPose();
          poseStack.translate(0.5F, 1.0625F, 0.5F);
-         poseStack.mulPose(Axis.YP.rotationDegrees(-state.yRot));
-         poseStack.mulPose(Axis.ZP.rotationDegrees(67.5F));
+         poseStack.rotateDegrees(Axis.YP, -state.yRot);
+         poseStack.rotateDegrees(Axis.ZP, 67.5F);
          poseStack.translate(0.0F, -0.125F, 0.0F);
          submitNodeCollector.submitModel(
-            this.bookModel,
-            BOOK_STATE,
-            poseStack,
-            state.lightCoords,
-            OverlayTexture.NO_OVERLAY,
-            -1,
-            EnchantTableRenderer.BOOK_TEXTURE,
-            this.sprites,
-            0,
-            state.breakProgress
+            this.bookModel, BOOK_STATE, poseStack, state.lightCoords, OverlayTexture.NO_OVERLAY, -1, EnchantTableRenderer.BOOK_TEXTURE, this.sprites, 0
          );
+         if (state.breakProgress != null) {
+            submitNodeCollector.order(1)
+               .submitCrumblingOverlay(
+                  this.bookModel,
+                  BOOK_STATE,
+                  poseStack,
+                  EnchantTableRenderer.BOOK_TEXTURE.renderType(this.bookModel.renderType()),
+                  state.lightCoords,
+                  OverlayTexture.NO_OVERLAY,
+                  -1,
+                  state.breakProgress
+               );
+         }
+
          poseStack.popPose();
       }
    }

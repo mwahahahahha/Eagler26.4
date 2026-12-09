@@ -1,5 +1,6 @@
 package net.minecraft.world.entity.monster.zombie;
 
+import com.google.common.annotations.VisibleForTesting;
 import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -59,6 +60,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.Vec3;
@@ -71,6 +73,7 @@ public class Drowned extends Zombie implements RangedAttackMob {
       .withEyeHeight(0.775F)
       .withAttachments(EntityAttachments.builder().attach(EntityAttachment.VEHICLE, 0.0F, 0.1875F, 0.0F));
    private boolean searchingForLand;
+   private float rangedAttackUncertainty = -1.0F;
 
    public Drowned(final EntityType<? extends Drowned> type, final Level level) {
       super(type, level);
@@ -179,6 +182,11 @@ public class Drowned extends Zombie implements RangedAttackMob {
    }
 
    @Override
+   protected @LevelEvent.Value int getFreezingConversionSound() {
+      return 1058;
+   }
+
+   @Override
    protected SoundEvent getStepSound() {
       return SoundEvents.DROWNED_STEP;
    }
@@ -213,6 +221,11 @@ public class Drowned extends Zombie implements RangedAttackMob {
    @Override
    protected boolean convertsInWater() {
       return false;
+   }
+
+   @Override
+   protected EntityType<? extends Zombie> convertsToWhenFreezing() {
+      return EntityTypes.ZOMBIE;
    }
 
    @Override
@@ -287,11 +300,28 @@ public class Drowned extends Zombie implements RangedAttackMob {
       double distanceToTarget = Math.sqrt(xd * xd + zd * zd);
       if (this.level() instanceof ServerLevel serverLevel) {
          Projectile.spawnProjectileUsingShoot(
-            trident, serverLevel, tridentItemStack, xd, yd + distanceToTarget * 0.2F, zd, 1.6F, 14 - this.level().getDifficulty().getId() * 4
+            trident,
+            serverLevel,
+            tridentItemStack,
+            xd,
+            yd + distanceToTarget * trident.getTrajectoryCorrectionFactor(),
+            zd,
+            1.6F,
+            this.rangedAttackUncertainty(serverLevel)
          );
       }
 
       this.playSound(SoundEvents.DROWNED_SHOOT, 1.0F, 1.0F / (this.getRandom().nextFloat() * 0.4F + 0.8F));
+   }
+
+   @Override
+   public float rangedAttackUncertainty(final Level level) {
+      return this.rangedAttackUncertainty < 0.0F ? RangedAttackMob.super.rangedAttackUncertainty(level) : this.rangedAttackUncertainty;
+   }
+
+   @VisibleForTesting
+   public void setRangedAttackUncertainty(final float rangedAttackUncertainty) {
+      this.rangedAttackUncertainty = rangedAttackUncertainty;
    }
 
    @Override
@@ -449,7 +479,7 @@ public class Drowned extends Zombie implements RangedAttackMob {
          LivingEntity target = this.mob.getTarget();
          if (this.mob.wantsToSwim() && this.mob.isInWater()) {
             if (target != null && target.getY() > this.mob.getY() || this.mob.isSearchingForLand()) {
-               this.mob.setDeltaMovement(this.mob.getDeltaMovement().add(0.0, 0.002, 0.0));
+               this.mob.addDeltaMovement(0.0, 0.002, 0.0);
             }
 
             if (this.operation != MoveControl.Operation.MOVE_TO || this.mob.getNavigation().isDone()) {
@@ -468,10 +498,10 @@ public class Drowned extends Zombie implements RangedAttackMob {
             float targetSpeed = (float)(this.speedModifier * this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED));
             float newSpeed = Mth.lerp(0.125F, this.mob.getSpeed(), targetSpeed);
             this.mob.setSpeed(newSpeed);
-            this.mob.setDeltaMovement(this.mob.getDeltaMovement().add(newSpeed * xd * 0.005, newSpeed * yd * 0.1, newSpeed * zd * 0.005));
+            this.mob.addDeltaMovement(newSpeed * xd * 0.005, newSpeed * yd * 0.1, newSpeed * zd * 0.005);
          } else {
             if (!this.mob.onGround()) {
-               this.mob.setDeltaMovement(this.mob.getDeltaMovement().add(0.0, -0.008, 0.0));
+               this.mob.addDeltaMovement(0.0, -0.008, 0.0);
             }
 
             super.tick();

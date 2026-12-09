@@ -58,19 +58,14 @@ public class TestBlockEditScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       graphics.centeredText(this.font, this.title, this.width / 2, 10, -1);
       if (this.mode != TestBlockMode.START) {
          graphics.text(this.font, MESSAGE_LABEL, this.width / 2 - 153, 70, -6250336);
       }
 
       graphics.text(this.font, this.mode.getDetailedMessage(), this.width / 2 - 153, 174, -6250336);
-   }
-
-   @Override
-   public boolean isPauseScreen() {
-      return false;
    }
 
    @Override
@@ -95,6 +90,6 @@ public class TestBlockEditScreen extends Screen {
 
    private void updateMode(final TestBlockMode value) {
       this.mode = value;
-      this.messageEdit.visible = value != TestBlockMode.START;
+      this.messageEdit.setVisible(value != TestBlockMode.START);
    }
 }

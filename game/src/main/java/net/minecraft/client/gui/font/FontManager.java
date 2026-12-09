@@ -225,6 +225,9 @@ public class FontManager implements AutoCloseable, PreparableReloadListener {
       for (FontSet value : this.fontSets.values()) {
          value.reload(fontOptions);
       }
+
+      this.anyGlyphs.invalidate();
+      this.nonFishyGlyphs.invalidate();
    }
 
    private static List<Pair<FontManager.BuilderId, GlyphProviderDefinition.Conditional>> loadResourceStack(

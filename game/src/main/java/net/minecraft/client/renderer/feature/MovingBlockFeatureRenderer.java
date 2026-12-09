@@ -33,10 +33,17 @@ public class MovingBlockFeatureRenderer extends RenderTypeFeatureRenderer<Moving
          this.poseStack.setIdentity();
          this.poseStack.mulPose(submit.pose());
          BlockQuadOutput quadOutput = (x, y, z, quad, instance) -> this.putBakedQuad(
-            this.poseStack, x, y, z, quad, instance, quad.materialInfo().layer(), submit.outlineColor()
+            this.poseStack,
+            x,
+            y,
+            z,
+            quad,
+            instance,
+            submit.forceTranslucent() ? ChunkSectionLayer.TRANSLUCENT : quad.materialInfo().layer(),
+            submit.outlineColor()
          );
          BlockQuadOutput solidQuadOutput = (x, y, z, quad, instance) -> this.putBakedQuad(
-            this.poseStack, x, y, z, quad, instance, ChunkSectionLayer.SOLID, submit.outlineColor()
+            this.poseStack, x, y, z, quad, instance, submit.forceTranslucent() ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.SOLID, submit.outlineColor()
          );
          BlockQuadOutput blockOutput = ModelBlockRenderer.forceOpaque(cutoutLeaves, blockState) ? solidQuadOutput : quadOutput;
          long blockSeed = blockState.getSeed(movingBlockRenderState.randomSeedPos);
@@ -65,6 +72,7 @@ public class MovingBlockFeatureRenderer extends RenderTypeFeatureRenderer<Moving
       VertexConsumer buffer;
       if (outlineColor != 0 && renderType.outline().isPresent()) {
          instance.setColor(outlineColor);
+         instance.setBrightness((short)255);
          buffer = this.getVertexBuilder(renderType.outline().get());
       } else {
          buffer = this.getVertexBuilder(renderType);
@@ -74,7 +82,7 @@ public class MovingBlockFeatureRenderer extends RenderTypeFeatureRenderer<Moving
       poseStack.popPose();
    }
 
-   public record Submit(Matrix4fc pose, MovingBlockRenderState movingBlockRenderState, int outlineColor) implements TranslucentSubmit {
+   public record Submit(Matrix4fc pose, MovingBlockRenderState movingBlockRenderState, int outlineColor, boolean forceTranslucent) implements TranslucentSubmit {
       @Override
       public float distanceToCameraSq() {
          return TranslucentSubmit.computeDistanceToCameraSq(this.pose, 0.5F, 0.5F, 0.5F);

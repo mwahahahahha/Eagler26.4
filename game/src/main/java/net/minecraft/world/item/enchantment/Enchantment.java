@@ -1,11 +1,11 @@
 package net.minecraft.world.item.enchantment;
 
-import com.google.common.collect.Maps;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.ObjectArraySet;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,10 +14,10 @@ import java.util.Set;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
-import net.minecraft.core.RegistryCodecs;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -28,7 +28,6 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryFixedCodec;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.util.ExtraCodecs;
@@ -63,12 +62,12 @@ public record Enchantment(Component description, Enchantment.EnchantmentDefiniti
       i -> i.group(
             ComponentSerialization.CODEC.fieldOf("description").forGetter(Enchantment::description),
             Enchantment.EnchantmentDefinition.CODEC.forGetter(Enchantment::definition),
-            RegistryCodecs.homogeneousList(Registries.ENCHANTMENT).optionalFieldOf("exclusive_set", HolderSet.empty()).forGetter(Enchantment::exclusiveSet),
+            RegistryCodecs.holderSet(Registries.ENCHANTMENT).optionalFieldOf("exclusive_set", HolderSet.empty()).forGetter(Enchantment::exclusiveSet),
             EnchantmentEffectComponents.CODEC.optionalFieldOf("effects", DataComponentMap.EMPTY).forGetter(Enchantment::effects)
          )
          .apply(i, Enchantment::new)
    );
-   public static final Codec<Holder<Enchantment>> CODEC = RegistryFixedCodec.create(Registries.ENCHANTMENT);
+   public static final Codec<Holder<Enchantment>> CODEC = RegistryCodecs.holder(Registries.ENCHANTMENT);
    public static final StreamCodec<RegistryFriendlyByteBuf, Holder<Enchantment>> STREAM_CODEC = ByteBufCodecs.holderRegistry(Registries.ENCHANTMENT);
 
    public static Enchantment.Cost constantCost(final int base) {
@@ -105,7 +104,7 @@ public record Enchantment(Component description, Enchantment.EnchantmentDefiniti
    }
 
    public Map<EquipmentSlot, ItemStack> getSlotItems(final LivingEntity entity) {
-      Map<EquipmentSlot, ItemStack> itemStacks = Maps.newEnumMap(EquipmentSlot.class);
+      Map<EquipmentSlot, ItemStack> itemStacks = new EnumMap<>(EquipmentSlot.class);
 
       for (EquipmentSlot slot : EquipmentSlot.VALUES) {
          if (this.matchingSlot(slot)) {
@@ -597,7 +596,7 @@ public record Enchantment(Component description, Enchantment.EnchantmentDefiniti
       public <E> Enchantment.Builder withEffect(
          final DataComponentType<List<ConditionalEffect<E>>> type, final E effect, final LootItemCondition.Builder condition
       ) {
-         this.getEffectsList(type).add(new ConditionalEffect<>(effect, Optional.of(condition.build())));
+         this.getEffectsList(type).add(new ConditionalEffect<>(effect, Optional.of(Holder.direct(condition.build()))));
          return this;
       }
 
@@ -613,7 +612,7 @@ public record Enchantment(Component description, Enchantment.EnchantmentDefiniti
          final E effect,
          final LootItemCondition.Builder condition
       ) {
-         this.getEffectsList(type).add(new TargetedConditionalEffect<>(enchanted, affected, effect, Optional.of(condition.build())));
+         this.getEffectsList(type).add(new TargetedConditionalEffect<>(enchanted, affected, effect, Optional.of(Holder.direct(condition.build()))));
          return this;
       }
 
@@ -680,8 +679,8 @@ public record Enchantment(Component description, Enchantment.EnchantmentDefiniti
    ) {
       public static final MapCodec<Enchantment.EnchantmentDefinition> CODEC = RecordCodecBuilder.mapCodec(
          i -> i.group(
-               RegistryCodecs.homogeneousList(Registries.ITEM).fieldOf("supported_items").forGetter(Enchantment.EnchantmentDefinition::supportedItems),
-               RegistryCodecs.homogeneousList(Registries.ITEM).optionalFieldOf("primary_items").forGetter(Enchantment.EnchantmentDefinition::primaryItems),
+               RegistryCodecs.holderSet(Registries.ITEM).fieldOf("supported_items").forGetter(Enchantment.EnchantmentDefinition::supportedItems),
+               RegistryCodecs.holderSet(Registries.ITEM).optionalFieldOf("primary_items").forGetter(Enchantment.EnchantmentDefinition::primaryItems),
                ExtraCodecs.intRange(1, 1024).fieldOf("weight").forGetter(Enchantment.EnchantmentDefinition::weight),
                ExtraCodecs.intRange(1, 255).fieldOf("max_level").forGetter(Enchantment.EnchantmentDefinition::maxLevel),
                Enchantment.Cost.CODEC.fieldOf("min_cost").forGetter(Enchantment.EnchantmentDefinition::minCost),

@@ -17,6 +17,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.BaseCoralWallFanBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -63,10 +64,10 @@ public class BoneMealItem extends Item {
 
    public static boolean growCrop(final ItemStack itemStack, final Level level, final BlockPos pos) {
       BlockState state = level.getBlockState(pos);
-      if (state.getBlock() instanceof BonemealableBlock block && block.isValidBonemealTarget(level, pos, state)) {
+      if (state.getBlock() instanceof BonemealableBlock block && block.isValidBonemealTarget(level, pos, state, BonemealSource.INTERACTION)) {
          if (level instanceof ServerLevel serverLevel) {
-            if (block.isBonemealSuccess(level, level.getRandom(), pos, state)) {
-               block.performBonemeal(serverLevel, level.getRandom(), pos, state);
+            if (block.isBonemealSuccess(level, level.getRandom(), pos, state, BonemealSource.INTERACTION)) {
+               block.performBonemeal(serverLevel, level.getRandom(), pos, state, BonemealSource.INTERACTION);
             }
 
             itemStack.shrink(1);
@@ -85,7 +86,7 @@ public class BoneMealItem extends Item {
          } else {
             RandomSource random = level.getRandom();
 
-            label81:
+            label79:
             for (int j = 0; j < 128; j++) {
                BlockPos testPos = pos;
                BlockState stateToGrow = Blocks.SEAGRASS.defaultBlockState();
@@ -93,7 +94,7 @@ public class BoneMealItem extends Item {
                for (int i = 0; i < j / 16; i++) {
                   testPos = testPos.offset(random.nextInt(3) - 1, (random.nextInt(3) - 1) * random.nextInt(3) / 2, random.nextInt(3) - 1);
                   if (level.getBlockState(testPos).isCollisionShapeFullBlock(level, testPos)) {
-                     continue label81;
+                     continue label79;
                   }
                }
 
@@ -104,9 +105,7 @@ public class BoneMealItem extends Item {
                         .getRandomElementOf(BlockTags.WALL_CORALS, level.getRandom())
                         .map(h -> h.value().defaultBlockState())
                         .orElse(stateToGrow);
-                     if (stateToGrow.hasProperty(BaseCoralWallFanBlock.FACING)) {
-                        stateToGrow = stateToGrow.setValue(BaseCoralWallFanBlock.FACING, clickedFace);
-                     }
+                     stateToGrow = stateToGrow.trySetValue(BaseCoralWallFanBlock.FACING, clickedFace);
                   } else if (random.nextInt(4) == 0) {
                      stateToGrow = BuiltInRegistries.BLOCK
                         .getRandomElementOf(BlockTags.UNDERWATER_BONEMEALS, level.getRandom())
@@ -124,11 +123,11 @@ public class BoneMealItem extends Item {
                if (stateToGrow.canSurvive(level, testPos)) {
                   BlockState testState = level.getBlockState(testPos);
                   if (testState.is(Blocks.WATER) && level.getFluidState(testPos).isFull()) {
-                     level.setBlock(testPos, stateToGrow, 3);
+                     level.setBlockAndUpdate(testPos, stateToGrow);
                   } else if (testState.is(Blocks.SEAGRASS)
-                     && ((BonemealableBlock)Blocks.SEAGRASS).isValidBonemealTarget(level, testPos, testState)
+                     && ((BonemealableBlock)Blocks.SEAGRASS).isValidBonemealTarget(level, testPos, testState, BonemealSource.INTERACTION)
                      && random.nextInt(10) == 0) {
-                     ((BonemealableBlock)Blocks.SEAGRASS).performBonemeal(serverLevel, random, testPos, testState);
+                     ((BonemealableBlock)Blocks.SEAGRASS).performBonemeal(serverLevel, random, testPos, testState, BonemealSource.INTERACTION);
                   }
                }
             }

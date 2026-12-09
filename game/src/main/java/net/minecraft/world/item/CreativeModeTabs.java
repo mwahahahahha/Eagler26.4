@@ -13,14 +13,12 @@ import java.util.stream.Stream;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.InstrumentTags;
 import net.minecraft.tags.PaintingVariantTags;
@@ -70,7 +68,7 @@ public class CreativeModeTabs {
       return ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace(id));
    }
 
-   public static CreativeModeTab bootstrap(final Registry<CreativeModeTab> registry) {
+   public static void bootstrap(final WritableRegistry<CreativeModeTab> registry) {
       Registry.register(
          registry,
          BUILDING_BLOCKS,
@@ -195,6 +193,19 @@ public class CreativeModeTabs {
                buildingBlocks.accept(Items.PALE_OAK_TRAPDOOR);
                buildingBlocks.accept(Items.PALE_OAK_PRESSURE_PLATE);
                buildingBlocks.accept(Items.PALE_OAK_BUTTON);
+               buildingBlocks.accept(Items.POPLAR_LOG);
+               buildingBlocks.accept(Items.POPLAR_WOOD);
+               buildingBlocks.accept(Items.STRIPPED_POPLAR_LOG);
+               buildingBlocks.accept(Items.STRIPPED_POPLAR_WOOD);
+               buildingBlocks.accept(Items.POPLAR_PLANKS);
+               buildingBlocks.accept(Items.POPLAR_STAIRS);
+               buildingBlocks.accept(Items.POPLAR_SLAB);
+               buildingBlocks.accept(Items.POPLAR_FENCE);
+               buildingBlocks.accept(Items.POPLAR_FENCE_GATE);
+               buildingBlocks.accept(Items.POPLAR_DOOR);
+               buildingBlocks.accept(Items.POPLAR_TRAPDOOR);
+               buildingBlocks.accept(Items.POPLAR_PRESSURE_PLATE);
+               buildingBlocks.accept(Items.POPLAR_BUTTON);
                buildingBlocks.accept(Items.BAMBOO_BLOCK);
                buildingBlocks.accept(Items.STRIPPED_BAMBOO_BLOCK);
                buildingBlocks.accept(Items.BAMBOO_PLANKS);
@@ -376,6 +387,31 @@ public class CreativeModeTabs {
                buildingBlocks.accept(Items.SULFUR_BRICK_STAIRS);
                buildingBlocks.accept(Items.SULFUR_BRICK_SLAB);
                buildingBlocks.accept(Items.SULFUR_BRICK_WALL);
+               buildingBlocks.accept(Items.PACKED_ICE);
+               buildingBlocks.accept(Items.PACKED_ICE_BRICKS);
+               buildingBlocks.accept(Items.PACKED_ICE_BRICK_STAIRS);
+               buildingBlocks.accept(Items.PACKED_ICE_BRICK_SLAB);
+               buildingBlocks.accept(Items.PACKED_ICE_BRICK_WALL);
+               buildingBlocks.accept(Items.CHISELED_PACKED_ICE);
+               buildingBlocks.accept(Items.SNOW);
+               buildingBlocks.accept(Items.SNOW_BLOCK);
+               buildingBlocks.accept(Items.SNOW_BRICKS);
+               buildingBlocks.accept(Items.SNOW_BRICK_STAIRS);
+               buildingBlocks.accept(Items.SNOW_BRICK_SLAB);
+               buildingBlocks.accept(Items.SNOW_BRICK_WALL);
+               buildingBlocks.accept(Items.CALCITE);
+               buildingBlocks.accept(Items.CALCITE_PILLAR);
+               buildingBlocks.accept(Items.CALCITE_STAIRS);
+               buildingBlocks.accept(Items.CALCITE_SLAB);
+               buildingBlocks.accept(Items.CALCITE_WALL);
+               buildingBlocks.accept(Items.POLISHED_CALCITE);
+               buildingBlocks.accept(Items.POLISHED_CALCITE_STAIRS);
+               buildingBlocks.accept(Items.POLISHED_CALCITE_SLAB);
+               buildingBlocks.accept(Items.POLISHED_CALCITE_WALL);
+               buildingBlocks.accept(Items.POLISHED_CALCITE_BRICKS);
+               buildingBlocks.accept(Items.POLISHED_CALCITE_BRICK_STAIRS);
+               buildingBlocks.accept(Items.POLISHED_CALCITE_BRICK_SLAB);
+               buildingBlocks.accept(Items.POLISHED_CALCITE_BRICK_WALL);
                buildingBlocks.accept(Items.SEA_LANTERN);
                buildingBlocks.accept(Items.PRISMARINE);
                buildingBlocks.accept(Items.PRISMARINE_STAIRS);
@@ -429,19 +465,10 @@ public class CreativeModeTabs {
                buildingBlocks.accept(Items.PURPUR_STAIRS);
                buildingBlocks.accept(Items.PURPUR_SLAB);
                buildingBlocks.accept(Items.COAL_BLOCK);
-               buildingBlocks.accept(Items.IRON_BLOCK);
-               buildingBlocks.accept(Items.IRON_BARS);
-               buildingBlocks.accept(Items.IRON_DOOR);
-               buildingBlocks.accept(Items.IRON_TRAPDOOR);
-               buildingBlocks.accept(Items.HEAVY_WEIGHTED_PRESSURE_PLATE);
-               buildingBlocks.accept(Items.IRON_CHAIN);
-               buildingBlocks.accept(Items.GOLD_BLOCK);
-               buildingBlocks.accept(Items.LIGHT_WEIGHTED_PRESSURE_PLATE);
-               buildingBlocks.accept(Items.REDSTONE_BLOCK);
                buildingBlocks.accept(Items.EMERALD_BLOCK);
                buildingBlocks.accept(Items.LAPIS_BLOCK);
-               buildingBlocks.accept(Items.DIAMOND_BLOCK);
-               buildingBlocks.accept(Items.NETHERITE_BLOCK);
+               buildingBlocks.accept(Items.AMETHYST_BLOCK);
+               buildingBlocks.accept(Items.REDSTONE_BLOCK);
                buildingBlocks.accept(Items.QUARTZ_BLOCK);
                buildingBlocks.accept(Items.QUARTZ_STAIRS);
                buildingBlocks.accept(Items.QUARTZ_SLAB);
@@ -451,7 +478,16 @@ public class CreativeModeTabs {
                buildingBlocks.accept(Items.SMOOTH_QUARTZ);
                buildingBlocks.accept(Items.SMOOTH_QUARTZ_STAIRS);
                buildingBlocks.accept(Items.SMOOTH_QUARTZ_SLAB);
-               buildingBlocks.accept(Items.AMETHYST_BLOCK);
+               buildingBlocks.accept(Items.IRON_BLOCK);
+               buildingBlocks.accept(Items.IRON_BARS);
+               buildingBlocks.accept(Items.IRON_DOOR);
+               buildingBlocks.accept(Items.IRON_TRAPDOOR);
+               buildingBlocks.accept(Items.HEAVY_WEIGHTED_PRESSURE_PLATE);
+               buildingBlocks.accept(Items.IRON_CHAIN);
+               buildingBlocks.accept(Items.GOLD_BLOCK);
+               buildingBlocks.accept(Items.LIGHT_WEIGHTED_PRESSURE_PLATE);
+               buildingBlocks.accept(Items.DIAMOND_BLOCK);
+               buildingBlocks.accept(Items.NETHERITE_BLOCK);
                copperBlockFamilies(family -> family.weathering().forEach(buildingBlocks::accept));
                copperBlockFamilies(family -> family.waxed().forEach(buildingBlocks::accept));
             })
@@ -483,10 +519,14 @@ public class CreativeModeTabs {
             .icon(() -> new ItemStack(Blocks.WOOL.cyan()))
             .displayItems((parameters, coloredBlocks) -> {
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.WOOL);
+               registerColoredItems(coloredBlocks, gameplayColorOrder, Items.WOOL_STAIRS);
+               registerColoredItems(coloredBlocks, gameplayColorOrder, Items.WOOL_SLAB);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.CARPET);
                coloredBlocks.accept(Items.TERRACOTTA);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.DYED_TERRACOTTA);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.CONCRETE);
+               registerColoredItems(coloredBlocks, gameplayColorOrder, Items.CONCRETE_STAIRS);
+               registerColoredItems(coloredBlocks, gameplayColorOrder, Items.CONCRETE_SLAB);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.CONCRETE_POWDER);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.GLAZED_TERRACOTTA);
                coloredBlocks.accept(Items.GLASS);
@@ -497,6 +537,7 @@ public class CreativeModeTabs {
                coloredBlocks.accept(Items.SHULKER_BOX);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.DYED_SHULKER_BOX);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.BED);
+               registerColoredItems(coloredBlocks, gameplayColorOrder, Items.CUSHION);
                coloredBlocks.accept(Items.CANDLE);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.DYED_CANDLE);
                registerColoredItems(coloredBlocks, gameplayColorOrder, Items.BANNER);
@@ -528,6 +569,9 @@ public class CreativeModeTabs {
                naturalBlocks.accept(Items.ICE);
                naturalBlocks.accept(Items.PACKED_ICE);
                naturalBlocks.accept(Items.BLUE_ICE);
+               naturalBlocks.accept(Items.BRITTLE_ICE);
+               naturalBlocks.accept(Items.ICICLE);
+               naturalBlocks.accept(Items.ICE_CRYSTAL);
                naturalBlocks.accept(Items.SNOW_BLOCK);
                naturalBlocks.accept(Items.SNOW);
                naturalBlocks.accept(Items.MOSS_BLOCK);
@@ -564,18 +608,18 @@ public class CreativeModeTabs {
                naturalBlocks.accept(Items.END_STONE);
                naturalBlocks.accept(Items.COAL_ORE);
                naturalBlocks.accept(Items.DEEPSLATE_COAL_ORE);
+               naturalBlocks.accept(Items.EMERALD_ORE);
+               naturalBlocks.accept(Items.DEEPSLATE_EMERALD_ORE);
+               naturalBlocks.accept(Items.LAPIS_ORE);
+               naturalBlocks.accept(Items.DEEPSLATE_LAPIS_ORE);
+               naturalBlocks.accept(Items.REDSTONE_ORE);
+               naturalBlocks.accept(Items.DEEPSLATE_REDSTONE_ORE);
                naturalBlocks.accept(Items.IRON_ORE);
                naturalBlocks.accept(Items.DEEPSLATE_IRON_ORE);
                naturalBlocks.accept(Items.COPPER_ORE);
                naturalBlocks.accept(Items.DEEPSLATE_COPPER_ORE);
                naturalBlocks.accept(Items.GOLD_ORE);
                naturalBlocks.accept(Items.DEEPSLATE_GOLD_ORE);
-               naturalBlocks.accept(Items.REDSTONE_ORE);
-               naturalBlocks.accept(Items.DEEPSLATE_REDSTONE_ORE);
-               naturalBlocks.accept(Items.EMERALD_ORE);
-               naturalBlocks.accept(Items.DEEPSLATE_EMERALD_ORE);
-               naturalBlocks.accept(Items.LAPIS_ORE);
-               naturalBlocks.accept(Items.DEEPSLATE_LAPIS_ORE);
                naturalBlocks.accept(Items.DIAMOND_ORE);
                naturalBlocks.accept(Items.DEEPSLATE_DIAMOND_ORE);
                naturalBlocks.accept(Items.NETHER_GOLD_ORE);
@@ -602,6 +646,7 @@ public class CreativeModeTabs {
                naturalBlocks.accept(Items.MUDDY_MANGROVE_ROOTS);
                naturalBlocks.accept(Items.CHERRY_LOG);
                naturalBlocks.accept(Items.PALE_OAK_LOG);
+               naturalBlocks.accept(Items.POPLAR_LOG);
                naturalBlocks.accept(Items.MUSHROOM_STEM);
                naturalBlocks.accept(Items.CRIMSON_STEM);
                naturalBlocks.accept(Items.WARPED_STEM);
@@ -614,6 +659,9 @@ public class CreativeModeTabs {
                naturalBlocks.accept(Items.MANGROVE_LEAVES);
                naturalBlocks.accept(Items.CHERRY_LEAVES);
                naturalBlocks.accept(Items.PALE_OAK_LEAVES);
+               naturalBlocks.accept(Items.RED_POPLAR_LEAVES);
+               naturalBlocks.accept(Items.ORANGE_POPLAR_LEAVES);
+               naturalBlocks.accept(Items.YELLOW_POPLAR_LEAVES);
                naturalBlocks.accept(Items.AZALEA_LEAVES);
                naturalBlocks.accept(Items.FLOWERING_AZALEA_LEAVES);
                naturalBlocks.accept(Items.BROWN_MUSHROOM_BLOCK);
@@ -630,16 +678,19 @@ public class CreativeModeTabs {
                naturalBlocks.accept(Items.MANGROVE_PROPAGULE);
                naturalBlocks.accept(Items.CHERRY_SAPLING);
                naturalBlocks.accept(Items.PALE_OAK_SAPLING);
+               naturalBlocks.accept(Items.POPLAR_SAPLING);
                naturalBlocks.accept(Items.AZALEA);
                naturalBlocks.accept(Items.FLOWERING_AZALEA);
                naturalBlocks.accept(Items.BROWN_MUSHROOM);
                naturalBlocks.accept(Items.RED_MUSHROOM);
+               naturalBlocks.accept(Items.SHELF_MUSHROOM);
                naturalBlocks.accept(Items.CRIMSON_FUNGUS);
                naturalBlocks.accept(Items.WARPED_FUNGUS);
                naturalBlocks.accept(Items.SHORT_GRASS);
                naturalBlocks.accept(Items.FERN);
                naturalBlocks.accept(Items.DRY_SHORT_GRASS);
                naturalBlocks.accept(Items.BUSH);
+               naturalBlocks.accept(Items.RED_SHRUB);
                naturalBlocks.accept(Items.DEAD_BUSH);
                naturalBlocks.accept(Items.DANDELION);
                naturalBlocks.accept(Items.POPPY);
@@ -666,12 +717,9 @@ public class CreativeModeTabs {
                naturalBlocks.accept(Items.BAMBOO);
                naturalBlocks.accept(Items.SUGAR_CANE);
                naturalBlocks.accept(Items.CACTUS);
-               naturalBlocks.accept(Items.CRIMSON_ROOTS);
-               naturalBlocks.accept(Items.WARPED_ROOTS);
-               naturalBlocks.accept(Items.NETHER_SPROUTS);
-               naturalBlocks.accept(Items.WEEPING_VINES);
-               naturalBlocks.accept(Items.TWISTING_VINES);
                naturalBlocks.accept(Items.VINE);
+               naturalBlocks.accept(Items.GLOW_LICHEN);
+               naturalBlocks.accept(Items.HANGING_ROOTS);
                naturalBlocks.accept(Items.TALL_GRASS);
                naturalBlocks.accept(Items.LARGE_FERN);
                naturalBlocks.accept(Items.DRY_TALL_GRASS);
@@ -682,10 +730,13 @@ public class CreativeModeTabs {
                naturalBlocks.accept(Items.PITCHER_PLANT);
                naturalBlocks.accept(Items.BIG_DRIPLEAF);
                naturalBlocks.accept(Items.SMALL_DRIPLEAF);
+               naturalBlocks.accept(Items.CRIMSON_ROOTS);
+               naturalBlocks.accept(Items.WARPED_ROOTS);
+               naturalBlocks.accept(Items.NETHER_SPROUTS);
+               naturalBlocks.accept(Items.WEEPING_VINES);
+               naturalBlocks.accept(Items.TWISTING_VINES);
                naturalBlocks.accept(Items.CHORUS_PLANT);
                naturalBlocks.accept(Items.CHORUS_FLOWER);
-               naturalBlocks.accept(Items.GLOW_LICHEN);
-               naturalBlocks.accept(Items.HANGING_ROOTS);
                naturalBlocks.accept(Items.FROGSPAWN);
                naturalBlocks.accept(Items.TURTLE_EGG);
                naturalBlocks.accept(Items.SNIFFER_EGG);
@@ -833,7 +884,6 @@ public class CreativeModeTabs {
                      .ifPresent(
                         paintings -> generatePresetPaintings(
                            functionalBlocks,
-                           parameters.holders(),
                            (HolderLookup.RegistryLookup<PaintingVariant>)paintings,
                            variant -> variant.is(PaintingVariantTags.PLACEABLE),
                            CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS
@@ -850,6 +900,7 @@ public class CreativeModeTabs {
                   functionalBlocks.accept(Items.MANGROVE_SHELF);
                   functionalBlocks.accept(Items.CHERRY_SHELF);
                   functionalBlocks.accept(Items.PALE_OAK_SHELF);
+                  functionalBlocks.accept(Items.POPLAR_SHELF);
                   functionalBlocks.accept(Items.BAMBOO_SHELF);
                   functionalBlocks.accept(Items.CRIMSON_SHELF);
                   functionalBlocks.accept(Items.WARPED_SHELF);
@@ -873,6 +924,8 @@ public class CreativeModeTabs {
                   functionalBlocks.accept(Items.CHERRY_HANGING_SIGN);
                   functionalBlocks.accept(Items.PALE_OAK_SIGN);
                   functionalBlocks.accept(Items.PALE_OAK_HANGING_SIGN);
+                  functionalBlocks.accept(Items.POPLAR_SIGN);
+                  functionalBlocks.accept(Items.POPLAR_HANGING_SIGN);
                   functionalBlocks.accept(Items.BAMBOO_SIGN);
                   functionalBlocks.accept(Items.BAMBOO_HANGING_SIGN);
                   functionalBlocks.accept(Items.CRIMSON_SIGN);
@@ -887,6 +940,7 @@ public class CreativeModeTabs {
                   registerColoredItems(functionalBlocks, gameplayColorOrder, Items.DYED_SHULKER_BOX);
                   functionalBlocks.accept(Items.RESPAWN_ANCHOR);
                   registerColoredItems(functionalBlocks, gameplayColorOrder, Items.BED);
+                  functionalBlocks.accept(Items.STRAW_BED);
                   functionalBlocks.accept(Items.CANDLE);
                   registerColoredItems(functionalBlocks, gameplayColorOrder, Items.DYED_CANDLE);
                   registerColoredItems(functionalBlocks, gameplayColorOrder, Items.BANNER);
@@ -1114,6 +1168,8 @@ public class CreativeModeTabs {
                   toolsAndUtilities.accept(Items.CHERRY_CHEST_BOAT);
                   toolsAndUtilities.accept(Items.PALE_OAK_BOAT);
                   toolsAndUtilities.accept(Items.PALE_OAK_CHEST_BOAT);
+                  toolsAndUtilities.accept(Items.POPLAR_BOAT);
+                  toolsAndUtilities.accept(Items.POPLAR_CHEST_BOAT);
                   toolsAndUtilities.accept(Items.BAMBOO_RAFT);
                   toolsAndUtilities.accept(Items.BAMBOO_CHEST_RAFT);
                   toolsAndUtilities.accept(Items.RAIL);
@@ -1154,6 +1210,7 @@ public class CreativeModeTabs {
                   toolsAndUtilities.accept(Items.MUSIC_DISC_TEARS);
                   toolsAndUtilities.accept(Items.MUSIC_DISC_LAVA_CHICKEN);
                   toolsAndUtilities.accept(Items.MUSIC_DISC_BOUNCE);
+                  toolsAndUtilities.accept(Items.MUSIC_DISC_FLURRY);
                }
             )
             .build()
@@ -1235,6 +1292,7 @@ public class CreativeModeTabs {
                   combat.accept(Items.TNT);
                   combat.accept(Items.END_CRYSTAL);
                   combat.accept(Items.SNOWBALL);
+                  combat.accept(Items.ICE_BALL);
                   combat.accept(Items.EGG);
                   combat.accept(Items.BROWN_EGG);
                   combat.accept(Items.BLUE_EGG);
@@ -1335,15 +1393,15 @@ public class CreativeModeTabs {
             .displayItems((parameters, ingredients) -> {
                ingredients.accept(Items.COAL);
                ingredients.accept(Items.CHARCOAL);
+               ingredients.accept(Items.EMERALD);
+               ingredients.accept(Items.LAPIS_LAZULI);
+               ingredients.accept(Items.AMETHYST_SHARD);
+               ingredients.accept(Items.QUARTZ);
                ingredients.accept(Items.RAW_COPPER);
                ingredients.accept(Items.RAW_IRON);
                ingredients.accept(Items.RAW_GOLD);
-               ingredients.accept(Items.EMERALD);
-               ingredients.accept(Items.LAPIS_LAZULI);
                ingredients.accept(Items.DIAMOND);
                ingredients.accept(Items.ANCIENT_DEBRIS);
-               ingredients.accept(Items.QUARTZ);
-               ingredients.accept(Items.AMETHYST_SHARD);
                ingredients.accept(Items.COPPER_NUGGET);
                ingredients.accept(Items.IRON_NUGGET);
                ingredients.accept(Items.GOLD_NUGGET);
@@ -1360,6 +1418,7 @@ public class CreativeModeTabs {
                ingredients.accept(Items.STRING);
                ingredients.accept(Items.FEATHER);
                ingredients.accept(Items.SNOWBALL);
+               ingredients.accept(Items.ICE_BALL);
                ingredients.accept(Items.EGG);
                ingredients.accept(Items.BROWN_EGG);
                ingredients.accept(Items.BLUE_EGG);
@@ -1532,6 +1591,7 @@ public class CreativeModeTabs {
                spawnEggs.accept(Items.BOGGED_SPAWN_EGG);
                spawnEggs.accept(Items.CAMEL_HUSK_SPAWN_EGG);
                spawnEggs.accept(Items.DROWNED_SPAWN_EGG);
+               spawnEggs.accept(Items.FROSTBITE_SPAWN_EGG);
                spawnEggs.accept(Items.HUSK_SPAWN_EGG);
                spawnEggs.accept(Items.PARCHED_SPAWN_EGG);
                spawnEggs.accept(Items.SKELETON_SPAWN_EGG);
@@ -1609,7 +1669,6 @@ public class CreativeModeTabs {
                         .ifPresent(
                            paintings -> generatePresetPaintings(
                               opBlocks,
-                              parameters.holders(),
                               (HolderLookup.RegistryLookup<PaintingVariant>)paintings,
                               variant -> !variant.is(PaintingVariantTags.PLACEABLE),
                               CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS
@@ -1620,7 +1679,7 @@ public class CreativeModeTabs {
             )
             .build()
       );
-      return Registry.register(
+      Registry.register(
          registry,
          INVENTORY,
          CreativeModeTab.builder(CreativeModeTab.Row.BOTTOM, 6)
@@ -1736,12 +1795,10 @@ public class CreativeModeTabs {
 
    private static void generatePresetPaintings(
       final CreativeModeTab.Output output,
-      final HolderLookup.Provider context,
       final HolderLookup.RegistryLookup<PaintingVariant> paintings,
       final Predicate<Holder<PaintingVariant>> filter,
       final CreativeModeTab.TabVisibility tabVisibility
    ) {
-      RegistryOps<Tag> ops = context.createSerializationContext(NbtOps.INSTANCE);
       paintings.listElements().filter(filter).sorted(PAINTING_COMPARATOR).forEach(painting -> {
          ItemStack stack = new ItemStack(Items.PAINTING);
          stack.set(DataComponents.PAINTING_VARIANT, painting);

@@ -3,6 +3,7 @@ package net.minecraft.client.gui.components;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import java.time.Duration;
 import java.util.function.Consumer;
+import net.minecraft.client.InputType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.ComponentPath;
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -33,7 +35,7 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
    protected Component message;
    protected boolean isHovered;
    public boolean active = true;
-   public boolean visible = true;
+   protected boolean visible = true;
    protected float alpha = 1.0F;
    private int tabOrderGroup;
    private boolean focused;
@@ -53,16 +55,23 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
    }
 
    @Override
-   public final void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      if (this.visible) {
-         this.isHovered = graphics.containsPointInScissor(mouseX, mouseY) && this.areCoordinatesInRectangle(mouseX, mouseY);
-         this.extractWidgetRenderState(graphics, mouseX, mouseY, a);
-         this.extractTooltipForNextRenderPass(graphics, mouseX, mouseY);
+   public final void extractRenderState(final GuiGraphicsExtractor graphics) {
+      if (this.isVisible()) {
+         boolean previouslyHovered = this.isHovered;
+         this.isHovered = graphics.containsPointInScissor(graphics.mouseX(), graphics.mouseY())
+            && Minecraft.getInstance().getLastInputType().isMouse()
+            && this.areCoordinatesInRectangle(graphics.mouseX(), graphics.mouseY());
+         if (previouslyHovered && !this.isHovered) {
+            this.onStopHovering();
+         }
+
+         this.extractWidgetRenderState(graphics);
+         this.extractTooltipForNextRenderPass(graphics);
       }
    }
 
-   protected void extractTooltipForNextRenderPass(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-      this.tooltip.refreshTooltipForNextRenderPass(graphics, mouseX, mouseY, this.isHovered(), this.isFocused(), this.getRectangle());
+   protected void extractTooltipForNextRenderPass(final GuiGraphicsExtractor graphics) {
+      this.tooltip.refreshTooltipForNextRenderPass(graphics, graphics.mouseX(), graphics.mouseY(), this.isHovered(), this.isFocused(), this.getRectangle());
    }
 
    protected void handleCursor(final GuiGraphicsExtractor graphics) {
@@ -87,7 +96,7 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
       return Component.translatable("gui.narrate.button", message);
    }
 
-   protected abstract void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a);
+   protected abstract void extractWidgetRenderState(GuiGraphicsExtractor graphics);
 
    protected void extractScrollingStringOverContents(final ActiveTextCollector output, final Component message, final int margin) {
       int left = this.getX() + margin;
@@ -104,6 +113,9 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
    }
 
    protected void onDrag(final MouseButtonEvent event, final double dx, final double dy) {
+   }
+
+   protected void onStopHovering() {
    }
 
    @Override
@@ -135,7 +147,7 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
    }
 
    protected boolean isValidClickButton(final MouseButtonInfo buttonInfo) {
-      return buttonInfo.button() == 0;
+      return buttonInfo.isLeftMouse();
    }
 
    @Override
@@ -159,7 +171,7 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
 
    @Override
    public boolean isMouseOver(final double mouseX, final double mouseY) {
-      return this.isActive() && this.areCoordinatesInRectangle(mouseX, mouseY);
+      return this.isActive() && this.areCoordinatesInRectangle(mouseX, mouseY) && Minecraft.getInstance().getLastInputType().isMouse();
    }
 
    public void playDownSound(final SoundManager soundManager) {
@@ -167,7 +179,7 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
    }
 
    public static void playButtonClickSound(final SoundManager soundManager) {
-      soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+      soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
    }
 
    @Override
@@ -208,13 +220,26 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
       return this.isHovered;
    }
 
-   public boolean isHoveredOrFocused() {
-      return this.isHovered() || this.isFocused();
+   public boolean isHighlighted() {
+      InputType lastInputType = Minecraft.getInstance().getLastInputType();
+      if (lastInputType.isMouse()) {
+         return this.isHovered();
+      } else {
+         return lastInputType.isKeyboard() ? this.isFocused() : false;
+      }
    }
 
    @Override
    public boolean isActive() {
-      return this.visible && this.active;
+      return this.isVisible() && this.active;
+   }
+
+   public boolean isVisible() {
+      return this.visible;
+   }
+
+   public void setVisible(final boolean visible) {
+      this.visible = visible;
    }
 
    @Override
@@ -223,21 +248,21 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
    }
 
    @Override
-   public NarratableEntry.NarrationPriority narrationPriority() {
-      if (this.isFocused()) {
-         return NarratableEntry.NarrationPriority.FOCUSED;
-      } else {
-         return this.isHovered ? NarratableEntry.NarrationPriority.HOVERED : NarratableEntry.NarrationPriority.NONE;
-      }
+   public NarratableEntry.NarrationPriority narrationPriority(final NarrationTrigger narrationTrigger) {
+      return NarratableEntry.NarrationPriority.of(this.isFocused(), this.isHovered(), narrationTrigger);
    }
 
    @Override
    public final void updateNarration(final NarrationElementOutput output) {
       this.updateWidgetNarration(output);
-      this.tooltip.updateNarration(output);
+      this.updateTooltipNarration(output);
    }
 
    protected abstract void updateWidgetNarration(final NarrationElementOutput output);
+
+   protected void updateTooltipNarration(final NarrationElementOutput output) {
+      this.tooltip.updateNarration(output);
+   }
 
    protected void defaultButtonNarrationText(final NarrationElementOutput output) {
       output.add(NarratedElementType.TITLE, this.createNarrationMessage());
@@ -293,7 +318,7 @@ public abstract class AbstractWidget implements LayoutElement, Renderable, GuiEv
       return LayoutElement.super.getRectangle();
    }
 
-   private boolean areCoordinatesInRectangle(final double x, final double y) {
+   protected boolean areCoordinatesInRectangle(final double x, final double y) {
       return x >= this.getX() && y >= this.getY() && x < this.getRight() && y < this.getBottom();
    }
 

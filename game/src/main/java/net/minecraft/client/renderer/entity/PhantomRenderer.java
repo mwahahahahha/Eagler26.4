@@ -39,6 +39,6 @@ public class PhantomRenderer extends MobRenderer<Phantom, PhantomRenderState, Ph
 
    protected void setupRotations(final PhantomRenderState state, final PoseStack poseStack, final float bodyRot, final float entityScale) {
       super.setupRotations(state, poseStack, bodyRot, entityScale);
-      poseStack.mulPose(Axis.XP.rotationDegrees(state.xRot));
+      poseStack.rotateDegrees(Axis.XP, state.xRot);
    }
 }

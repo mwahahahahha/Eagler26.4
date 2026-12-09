@@ -1,10 +1,8 @@
 package net.minecraft.world.entity.animal.cow;
 
 import com.mojang.serialization.Codec;
-import io.netty.buffer.ByteBuf;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.IntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentType;
@@ -12,7 +10,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SpellParticleOption;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.EnumStreamCodec;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -120,7 +119,7 @@ public class MushroomCow extends AbstractCow implements Shearable {
             milkSound = SoundEvents.MOOSHROOM_MILK;
          }
 
-         this.playSound(milkSound, 1.0F, 1.0F);
+         this.playSound(milkSound);
          return InteractionResult.SUCCESS;
       } else if (itemStack.is(Items.SHEARS) && this.readyForShearing()) {
          if (this.level() instanceof ServerLevel level) {
@@ -137,33 +136,40 @@ public class MushroomCow extends AbstractCow implements Shearable {
          }
 
          if (this.stewEffects != null) {
-            for (int i = 0; i < 2; i++) {
-               this.level()
-                  .addParticle(
-                     ParticleTypes.SMOKE,
-                     this.getX() + this.random.nextDouble() / 2.0,
-                     this.getY(0.5),
-                     this.getZ() + this.random.nextDouble() / 2.0,
-                     0.0,
-                     this.random.nextDouble() / 5.0,
-                     0.0
-                  );
+            if (this.level() instanceof ServerLevel level) {
+               level.sendParticles(
+                  ParticleTypes.SMOKE,
+                  this.getX(),
+                  this.getY(0.5),
+                  this.getZ(),
+                  2,
+                  0.5,
+                  0.0,
+                  0.5,
+                  0.0,
+                  0.2,
+                  0.0,
+                  ClientboundLevelParticlesPacket.RandomizationType.ALTERNATIVE_WITH_SPEED
+               );
             }
          } else {
             itemStack.consume(1, player);
-            SpellParticleOption particle = SpellParticleOption.create(ParticleTypes.EFFECT, -1, 1.0F);
-
-            for (int i = 0; i < 4; i++) {
-               this.level()
-                  .addParticle(
-                     particle,
-                     this.getX() + this.random.nextDouble() / 2.0,
-                     this.getY(0.5),
-                     this.getZ() + this.random.nextDouble() / 2.0,
-                     0.0,
-                     this.random.nextDouble() / 5.0,
-                     0.0
-                  );
+            if (this.level() instanceof ServerLevel level) {
+               SpellParticleOption particle = SpellParticleOption.create(ParticleTypes.EFFECT, -1, 1.0F);
+               level.sendParticles(
+                  particle,
+                  this.getX(),
+                  this.getY(0.5),
+                  this.getZ(),
+                  4,
+                  0.5,
+                  0.0,
+                  0.5,
+                  0.0,
+                  0.2,
+                  0.0,
+                  ClientboundLevelParticlesPacket.RandomizationType.ALTERNATIVE_WITH_SPEED
+               );
             }
 
             this.stewEffects = effectsFromItemStack.get();
@@ -178,7 +184,7 @@ public class MushroomCow extends AbstractCow implements Shearable {
 
    @Override
    public void shear(final ServerLevel level, final SoundSource soundSource, final ItemStack tool) {
-      level.playSound(null, this, SoundEvents.MOOSHROOM_SHEAR, soundSource, 1.0F, 1.0F);
+      level.playSound(null, this, SoundEvents.MOOSHROOM_SHEAR, soundSource);
       this.convertTo(EntityTypes.COW, ConversionParams.single(this, false, false), cow -> {
          level.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(0.5), this.getZ(), 1, 0.0, 0.0, 0.0, 0.0);
          this.dropFromShearingLootTable(level, BuiltInLootTables.SHEAR_MOOSHROOM, tool, (l, drop) -> {
@@ -275,8 +281,9 @@ public class MushroomCow extends AbstractCow implements Shearable {
 
       public static final MushroomCow.Variant DEFAULT = RED;
       public static final Codec<MushroomCow.Variant> CODEC = StringRepresentable.fromEnum(MushroomCow.Variant::values);
-      private static final IntFunction<MushroomCow.Variant> BY_ID = ByIdMap.continuous(MushroomCow.Variant::id, values(), ByIdMap.OutOfBoundsStrategy.CLAMP);
-      public static final StreamCodec<ByteBuf, MushroomCow.Variant> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, MushroomCow.Variant::id);
+      public static final EnumStreamCodec<MushroomCow.Variant> STREAM_CODEC = ByteBufCodecs.enumCodec(
+         MushroomCow.Variant.class, MushroomCow.Variant::id, ByIdMap.OutOfBoundsStrategy.CLAMP
+      );
       private final String type;
       private final int id;
       private final BlockState blockState;
@@ -301,7 +308,7 @@ public class MushroomCow extends AbstractCow implements Shearable {
       }
 
       private static MushroomCow.Variant byId(final int id) {
-         return BY_ID.apply(id);
+         return STREAM_CODEC.byId(id);
       }
    }
 }

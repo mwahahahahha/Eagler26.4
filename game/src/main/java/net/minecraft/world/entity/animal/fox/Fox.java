@@ -1,11 +1,9 @@
 package net.minecraft.world.entity.animal.fox;
 
 import com.mojang.serialization.Codec;
-import io.netty.buffer.ByteBuf;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
@@ -17,7 +15,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.EnumStreamCodec;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -28,9 +26,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.util.ByIdMap;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
@@ -41,6 +37,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.EntityAttachments;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -55,8 +52,8 @@ import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
 import net.minecraft.world.entity.ai.goal.BreedGoal;
 import net.minecraft.world.entity.ai.goal.ClimbOnTopOfPowderSnowGoal;
@@ -96,6 +93,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CaveVines;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -242,7 +240,7 @@ public class Fox extends Animal {
 
       super.aiStep();
       if (this.isDefending() && this.random.nextFloat() < 0.05F) {
-         this.playSound(SoundEvents.FOX_AGGRO, 1.0F, 1.0F);
+         this.playSound(SoundEvents.FOX_AGGRO);
       }
    }
 
@@ -283,7 +281,7 @@ public class Fox extends Animal {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 45) {
          ItemStack mouthItem = this.getItemBySlot(EquipmentSlot.MAINHAND);
          if (!mouthItem.isEmpty()) {
@@ -377,7 +375,7 @@ public class Fox extends Animal {
 
    @Override
    protected void playEatingSound() {
-      this.playSound(SoundEvents.FOX_EAT, 1.0F, 1.0F);
+      this.playSound(SoundEvents.FOX_EAT);
    }
 
    @Override
@@ -522,7 +520,7 @@ public class Fox extends Animal {
          );
          thrownItem.setPickUpDelay(40);
          thrownItem.setThrower(this);
-         this.playSound(SoundEvents.FOX_SPIT, 1.0F, 1.0F);
+         this.playSound(SoundEvents.FOX_SPIT);
          this.level().addFreshEntity(thrownItem);
       }
    }
@@ -556,7 +554,8 @@ public class Fox extends Animal {
       super.tick();
       if (this.isEffectiveAi()) {
          boolean inWater = this.isInWater();
-         if (inWater || this.getTarget() != null || this.level().isThundering()) {
+         Level level = this.level();
+         if (inWater || this.getTarget() != null || level.isThundering()) {
             this.wakeUp();
          }
 
@@ -564,10 +563,10 @@ public class Fox extends Animal {
             this.setSitting(false);
          }
 
-         if (this.isFaceplanted() && this.level().getRandom().nextFloat() < 0.2F) {
+         if (this.isFaceplanted() && level.getRandom().nextFloat() < 0.2F) {
             BlockPos pos = this.blockPosition();
-            BlockState state = this.level().getBlockState(pos);
-            this.level().levelEvent(2001, pos, Block.getId(state));
+            BlockState state = level.getBlockState(pos);
+            LevelEvent.playParticlesAndSoundDestroyBlock(this, level, pos, state);
          }
       }
 
@@ -779,7 +778,7 @@ public class Fox extends Animal {
             this.timestamp = this.trustedLastHurt.getLastHurtByMobTimestamp();
          }
 
-         Fox.this.playSound(SoundEvents.FOX_AGGRO, 1.0F, 1.0F);
+         Fox.this.playSound(SoundEvents.FOX_AGGRO);
          Fox.this.setDefending(true);
          Fox.this.wakeUp();
          super.start();
@@ -939,7 +938,7 @@ public class Fox extends Animal {
                this.ticksWaited++;
             }
          } else if (!this.isReachedTarget() && Fox.this.random.nextFloat() < 0.05F) {
-            Fox.this.playSound(SoundEvents.FOX_SNIFF, 1.0F, 1.0F);
+            Fox.this.playSound(SoundEvents.FOX_SNIFF);
          }
 
          super.tick();
@@ -974,7 +973,7 @@ public class Fox extends Animal {
             Block.popResource(Fox.this.level(), this.blockPos, new ItemStack(Items.SWEET_BERRIES, count));
          }
 
-         Fox.this.playSound(SoundEvents.SWEET_BERRY_BUSH_PICK_BERRIES, 1.0F, 1.0F);
+         Fox.this.playSound(SoundEvents.SWEET_BERRY_BUSH_PICK_BERRIES);
          Fox.this.level().setBlock(this.blockPos, state.setValue(SweetBerryBushBlock.AGE, 1), 2);
          Fox.this.level().gameEvent(GameEvent.BLOCK_CHANGE, this.blockPos, GameEvent.Context.of(Fox.this));
       }
@@ -1005,7 +1004,7 @@ public class Fox extends Animal {
 
       @Override
       public boolean canUse() {
-         return Fox.this.isInWater() && Fox.this.getFluidHeight(FluidTags.WATER) > 0.25 || Fox.this.isInLava();
+         return Fox.this.getFluidHeight(this.fluid) > 0.25 || Fox.this.isInLava();
       }
    }
 
@@ -1059,7 +1058,7 @@ public class Fox extends Animal {
       }
    }
 
-   public class FoxLookControl extends LookControl {
+   public class FoxLookControl extends StandardLookControl {
       public FoxLookControl() {
          super(Fox.this);
       }
@@ -1087,7 +1086,7 @@ public class Fox extends Animal {
          if (this.canPerformAttack(target)) {
             this.resetAttackCooldown();
             this.mob.doHurtTarget(getServerLevel(this.mob), target);
-            Fox.this.playSound(SoundEvents.FOX_BITE, 1.0F, 1.0F);
+            Fox.this.playSound(SoundEvents.FOX_BITE);
          }
       }
 
@@ -1178,7 +1177,7 @@ public class Fox extends Animal {
          if (target != null) {
             Fox.this.getLookControl().setLookAt(target, 60.0F, 30.0F);
             Vec3 uv = new Vec3(target.getX() - Fox.this.getX(), target.getY() - Fox.this.getY(), target.getZ() - Fox.this.getZ()).normalize();
-            Fox.this.setDeltaMovement(Fox.this.getDeltaMovement().add(uv.x * 0.8, 0.9, uv.z * 0.8));
+            Fox.this.addDeltaMovement(uv.x * 0.8, 0.9, uv.z * 0.8);
          }
 
          Fox.this.getNavigation().stop();
@@ -1503,8 +1502,7 @@ public class Fox extends Animal {
 
       public static final Fox.Variant DEFAULT = RED;
       public static final Codec<Fox.Variant> CODEC = StringRepresentable.fromEnum(Fox.Variant::values);
-      private static final IntFunction<Fox.Variant> BY_ID = ByIdMap.continuous(Fox.Variant::getId, values(), ByIdMap.OutOfBoundsStrategy.ZERO);
-      public static final StreamCodec<ByteBuf, Fox.Variant> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, Fox.Variant::getId);
+      public static final EnumStreamCodec<Fox.Variant> STREAM_CODEC = ByteBufCodecs.enumCodec(Fox.Variant.class, Fox.Variant::getId);
       private final int id;
       private final String name;
 
@@ -1523,7 +1521,7 @@ public class Fox extends Animal {
       }
 
       public static Fox.Variant byId(final int id) {
-         return BY_ID.apply(id);
+         return STREAM_CODEC.byId(id);
       }
 
       public static Fox.Variant byBiome(final Holder<Biome> biome) {

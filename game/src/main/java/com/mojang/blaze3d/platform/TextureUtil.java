@@ -1,12 +1,12 @@
 package com.mojang.blaze3d.platform;
 
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.logging.LogUtils;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
 import java.io.IOException;
 import java.io.InputStream;
@@ -104,11 +104,12 @@ public class TextureUtil {
       int offset = 0;
 
       for (int i = 0; i <= maxMipLevel; i++) {
-         commandEncoder.copyTextureToBuffer(texture, buffer, offset, () -> {
+         commandEncoder.copyTextureToBuffer(texture, buffer, offset, i);
+         RenderSystem.queueFencedTask(() -> {
             if (completedCopies.getAndIncrement() == maxMipLevel) {
                onCopyComplete.run();
             }
-         }, i);
+         });
          offset += texture.getFormat().blockSize() * texture.getWidth(i) * texture.getHeight(i);
       }
    }

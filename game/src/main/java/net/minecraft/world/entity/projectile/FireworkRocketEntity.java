@@ -14,6 +14,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.InsideBlockEffectApplier;
@@ -131,12 +132,10 @@ public class FireworkRocketEntity extends Projectile implements ItemSupplier {
                double powerAdd = 0.1;
                Vec3 movement = this.attachedToEntity.getDeltaMovement();
                this.attachedToEntity
-                  .setDeltaMovement(
-                     movement.add(
-                        lookAngle.x * 0.1 + (lookAngle.x * 1.5 - movement.x) * 0.5,
-                        lookAngle.y * 0.1 + (lookAngle.y * 1.5 - movement.y) * 0.5,
-                        lookAngle.z * 0.1 + (lookAngle.z * 1.5 - movement.z) * 0.5
-                     )
+                  .addDeltaMovement(
+                     lookAngle.x * 0.1 + (lookAngle.x * 1.5 - movement.x) * 0.5,
+                     lookAngle.y * 0.1 + (lookAngle.y * 1.5 - movement.y) * 0.5,
+                     lookAngle.z * 0.1 + (lookAngle.z * 1.5 - movement.z) * 0.5
                   );
                handAngle = this.attachedToEntity.getHandHoldingItemAngle(Items.FIREWORK_ROCKET);
             } else {
@@ -207,7 +206,7 @@ public class FireworkRocketEntity extends Projectile implements ItemSupplier {
 
    @Override
    protected void onHitBlock(final BlockHitResult hitResult) {
-      BlockPos pos = new BlockPos(hitResult.getBlockPos());
+      BlockPos pos = hitResult.getBlockPos().immutable();
       this.level().getBlockState(pos).entityInside(this.level(), pos, this, InsideBlockEffectApplier.NOOP, true);
       if (this.level() instanceof ServerLevel level && this.hasExplosion()) {
          this.explode(level);
@@ -266,10 +265,10 @@ public class FireworkRocketEntity extends Projectile implements ItemSupplier {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 17 && this.level().isClientSide()) {
          Vec3 movement = this.getDeltaMovement();
-         this.level().createFireworks(this.getX(), this.getY(), this.getZ(), movement.x, movement.y, movement.z, this.getExplosions());
+         this.level().createFireworks(this.getX(), this.getY(), this.getZ(), movement.x, movement.y, movement.z, this.getExplosions(), !this.isSilent());
       }
 
       super.handleEntityEvent(id);

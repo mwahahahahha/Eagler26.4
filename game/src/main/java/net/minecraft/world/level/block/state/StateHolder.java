@@ -4,19 +4,19 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import net.minecraft.world.level.block.state.properties.Property;
+import org.jetbrains.annotations.Contract;
 import org.jspecify.annotations.Nullable;
 
 public abstract class StateHolder<O, S> {
    private static final int VALUE_NOT_FOUND = -1;
-   public static final String NAME_TAG = "Name";
-   public static final String PROPERTIES_TAG = "Properties";
+   public static final String ID_TAG = "id";
+   public static final String PROPERTIES_TAG = "properties";
    protected final O owner;
    private final Property<?>[] propertyKeys;
    private final Comparable<?>[] propertyValues;
@@ -35,7 +35,7 @@ public abstract class StateHolder<O, S> {
 
    protected static <T> T findNextInCollection(final List<T> values, final T current) {
       int nextIndex = values.indexOf(current) + 1;
-      return (T)(nextIndex == values.size() ? values.getFirst() : values.get(nextIndex));
+      return nextIndex == values.size() ? values.getFirst() : values.get(nextIndex);
    }
 
    @Override
@@ -97,11 +97,13 @@ public abstract class StateHolder<O, S> {
       return Optional.ofNullable(this.getNullableValue(property));
    }
 
-   public <T extends Comparable<T>> T getValueOrElse(final Property<T> property, final T defaultValue) {
-      return Objects.requireNonNullElse(this.getNullableValue(property), defaultValue);
+   @Contract("_,!null->!null;_,null->_")
+   public <T extends Comparable<T>> @Nullable T getValueOrElse(final Property<T> property, final @Nullable T defaultValue) {
+      T value = this.getNullableValue(property);
+      return value != null ? value : defaultValue;
    }
 
-   public <T extends Comparable<T>, V extends T> S setValue(final Property<T> property, final V value) {
+   public <T extends Comparable<T>> S setValue(final Property<T> property, final T value) {
       int index = this.valueIndex(property);
       if (index == -1) {
          throw new IllegalArgumentException("Cannot set property " + property + " as it does not exist in " + this.owner);
@@ -110,13 +112,13 @@ public abstract class StateHolder<O, S> {
       }
    }
 
-   public <T extends Comparable<T>, V extends T> S trySetValue(final Property<T> property, final V value) {
+   public <T extends Comparable<T>> S trySetValue(final Property<T> property, final T value) {
       int index = this.valueIndex(property);
       return (S)(index == -1 ? this : this.setValueInternal(property, index, value));
    }
 
-   private <T extends Comparable<T>, V extends T> S setValueInternal(final Property<T> property, final int propertyIndex, final V value) {
-      int valueIndex = property.getInternalIndex((T)value);
+   private <T extends Comparable<T>> S setValueInternal(final Property<T> property, final int propertyIndex, final T value) {
+      int valueIndex = property.getInternalIndex(value);
       if (valueIndex < 0) {
          throw new IllegalArgumentException("Cannot set property " + property + " to " + value + " on " + this.owner + ", it is not an allowed value");
       } else {
@@ -149,14 +151,14 @@ public abstract class StateHolder<O, S> {
       final Codec<O> ownerCodec, final Function<O, S> defaultState, final Function<O, StateDefinition<O, S>> stateDefinition
    ) {
       return ownerCodec.dispatch(
-         "Name",
+         "id",
          s -> s.owner,
          o -> {
             StateDefinition<O, S> definition = stateDefinition.apply((O)o);
             S defaultValue = defaultState.apply((O)o);
             return definition.isSingletonState()
                ? MapCodec.unit(defaultValue)
-               : definition.propertiesCodec().codec().lenientOptionalFieldOf("Properties").xmap(oo -> oo.orElse(defaultValue), Optional::of);
+               : definition.propertiesCodec().codec().lenientOptionalFieldOf("properties").xmap(oo -> oo.orElse(defaultValue), Optional::of);
          }
       );
    }

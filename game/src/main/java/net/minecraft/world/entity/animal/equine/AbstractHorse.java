@@ -1,6 +1,7 @@
 package net.minecraft.world.entity.animal.equine;
 
 import com.google.common.collect.UnmodifiableIterator;
+import java.util.Optional;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
@@ -16,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.BlockSoundSetTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -28,6 +30,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -39,6 +42,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.PlayerRideableJumping;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.Saddleable;
 import net.minecraft.world.entity.SlotAccess;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -56,6 +60,7 @@ import net.minecraft.world.entity.ai.goal.TemptGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.inventory.AbstractMountInventoryMenu;
@@ -63,11 +68,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.storage.ValueInput;
@@ -77,7 +81,7 @@ import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-public abstract class AbstractHorse extends Animal implements PlayerRideableJumping, HasCustomInventoryScreen, OwnableEntity {
+public abstract class AbstractHorse extends Animal implements PlayerRideableJumping, HasCustomInventoryScreen, OwnableEntity, Saddleable {
    public static final int CHEST_SLOT_OFFSET = 499;
    public static final int INVENTORY_SLOT_OFFSET = 500;
    public static final double BREEDING_CROSS_FACTOR = 0.15;
@@ -110,7 +114,6 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
    private int mouthCounter;
    private int standCounter;
    public int tailCounter;
-   public int sprintCounter;
    protected SimpleContainer inventory;
    protected int temper = 0;
    protected float playerJumpPendingScale;
@@ -246,7 +249,7 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
    }
 
    public int modifyTemper(final int amount) {
-      int temper = Mth.clamp(this.getTemper() + amount, 0, this.getMaxTemper());
+      int temper = Math.clamp(this.getTemper() + amount, 0, this.getMaxTemper());
       this.setTemper(temper);
       return temper;
    }
@@ -313,8 +316,8 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
    }
 
    @Override
-   protected Holder<SoundEvent> getEquipSound(final EquipmentSlot slot, final ItemStack stack, final Equippable equippable) {
-      return slot == EquipmentSlot.SADDLE ? SoundEvents.HORSE_SADDLE : super.getEquipSound(slot, stack, equippable);
+   public Holder<SoundEvent> getSaddleEquipSound() {
+      return SoundEvents.HORSE_SADDLE;
    }
 
    @Override
@@ -343,36 +346,26 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
    protected void playStepSound(final BlockPos pos, final BlockState blockState) {
       if (!blockState.liquid()) {
          BlockState aboveState = this.level().getBlockState(pos.above());
-         SoundType soundType = blockState.getSoundType();
-         if (aboveState.is(Blocks.SNOW)) {
-            soundType = aboveState.getSoundType();
-         }
-
+         BlockState stepSoundBlockState = aboveState.is(Blocks.SNOW) ? aboveState : blockState;
+         Optional<Holder<BlockSoundSet>> blockSoundSetHolder = stepSoundBlockState.getSoundsAsHolder(this.level());
+         BlockSoundSet blockSoundSet = blockSoundSetHolder.map(Holder::value).orElse(BlockSoundSet.EMPTY);
          if (this.isVehicle() && this.canGallop) {
             this.gallopSoundCounter++;
             if (this.gallopSoundCounter > 5 && this.gallopSoundCounter % 3 == 0) {
-               this.playGallopSound(soundType);
+               this.playGallopSound(blockSoundSet);
             } else if (this.gallopSoundCounter <= 5) {
-               this.playSound(SoundEvents.HORSE_STEP_WOOD, soundType.getVolume() * 0.15F, soundType.getPitch());
+               this.playSound(SoundEvents.HORSE_STEP_WOOD, blockSoundSet.volume() * 0.15F, blockSoundSet.pitch());
             }
-         } else if (this.isWoodSoundType(soundType)) {
-            this.playSound(SoundEvents.HORSE_STEP_WOOD, soundType.getVolume() * 0.15F, soundType.getPitch());
+         } else if (blockSoundSetHolder.isPresent() && blockSoundSetHolder.get().is(BlockSoundSetTags.SOUNDS_WOODEN)) {
+            this.playSound(SoundEvents.HORSE_STEP_WOOD, blockSoundSet.volume() * 0.15F, blockSoundSet.pitch());
          } else {
-            this.playSound(this.isBaby() ? SoundEvents.HORSE_STEP_BABY : SoundEvents.HORSE_STEP, soundType.getVolume() * 0.15F, soundType.getPitch());
+            this.playSound(this.isBaby() ? SoundEvents.HORSE_STEP_BABY : SoundEvents.HORSE_STEP, blockSoundSet.volume() * 0.15F, blockSoundSet.pitch());
          }
       }
    }
 
-   private boolean isWoodSoundType(final SoundType soundType) {
-      return soundType == SoundType.WOOD
-         || soundType == SoundType.NETHER_WOOD
-         || soundType == SoundType.STEM
-         || soundType == SoundType.CHERRY_WOOD
-         || soundType == SoundType.BAMBOO_WOOD;
-   }
-
-   protected void playGallopSound(final SoundType soundType) {
-      this.playSound(SoundEvents.HORSE_GALLOP, soundType.getVolume() * 0.15F, soundType.getPitch());
+   protected void playGallopSound(final BlockSoundSet blockSoundSet) {
+      this.playSound(SoundEvents.HORSE_GALLOP, blockSoundSet.volume() * 0.15F, blockSoundSet.pitch());
    }
 
    public static AttributeSupplier.Builder createBaseHorseAttributes() {
@@ -466,8 +459,8 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
          }
       }
 
-      if (this.getHealth() < this.getMaxHealth() && heal > 0.0F) {
-         this.heal(heal);
+      if (this.canHealNaturally() && heal > 0.0F) {
+         this.healNaturally(heal);
          itemUsed = true;
       }
 
@@ -538,7 +531,7 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
       super.aiStep();
       if (this.level() instanceof ServerLevel level && this.isAlive()) {
          if (this.random.nextInt(900) == 0 && this.deathTime == 0) {
-            this.heal(1.0F);
+            this.healNaturally(1.0F);
          }
 
          if (this.canEatGrass()) {
@@ -588,13 +581,6 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
 
       if (this.tailCounter > 0 && ++this.tailCounter > 8) {
          this.tailCounter = 0;
-      }
-
-      if (this.sprintCounter > 0) {
-         this.sprintCounter++;
-         if (this.sprintCounter > 300) {
-            this.sprintCounter = 0;
-         }
       }
 
       this.eatAnimO = this.eatAnim;
@@ -736,6 +722,11 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
 
             this.playerJumpPendingScale = 0.0F;
          }
+      } else if (controller instanceof ServerPlayer serverPlayer) {
+         Input input = serverPlayer.getLastClientInput();
+         if (!input.forward() || input.backward()) {
+            this.gallopSoundCounter = 0;
+         }
       }
    }
 
@@ -777,7 +768,7 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
       if (input.z > 0.0) {
          float sin = Mth.sin(this.getYRot() * (float) (Math.PI / 180.0));
          float cos = Mth.cos(this.getYRot() * (float) (Math.PI / 180.0));
-         this.setDeltaMovement(this.getDeltaMovement().add(-0.4F * sin * amount, 0.0, 0.4F * cos * amount));
+         this.addDeltaMovement(-0.4F * sin * amount, 0.0, 0.4F * cos * amount);
       }
    }
 
@@ -844,8 +835,8 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
       if (attributeRangeMax <= attributeRangeMin) {
          throw new IllegalArgumentException("Incorrect range for an attribute");
       } else {
-         parentAValue = Mth.clamp(parentAValue, attributeRangeMin, attributeRangeMax);
-         parentBValue = Mth.clamp(parentBValue, attributeRangeMin, attributeRangeMax);
+         parentAValue = Math.clamp(parentAValue, attributeRangeMin, attributeRangeMax);
+         parentBValue = Math.clamp(parentBValue, attributeRangeMin, attributeRangeMax);
          double margin = 0.15 * (attributeRangeMax - attributeRangeMin);
          double range = Math.abs(parentAValue - parentBValue) + margin * 2.0;
          double average = (parentAValue + parentBValue) / 2.0;
@@ -917,7 +908,7 @@ public abstract class AbstractHorse extends Animal implements PlayerRideableJump
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 7) {
          this.spawnTamingParticles(true);
       } else if (id == 6) {

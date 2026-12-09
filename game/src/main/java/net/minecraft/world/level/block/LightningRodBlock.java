@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -24,17 +23,11 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.redstone.ExperimentalRedstoneUtils;
 
 public class LightningRodBlock extends RodBlock implements SimpleWaterloggedBlock {
-   public static final MapCodec<LightningRodBlock> CODEC = simpleCodec(LightningRodBlock::new);
    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
    private static final int ACTIVATION_TICKS = 8;
    public static final int RANGE = 128;
    private static final int SPARK_CYCLE = 200;
-
-   @Override
-   public MapCodec<? extends LightningRodBlock> codec() {
-      return CODEC;
-   }
 
    public LightningRodBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -43,8 +36,8 @@ public class LightningRodBlock extends RodBlock implements SimpleWaterloggedBloc
 
    @Override
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
-      boolean isWaterSource = replacedFluidState.is(Fluids.WATER);
+      FluidState replacedFluidState = context.getClickedFluidState();
+      boolean isWaterSource = replacedFluidState.isSourceOfType(Fluids.WATER);
       return this.defaultBlockState().setValue(FACING, context.getClickedFace()).setValue(WATERLOGGED, isWaterSource);
    }
 
@@ -68,7 +61,7 @@ public class LightningRodBlock extends RodBlock implements SimpleWaterloggedBloc
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override
@@ -82,7 +75,7 @@ public class LightningRodBlock extends RodBlock implements SimpleWaterloggedBloc
    }
 
    public void onLightningStrike(final BlockState state, final Level level, final BlockPos pos) {
-      level.setBlock(pos, state.setValue(POWERED, true), 3);
+      level.setBlockAndUpdate(pos, state.setValue(POWERED, true));
       this.updateNeighbours(state, level, pos);
       level.scheduleTick(pos, this, 8);
       level.levelEvent(3002, pos, state.getValue(FACING).getAxis().ordinal());
@@ -95,7 +88,7 @@ public class LightningRodBlock extends RodBlock implements SimpleWaterloggedBloc
 
    @Override
    protected void tick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
-      level.setBlock(pos, state.setValue(POWERED, false), 3);
+      level.setBlockAndUpdate(pos, state.setValue(POWERED, false));
       this.updateNeighbours(state, level, pos);
    }
 

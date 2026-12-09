@@ -20,11 +20,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StaticCache2D;
-import net.minecraft.util.Util;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.attribute.EnvironmentAttributeReader;
+import net.minecraft.world.attribute.EnvironmentAttributeSystem;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
@@ -32,12 +33,13 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.blockscan.BlockMatcher;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkSource;
@@ -48,6 +50,7 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
@@ -61,7 +64,8 @@ import org.slf4j.Logger;
 
 public class WorldGenRegion implements WorldGenLevel {
    private static final Logger LOGGER = LogUtils.getLogger();
-   private final StaticCache2D<GenerationChunkHolder> cache;
+   private static final Identifier WORLDGEN_REGION_RANDOM = Identifier.withDefaultNamespace("worldgen_region_random");
+   private final StaticCache2D<@Nullable ChunkAccess> cache;
    private final ChunkAccess center;
    private final ServerLevel level;
    private final long seed;
@@ -70,29 +74,33 @@ public class WorldGenRegion implements WorldGenLevel {
    private final DimensionType dimensionType;
    private final WorldGenTickAccess<Block> blockTicks = new WorldGenTickAccess<>(pos -> this.getChunk(pos).getBlockTicks());
    private final WorldGenTickAccess<Fluid> fluidTicks = new WorldGenTickAccess<>(pos -> this.getChunk(pos).getFluidTicks());
-   private final BiomeManager biomeManager;
    private final ChunkStep generatingStep;
    private @Nullable Supplier<String> currentlyGenerating;
    private final AtomicLong subTickCount = new AtomicLong();
-   private static final Identifier WORLDGEN_REGION_RANDOM = Identifier.withDefaultNamespace("worldgen_region_random");
+   private final EnvironmentAttributeSystem environmentAttributes;
    private final int centerChunkX;
    private final int centerChunkZ;
    private final int writeRadius;
 
    public WorldGenRegion(final ServerLevel level, final StaticCache2D<GenerationChunkHolder> cache, final ChunkStep generatingStep, final ChunkAccess center) {
       this.generatingStep = generatingStep;
-      this.cache = cache;
+      this.cache = cache.map((holder, x, z) -> {
+         int distance = center.getPos().getChessboardDistance(x, z);
+         ChunkStatus maxAllowedStatus = distance >= generatingStep.directDependencies().size() ? null : generatingStep.directDependencies().get(distance);
+         return maxAllowedStatus == null ? null : holder.getChunkIfPresentUnchecked(maxAllowedStatus);
+      });
       this.center = center;
       this.level = level;
       this.seed = level.getSeed();
       this.levelData = level.getLevelData();
-      this.random = level.getChunkSource().randomState().getOrCreateRandomFactory(WORLDGEN_REGION_RANDOM).at(this.center.getPos().getWorldPosition());
+      RandomState randomState = level.getChunkSource().randomState();
+      this.random = randomState.getOrCreateRandomFactory(WORLDGEN_REGION_RANDOM).at(this.center.getPos().getWorldPosition());
       this.dimensionType = level.dimensionType();
-      this.biomeManager = new BiomeManager(this, BiomeManager.obfuscateSeed(this.seed));
       ChunkPos centerPos = center.getPos();
       this.centerChunkX = centerPos.x();
       this.centerChunkZ = centerPos.z();
       this.writeRadius = generatingStep.blockStateWriteRadius();
+      this.environmentAttributes = EnvironmentAttributeSystem.builder().addStaticLayers(this).build();
    }
 
    public boolean isOldChunkAround(final ChunkPos pos, final int range) {
@@ -119,17 +127,14 @@ public class WorldGenRegion implements WorldGenLevel {
       ChunkStatus maxAllowedStatus = distance >= this.generatingStep.directDependencies().size()
          ? null
          : this.generatingStep.directDependencies().get(distance);
-      GenerationChunkHolder chunkHolder;
+      ChunkAccess chunk;
       if (maxAllowedStatus != null) {
-         chunkHolder = this.cache.get(chunkX, chunkZ);
-         if (targetStatus.isOrBefore(maxAllowedStatus)) {
-            ChunkAccess chunk = chunkHolder.getChunkIfPresentUnchecked(maxAllowedStatus);
-            if (chunk != null) {
-               return chunk;
-            }
+         chunk = this.cache.get(chunkX, chunkZ);
+         if (chunk != null && targetStatus.isOrBefore(maxAllowedStatus)) {
+            return chunk;
          }
       } else {
-         chunkHolder = null;
+         chunk = null;
       }
 
       CrashReport report = CrashReport.forThrowable(
@@ -139,7 +144,7 @@ public class WorldGenRegion implements WorldGenLevel {
       category.setDetail("Requested chunk", String.format(Locale.ROOT, "%d, %d", chunkX, chunkZ));
       category.setDetail("Generating status", () -> this.generatingStep.targetStatus().getName());
       category.setDetail("Requested status", targetStatus::getName);
-      category.setDetail("Actual status", () -> chunkHolder == null ? "[out of cache bounds]" : chunkHolder.getPersistedStatus().getName());
+      category.setDetail("Actual status", () -> chunk == null ? "[out of cache bounds]" : chunk.getPersistedStatus().getName());
       category.setDetail("Maximum allowed status", () -> maxAllowedStatus == null ? "null" : maxAllowedStatus.getName());
       category.setDetail("Dependencies", this.generatingStep.directDependencies()::toString);
       category.setDetail("Requested distance", distance);
@@ -180,13 +185,8 @@ public class WorldGenRegion implements WorldGenLevel {
    }
 
    @Override
-   public BiomeManager getBiomeManager() {
-      return this.biomeManager;
-   }
-
-   @Override
-   public Holder<Biome> getUncachedNoiseBiome(final int quartX, final int quartY, final int quartZ) {
-      return this.level.getUncachedNoiseBiome(quartX, quartY, quartZ);
+   public Holder<Biome> getUncachedBiome(final int x, final int y, final int z) {
+      return this.level.getUncachedBiome(x, y, z);
    }
 
    @Override
@@ -253,9 +253,25 @@ public class WorldGenRegion implements WorldGenLevel {
                + "), step: "
                + this.generatingStep.targetStatus().getName()
                + (this.currentlyGenerating == null ? "" : ", currently generating: " + this.currentlyGenerating.get());
-            Util.logAndPauseIfInIde(warning);
+            DevUtil.logAndPauseIfInIde(warning);
          }
       }
+   }
+
+   @Override
+   public BlockMatcher findBlocksIn(final BlockPos from, final BlockPos to) {
+      int fromChunkX = SectionPos.blockToSectionCoord(from.getX());
+      int fromChunkZ = SectionPos.blockToSectionCoord(from.getZ());
+      int toChunkX = SectionPos.blockToSectionCoord(to.getX());
+      int toChunkZ = SectionPos.blockToSectionCoord(to.getZ());
+
+      for (int chunkZ = fromChunkZ; chunkZ <= toChunkZ; chunkZ++) {
+         for (int chunkX = fromChunkX; chunkX <= toChunkX; chunkX++) {
+            this.warnIfReadOutsideWriteZone(chunkX, chunkZ);
+         }
+      }
+
+      return WorldGenLevel.super.findBlocksIn(from, to);
    }
 
    public boolean isWithinWriteZone(final BlockPos pos) {
@@ -273,7 +289,7 @@ public class WorldGenRegion implements WorldGenLevel {
       if (!this.isWithinWriteZone(pos)) {
          int chunkX = SectionPos.blockToSectionCoord(pos.getX());
          int chunkZ = SectionPos.blockToSectionCoord(pos.getZ());
-         Util.logAndPauseIfInIde(
+         DevUtil.logAndPauseIfInIde(
             "Detected setBlock in a far chunk ["
                + chunkX
                + ", "
@@ -350,7 +366,7 @@ public class WorldGenRegion implements WorldGenLevel {
 
    @Override
    public boolean removeBlock(final BlockPos pos, final boolean movedByPiston) {
-      return this.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+      return this.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
    }
 
    @Override
@@ -437,6 +453,35 @@ public class WorldGenRegion implements WorldGenLevel {
    }
 
    @Override
+   public boolean anyHeightMatches(
+      final Heightmap.Types type, final int minX, final int minZ, final int maxX, final int maxZ, final int requiredMinY, final int requiredMaxY
+   ) {
+      for (int chunkZ = SectionPos.blockToSectionCoord(minZ); chunkZ <= SectionPos.blockToSectionCoord(maxZ); chunkZ++) {
+         int zFrom = Math.max(minZ, SectionPos.sectionToBlockCoord(chunkZ));
+         int zTo = Math.min(maxZ, SectionPos.sectionToBlockCoord(chunkZ, 15));
+
+         for (int chunkX = SectionPos.blockToSectionCoord(minX); chunkX <= SectionPos.blockToSectionCoord(maxX); chunkX++) {
+            this.warnIfReadOutsideWriteZone(chunkX, chunkZ);
+            ChunkAccess chunk = this.getChunk(chunkX, chunkZ);
+            Heightmap heightmap = chunk.getHeightmap(type);
+            int xFrom = Math.max(minX, SectionPos.sectionToBlockCoord(chunkX));
+            int xTo = Math.min(maxX, SectionPos.sectionToBlockCoord(chunkX, 15));
+
+            for (int x = xFrom; x <= xTo; x++) {
+               for (int z = zFrom; z <= zTo; z++) {
+                  int height = heightmap.getFirstAvailable(x & 15, z & 15);
+                  if (height >= requiredMinY && height <= requiredMaxY) {
+                     return true;
+                  }
+               }
+            }
+         }
+      }
+
+      return false;
+   }
+
+   @Override
    public void playSound(
       final @Nullable Entity except, final BlockPos pos, final SoundEvent sound, final SoundSource source, final float volume, final float pitch
    ) {
@@ -447,7 +492,7 @@ public class WorldGenRegion implements WorldGenLevel {
    }
 
    @Override
-   public void levelEvent(final @Nullable Entity source, final int type, final BlockPos pos, final int data) {
+   public void levelEvent(final @Nullable Entity source, final @LevelEvent.Value int type, final BlockPos pos, final int data) {
    }
 
    @Override
@@ -501,6 +546,6 @@ public class WorldGenRegion implements WorldGenLevel {
 
    @Override
    public EnvironmentAttributeReader environmentAttributes() {
-      return EnvironmentAttributeReader.EMPTY;
+      return this.environmentAttributes;
    }
 }

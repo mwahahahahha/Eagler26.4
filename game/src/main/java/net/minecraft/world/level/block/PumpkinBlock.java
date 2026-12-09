@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -22,13 +21,6 @@ import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.phys.BlockHitResult;
 
 public class PumpkinBlock extends Block {
-   public static final MapCodec<PumpkinBlock> CODEC = simpleCodec(PumpkinBlock::new);
-
-   @Override
-   public MapCodec<PumpkinBlock> codec() {
-      return CODEC;
-   }
-
    protected PumpkinBlock(final BlockBehaviour.Properties properties) {
       super(properties);
    }
@@ -51,6 +43,7 @@ public class PumpkinBlock extends Block {
          dropFromBlockInteractLootTable(
             serverLevel,
             BuiltInLootTables.CARVE_PUMPKIN,
+            pos,
             state,
             level.getBlockEntity(pos),
             itemStack,
@@ -64,7 +57,7 @@ public class PumpkinBlock extends Block {
                level.addFreshEntity(entity);
             }
          );
-         level.playSound(null, pos, SoundEvents.PUMPKIN_CARVE, SoundSource.BLOCKS, 1.0F, 1.0F);
+         level.playSound(null, pos, SoundEvents.PUMPKIN_CARVE, SoundSource.BLOCKS);
          level.setBlock(pos, Blocks.CARVED_PUMPKIN.defaultBlockState().setValue(CarvedPumpkinBlock.FACING, direction), 11);
          itemStack.hurtAndBreak(1, player, hand.asEquipmentSlot());
          level.gameEvent(player, GameEvent.SHEAR, pos);

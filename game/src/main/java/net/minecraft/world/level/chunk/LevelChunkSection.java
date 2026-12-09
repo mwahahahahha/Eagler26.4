@@ -5,7 +5,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
-import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 
@@ -164,16 +163,7 @@ public class LevelChunkSection {
       this.nonEmptyBlockCount = buffer.readShort();
       this.fluidCount = buffer.readShort();
       this.states.read(buffer);
-      // A translated packet can carry real blocks despite a zero content
-      // count. Repair before ClientChunkCache registers this section as empty.
-      // The palette probe keeps normal empty sections cheap; an exact recount
-      // distinguishes occupied cells from stale, unused palette entries.
-      if (this.nonEmptyBlockCount == 0 && this.states.maybeHas(state -> !state.isAir())) {
-         this.recalcBlockCounts();
-      }
-      PalettedContainer<Holder<Biome>> biomes = this.biomes.recreate();
-      biomes.read(buffer);
-      this.biomes = biomes;
+      this.readBiomes(buffer);
    }
 
    public void readBiomes(final FriendlyByteBuf buffer) {
@@ -197,25 +187,12 @@ public class LevelChunkSection {
       return this.states.maybeHas(predicate);
    }
 
-   public Holder<Biome> getNoiseBiome(final int quartX, final int quartY, final int quartZ) {
-      return this.biomes.get(quartX, quartY, quartZ);
+   public Holder<Biome> getBiome(final int x, final int y, final int z) {
+      return this.biomes.get(x, y, z);
    }
 
-   public void fillBiomesFromNoise(
-      final BiomeResolver biomeResolver, final Climate.Sampler sampler, final int quartMinX, final int quartMinY, final int quartMinZ
-   ) {
-      PalettedContainer<Holder<Biome>> newBiomes = this.biomes.recreate();
-      int size = 4;
-
-      for (int x = 0; x < 4; x++) {
-         for (int y = 0; y < 4; y++) {
-            for (int z = 0; z < 4; z++) {
-               newBiomes.getAndSetUnchecked(x, y, z, biomeResolver.getNoiseBiome(quartMinX + x, quartMinY + y, quartMinZ + z, sampler));
-            }
-         }
-      }
-
-      this.biomes = newBiomes;
+   public void fillBiome(final BiomeResolver biomeResolver, final int minX, final int minY, final int minZ) {
+      this.biomes = biomeResolver.fillSection(this.biomes, minX, minY, minZ);
    }
 
    public LevelChunkSection copy() {

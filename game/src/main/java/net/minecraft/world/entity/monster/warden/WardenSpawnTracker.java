@@ -10,7 +10,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -71,16 +70,16 @@ public class WardenSpawnTracker {
          players.add(triggerPlayer);
       }
 
-      if (players.stream().anyMatch(player -> player.getWardenSpawnTracker().map(WardenSpawnTracker::onCooldown).orElse(false))) {
+      if (players.stream().anyMatch(player -> player.getWardenSpawnTracker().onCooldown())) {
          return OptionalInt.empty();
       } else {
          Optional<WardenSpawnTracker> highestWarningSpawnTracker = players.stream()
-            .flatMap(player -> player.getWardenSpawnTracker().stream())
+            .map(ServerPlayer::getWardenSpawnTracker)
             .max(Comparator.comparingInt(WardenSpawnTracker::getWarningLevel));
          if (highestWarningSpawnTracker.isPresent()) {
             WardenSpawnTracker spawnTracker = highestWarningSpawnTracker.get();
             spawnTracker.increaseWarningLevel();
-            players.forEach(player -> player.getWardenSpawnTracker().ifPresent(otherSpawnTracker -> otherSpawnTracker.copyData(spawnTracker)));
+            players.forEach(player -> player.getWardenSpawnTracker().copyData(spawnTracker));
             return OptionalInt.of(spawnTracker.warningLevel);
          } else {
             return OptionalInt.empty();
@@ -115,7 +114,7 @@ public class WardenSpawnTracker {
    }
 
    public void setWarningLevel(final int warningLevel) {
-      this.warningLevel = Mth.clamp(warningLevel, 0, 4);
+      this.warningLevel = Math.clamp(warningLevel, 0, 4);
    }
 
    public int getWarningLevel() {

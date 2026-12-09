@@ -1,10 +1,10 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -13,8 +13,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.JukeboxPlayable;
 import net.minecraft.world.item.component.TypedEntityData;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -25,21 +28,51 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.redstone.Orientation;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 
 public class JukeboxBlock extends BaseEntityBlock {
-   public static final MapCodec<JukeboxBlock> CODEC = simpleCodec(JukeboxBlock::new);
    public static final BooleanProperty HAS_RECORD = BlockStateProperties.HAS_RECORD;
-
-   @Override
-   public MapCodec<JukeboxBlock> codec() {
-      return CODEC;
-   }
+   public static final BooleanProperty PLAYLIST_MODE = BlockStateProperties.PLAYLIST_MODE;
 
    protected JukeboxBlock(final BlockBehaviour.Properties properties) {
       super(properties);
-      this.registerDefaultState(this.stateDefinition.any().setValue(HAS_RECORD, false));
+      this.registerDefaultState(this.stateDefinition.any().setValue(HAS_RECORD, false).setValue(PLAYLIST_MODE, false));
+   }
+
+   @Override
+   public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
+      return super.getStateForPlacement(context).setValue(PLAYLIST_MODE, JukeboxBlockEntity.isInPlaylistMode(context.getLevel(), context.getClickedPos()));
+   }
+
+   @Override
+   protected void neighborChanged(
+      final BlockState state, final Level level, final BlockPos pos, final Block block, final @Nullable Orientation orientation, final boolean movedByPiston
+   ) {
+      BlockState updated = withUpdatedPlaylistMode(state, level, pos);
+      if (updated != state) {
+         level.setBlock(pos, updated, 2);
+      }
+   }
+
+   @Override
+   protected BlockState updateShape(
+      final BlockState state,
+      final LevelReader level,
+      final ScheduledTickAccess ticks,
+      final BlockPos pos,
+      final Direction directionToNeighbour,
+      final BlockPos neighbourPos,
+      final BlockState neighbourState,
+      final RandomSource random
+   ) {
+      return withUpdatedPlaylistMode(state, level, pos);
+   }
+
+   private static BlockState withUpdatedPlaylistMode(final BlockState state, final LevelReader level, final BlockPos pos) {
+      boolean shouldBeInPlaylistMode = JukeboxBlockEntity.isInPlaylistMode(level, pos);
+      return state.getValue(PLAYLIST_MODE) == shouldBeInPlaylistMode ? state : state.setValue(PLAYLIST_MODE, shouldBeInPlaylistMode);
    }
 
    @Override
@@ -114,11 +147,17 @@ public class JukeboxBlock extends BaseEntityBlock {
 
    @Override
    protected void createBlockStateDefinition(final StateDefinition.Builder<Block, BlockState> builder) {
-      builder.add(HAS_RECORD);
+      builder.add(HAS_RECORD, PLAYLIST_MODE);
    }
 
    @Override
    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(final Level level, final BlockState blockState, final BlockEntityType<T> type) {
-      return blockState.getValue(HAS_RECORD) ? createTickerHelper(type, BlockEntityTypes.JUKEBOX, JukeboxBlockEntity::tick) : null;
+      if (blockState.getValue(HAS_RECORD)) {
+         return createTickerHelper(type, BlockEntityTypes.JUKEBOX, JukeboxBlockEntity::tickWithRecord);
+      } else {
+         return blockState.getValue(PLAYLIST_MODE) && !level.isClientSide()
+            ? createTickerHelper(type, BlockEntityTypes.JUKEBOX, JukeboxBlockEntity::tickWithoutRecord)
+            : null;
+      }
    }
 }

@@ -34,14 +34,22 @@ public class EntityTypeTagsProvider extends TagsProvider<EntityType<?>> {
             EntityTypeIds.ZOGLIN,
             EntityTypeIds.DROWNED,
             EntityTypeIds.HUSK,
-            EntityTypeIds.ZOMBIE_NAUTILUS
+            EntityTypeIds.ZOMBIE_NAUTILUS,
+            EntityTypeIds.FROSTBITE
          );
       this.tag(EntityTypeTags.RAIDERS)
          .add(EntityTypeIds.EVOKER, EntityTypeIds.PILLAGER, EntityTypeIds.RAVAGER, EntityTypeIds.VINDICATOR, EntityTypeIds.ILLUSIONER, EntityTypeIds.WITCH);
       this.tag(EntityTypeTags.UNDEAD).addTag(EntityTypeTags.SKELETONS).addTag(EntityTypeTags.ZOMBIES).add(EntityTypeIds.WITHER).add(EntityTypeIds.PHANTOM);
       this.tag(EntityTypeTags.BURN_IN_DAYLIGHT)
          .add(EntityTypeIds.SKELETON, EntityTypeIds.STRAY, EntityTypeIds.WITHER_SKELETON, EntityTypeIds.BOGGED)
-         .add(EntityTypeIds.ZOMBIE, EntityTypeIds.ZOMBIE_HORSE, EntityTypeIds.ZOMBIE_VILLAGER, EntityTypeIds.DROWNED, EntityTypeIds.ZOMBIE_NAUTILUS)
+         .add(
+            EntityTypeIds.ZOMBIE,
+            EntityTypeIds.ZOMBIE_HORSE,
+            EntityTypeIds.ZOMBIE_VILLAGER,
+            EntityTypeIds.DROWNED,
+            EntityTypeIds.ZOMBIE_NAUTILUS,
+            EntityTypeIds.FROSTBITE
+         )
          .add(EntityTypeIds.PHANTOM);
       this.tag(EntityTypeTags.BEEHIVE_INHABITORS).add(EntityTypeIds.BEE);
       this.tag(EntityTypeTags.ARROWS).add(EntityTypeIds.ARROW, EntityTypeIds.SPECTRAL_ARROW);
@@ -49,6 +57,7 @@ public class EntityTypeTagsProvider extends TagsProvider<EntityType<?>> {
          .addTag(EntityTypeTags.ARROWS)
          .add(EntityTypeIds.FIREWORK_ROCKET)
          .add(
+            EntityTypeIds.ICE_BALL,
             EntityTypeIds.SNOWBALL,
             EntityTypeIds.FIREBALL,
             EntityTypeIds.SMALL_FIREBALL,
@@ -59,7 +68,8 @@ public class EntityTypeTagsProvider extends TagsProvider<EntityType<?>> {
             EntityTypeIds.WIND_CHARGE,
             EntityTypeIds.BREEZE_WIND_CHARGE
          );
-      this.tag(EntityTypeTags.POWDER_SNOW_WALKABLE_MOBS).add(EntityTypeIds.RABBIT, EntityTypeIds.ENDERMITE, EntityTypeIds.SILVERFISH, EntityTypeIds.FOX);
+      this.tag(EntityTypeTags.POWDER_SNOW_WALKABLE_MOBS)
+         .add(EntityTypeIds.RABBIT, EntityTypeIds.ENDERMITE, EntityTypeIds.SILVERFISH, EntityTypeIds.FOX, EntityTypeIds.FROSTBITE);
       this.tag(EntityTypeTags.AXOLOTL_HUNT_TARGETS)
          .add(
             EntityTypeIds.TROPICAL_FISH,
@@ -71,7 +81,7 @@ public class EntityTypeTagsProvider extends TagsProvider<EntityType<?>> {
             EntityTypeIds.TADPOLE
          );
       this.tag(EntityTypeTags.AXOLOTL_ALWAYS_HOSTILES).add(EntityTypeIds.DROWNED, EntityTypeIds.GUARDIAN, EntityTypeIds.ELDER_GUARDIAN);
-      this.tag(EntityTypeTags.FREEZE_IMMUNE_ENTITY_TYPES).add(EntityTypeIds.STRAY, EntityTypeIds.POLAR_BEAR, EntityTypeIds.SNOW_GOLEM, EntityTypeIds.WITHER);
+      this.tag(EntityTypeTags.IMMUNE_TO_FREEZING).add(EntityTypeIds.POLAR_BEAR, EntityTypeIds.SNOW_GOLEM).addTag(EntityTypeTags.UNDEAD);
       this.tag(EntityTypeTags.FREEZE_HURTS_EXTRA_TYPES).add(EntityTypeIds.STRIDER, EntityTypeIds.BLAZE, EntityTypeIds.MAGMA_CUBE);
       this.tag(EntityTypeTags.CAN_BREATHE_UNDER_WATER)
          .addTag(EntityTypeTags.UNDEAD)
@@ -153,7 +163,15 @@ public class EntityTypeTagsProvider extends TagsProvider<EntityType<?>> {
          .add(EntityTypeIds.SILVERFISH)
          .add(EntityTypeIds.SPIDER)
          .add(EntityTypeIds.CAVE_SPIDER);
-      this.tag(EntityTypeTags.IGNORES_POISON_AND_REGEN).addTag(EntityTypeTags.UNDEAD);
+      this.tag(EntityTypeTags.IMMUNE_TO_REGENERATION).addTag(EntityTypeTags.UNDEAD);
+      this.tag(EntityTypeTags.IMMUNE_TO_POISON)
+         .addTag(EntityTypeTags.UNDEAD)
+         .add(EntityTypeIds.NAUTILUS)
+         .add(EntityTypeIds.ZOMBIE_NAUTILUS)
+         .add(EntityTypeIds.SPIDER)
+         .add(EntityTypeIds.CAVE_SPIDER);
+      this.tag(EntityTypeTags.IMMUNE_TO_WITHER).add(EntityTypeIds.WITHER).add(EntityTypeIds.WITHER_SKELETON);
+      this.tag(EntityTypeTags.IMMUNE_TO_WEAKNESS).add(EntityTypeIds.PARCHED);
       this.tag(EntityTypeTags.INVERTED_HEALING_AND_HARM).addTag(EntityTypeTags.UNDEAD);
       this.tag(EntityTypeTags.WITHER_FRIENDS).addTag(EntityTypeTags.UNDEAD);
       this.tag(EntityTypeTags.ILLAGER_FRIENDS).addTag(EntityTypeTags.ILLAGER);
@@ -188,7 +206,8 @@ public class EntityTypeTagsProvider extends TagsProvider<EntityType<?>> {
             EntityTypeIds.HUSK,
             EntityTypeIds.SPIDER,
             EntityTypeIds.CAVE_SPIDER,
-            EntityTypeIds.SLIME
+            EntityTypeIds.SLIME,
+            EntityTypeIds.FROSTBITE
          );
       this.tag(EntityTypeTags.IMMUNE_TO_INFESTED).add(EntityTypeIds.SILVERFISH);
       this.tag(EntityTypeTags.IMMUNE_TO_OOZING).add(EntityTypeIds.SLIME);
@@ -203,7 +222,8 @@ public class EntityTypeTagsProvider extends TagsProvider<EntityType<?>> {
             EntityTypeIds.DARK_OAK_BOAT,
             EntityTypeIds.PALE_OAK_BOAT,
             EntityTypeIds.MANGROVE_BOAT,
-            EntityTypeIds.BAMBOO_RAFT
+            EntityTypeIds.BAMBOO_RAFT,
+            EntityTypeIds.POPLAR_BOAT
          );
       this.tag(EntityTypeTags.CAN_EQUIP_SADDLE)
          .add(
@@ -272,5 +292,7 @@ public class EntityTypeTagsProvider extends TagsProvider<EntityType<?>> {
          .add(EntityTypeIds.HORSE, EntityTypeIds.ZOMBIE_HORSE, EntityTypeIds.MULE, EntityTypeIds.DONKEY, EntityTypeIds.CAMEL, EntityTypeIds.CAMEL_HUSK);
       this.tag(EntityTypeTags.CANNOT_BE_AGE_LOCKED).add(EntityTypeIds.ZOMBIE_HORSE, EntityTypeIds.SKELETON_HORSE, EntityTypeIds.VILLAGER);
       this.tag(EntityTypeTags.NOT_AFFECTED_BY_GEYSERS).add(EntityTypeIds.ENDER_DRAGON);
+      this.tag(EntityTypeTags.CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE).add(EntityTypeIds.INTERACTION);
+      this.tag(EntityTypeTags.DOES_NOT_BREAK_BRITTLE_ICE).add(EntityTypeIds.FROSTBITE, EntityTypeIds.STRAY);
    }
 }

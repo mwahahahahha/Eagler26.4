@@ -50,8 +50,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.TurtleEggBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -250,7 +250,7 @@ public class Turtle extends Animal {
       if (this.isAlive() && this.isLayingEgg() && this.layEggCounter >= 1 && this.layEggCounter % 5 == 0) {
          BlockPos pos = this.blockPosition();
          if (TurtleEggBlock.onSand(this.level(), pos)) {
-            this.level().levelEvent(2001, pos, Block.getId(this.level().getBlockState(pos.below())));
+            LevelEvent.playParticlesAndSoundDestroyBlock(this, this.level(), pos, this.level().getBlockState(pos.below()));
             this.gameEvent(GameEvent.ENTITY_ACTION);
          }
       }
@@ -270,7 +270,7 @@ public class Turtle extends Animal {
       this.move(MoverType.SELF, this.getDeltaMovement());
       this.setDeltaMovement(this.getDeltaMovement().scale(0.9));
       if (this.getTarget() == null && (!this.goingHome || !this.homePos.closerToCenterThan(this.position(), 20.0))) {
-         this.setDeltaMovement(this.getDeltaMovement().add(0.0, -0.005, 0.0));
+         this.addDeltaMovement(0.0, -0.005, 0.0);
       }
    }
 
@@ -457,10 +457,13 @@ public class Turtle extends Animal {
                this.turtle.setLayingEgg(true);
             } else if (this.turtle.layEggCounter > this.adjustedTickDelay(200)) {
                Level level = this.turtle.level();
-               level.playSound(null, turtlePos, SoundEvents.TURTLE_LAY_EGG, SoundSource.BLOCKS, 0.3F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+               if (!this.turtle.isSilent()) {
+                  level.playSound(null, turtlePos, SoundEvents.TURTLE_LAY_EGG, SoundSource.BLOCKS, 0.3F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+               }
+
                BlockPos eggPos = this.blockPos.above();
                BlockState eggState = Blocks.TURTLE_EGG.defaultBlockState().setValue(TurtleEggBlock.EGGS, this.turtle.random.nextInt(4) + 1);
-               level.setBlock(eggPos, eggState, 3);
+               level.setBlockAndUpdate(eggPos, eggState);
                level.gameEvent(GameEvent.BLOCK_PLACE, eggPos, GameEvent.Context.of(this.turtle, eggState));
                this.turtle.setHasEgg(false);
                this.turtle.setLayingEgg(false);
@@ -486,7 +489,7 @@ public class Turtle extends Animal {
 
       private void updateSpeed() {
          if (this.mob.isInWater()) {
-            this.mob.setDeltaMovement(this.mob.getDeltaMovement().add(0.0, 0.005, 0.0));
+            this.mob.addDeltaMovement(0.0, 0.005, 0.0);
             if (!this.mob.getHomePos().closerToCenterThan(this.mob.position(), 16.0)) {
                this.mob.setSpeed(Math.max(this.mob.getSpeed() / 2.0F, 0.08F));
             }
@@ -516,7 +519,7 @@ public class Turtle extends Animal {
                this.mob.yBodyRot = this.mob.getYRot();
                float targetSpeed = (float)(this.speedModifier * this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED));
                this.mob.setSpeed(Mth.lerp(0.125F, this.mob.getSpeed(), targetSpeed));
-               this.mob.setDeltaMovement(this.mob.getDeltaMovement().add(0.0, this.mob.getSpeed() * yd * 0.1, 0.0));
+               this.mob.addDeltaMovement(0.0, this.mob.getSpeed() * yd * 0.1, 0.0);
             }
          } else {
             this.mob.setSpeed(0.0F);

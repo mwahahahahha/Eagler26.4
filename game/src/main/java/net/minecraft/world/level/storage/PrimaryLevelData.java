@@ -1,11 +1,12 @@
 package net.minecraft.world.level.storage;
 
 import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.Sets;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.Lifecycle;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -13,6 +14,7 @@ import net.minecraft.CrashReportCategory;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
@@ -42,6 +44,7 @@ public class PrimaryLevelData implements ServerLevelData, WorldData {
    private final Set<String> knownServerBrands;
    private boolean wasModded;
    private final Set<String> removedFeatureFlags;
+   private final List<Integer> versionHistory;
 
    private PrimaryLevelData(
       final @Nullable UUID singlePlayerUUID,
@@ -54,7 +57,8 @@ public class PrimaryLevelData implements ServerLevelData, WorldData {
       final Set<String> removedFeatureFlags,
       final LevelSettings settings,
       final PrimaryLevelData.SpecialWorldProperty specialWorldProperty,
-      final Lifecycle worldGenSettingsLifecycle
+      final Lifecycle worldGenSettingsLifecycle,
+      final List<Integer> versionHistory
    ) {
       this.wasModded = wasModded;
       this.respawnData = respawnData;
@@ -67,6 +71,7 @@ public class PrimaryLevelData implements ServerLevelData, WorldData {
       this.settings = settings;
       this.specialWorldProperty = specialWorldProperty;
       this.worldGenSettingsLifecycle = worldGenSettingsLifecycle;
+      this.versionHistory = versionHistory;
    }
 
    public PrimaryLevelData(final LevelSettings levelSettings, final PrimaryLevelData.SpecialWorldProperty specialWorldProperty, final Lifecycle lifecycle) {
@@ -77,11 +82,12 @@ public class PrimaryLevelData implements ServerLevelData, WorldData {
          0L,
          19133,
          false,
-         Sets.newLinkedHashSet(),
+         new LinkedHashSet<>(),
          new HashSet<>(),
          levelSettings.copy(),
          specialWorldProperty,
-         lifecycle
+         lifecycle,
+         List.of()
       );
    }
 
@@ -100,11 +106,12 @@ public class PrimaryLevelData implements ServerLevelData, WorldData {
          gameTime,
          levelVersion.levelDataVersion(),
          input.get("initialized").asBoolean(true),
-         input.get("ServerBrands").asStream().flatMap(b -> b.asString().result().stream()).collect(Collectors.toCollection(Sets::newLinkedHashSet)),
+         input.get("ServerBrands").asStream().flatMap(b -> b.asString().result().stream()).collect(Collectors.toCollection(LinkedHashSet::new)),
          input.get("removed_features").asStream().flatMap(b -> b.asString().result().stream()).collect(Collectors.toSet()),
          settings,
          specialWorldProperty,
-         worldGenSettingsLifecycle
+         worldGenSettingsLifecycle,
+         input.get("version_history").orElseEmptyList().asList(d -> d.asInt(-1))
       );
    }
 
@@ -127,6 +134,7 @@ public class PrimaryLevelData implements ServerLevelData, WorldData {
       }
 
       writeVersionTag(tag);
+      this.writeVersionHistory(tag);
       NbtUtils.addCurrentDataVersion(tag);
       tag.putInt("GameType", this.settings.gameType().getId());
       tag.store("spawn", LevelData.RespawnData.CODEC, this.respawnData);
@@ -168,6 +176,17 @@ public class PrimaryLevelData implements ServerLevelData, WorldData {
          .set("Snapshot", tag.createBoolean(!SharedConstants.getCurrentVersion().stable()))
          .set("Series", tag.createString(SharedConstants.getCurrentVersion().dataVersion().series()));
       return tag.set("Version", worldVersion);
+   }
+
+   public void writeVersionHistory(final CompoundTag tag) {
+      ListTag list = new ListTag();
+      this.versionHistory.stream().map(IntTag::valueOf).forEach(list::add);
+      int currentVersion = SharedConstants.getCurrentVersion().dataVersion().version();
+      if (this.versionHistory.isEmpty() || this.versionHistory.getLast() != currentVersion) {
+         list.add(IntTag.valueOf(currentVersion));
+      }
+
+      tag.put("version_history", list);
    }
 
    private static ListTag stringCollectionToTag(final Set<String> values) {

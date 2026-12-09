@@ -35,15 +35,15 @@ public class ProfilerPieChart {
       this.bottomOffset = bottomOffset;
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics, final int scaledScreenWidth, final int scaledScreenHeight) {
       if (this.profilerPieChartResults != null) {
          List<ResultField> list = this.profilerPieChartResults.getTimes(this.profilerTreePath);
-         ResultField currentNode = (ResultField)list.removeFirst();
-         int chartCenterX = graphics.guiWidth() - 130 - 10;
+         ResultField currentNode = list.removeFirst();
+         int chartCenterX = scaledScreenWidth - 130 - 10;
          int left = chartCenterX - 130;
          int right = chartCenterX + 130;
          int textUnderChartHeight = list.size() * 9;
-         int bottom = graphics.guiHeight() - this.bottomOffset - 5;
+         int bottom = scaledScreenHeight - this.bottomOffset - 5;
          int textStartY = bottom - textUnderChartHeight;
          int chartHalfSizeY = 62;
          int chartCenterY = textStartY - 62 - 5;
@@ -61,7 +61,7 @@ public class ProfilerPieChart {
             firstLineText = firstLineText + "[0] ";
          }
 
-         firstLineText = firstLineText + (String)currentNodeNameLines.getFirst();
+         firstLineText = firstLineText + currentNodeNameLines.getFirst();
          int col = -1;
          graphics.text(this.font, firstLineText, left, currentNodeNameTop, -1);
 

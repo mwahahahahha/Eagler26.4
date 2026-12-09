@@ -1,23 +1,29 @@
 package net.minecraft.advancements;
 
 import com.mojang.serialization.Codec;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.StringRepresentable;
 
 public enum AdvancementType implements StringRepresentable {
-   TASK("task", ChatFormatting.GREEN),
-   CHALLENGE("challenge", ChatFormatting.DARK_PURPLE),
-   GOAL("goal", ChatFormatting.GREEN);
+   TASK(0, "task", ChatFormatting.GREEN),
+   CHALLENGE(1, "challenge", ChatFormatting.DARK_PURPLE),
+   GOAL(2, "goal", ChatFormatting.GREEN);
 
    public static final Codec<AdvancementType> CODEC = StringRepresentable.fromEnum(AdvancementType::values);
+   public static final StreamCodec<ByteBuf, AdvancementType> STREAM_CODEC = ByteBufCodecs.enumCodec(AdvancementType.class, h -> h.id);
+   private final int id;
    private final String name;
    private final ChatFormatting chatColor;
    private final Component displayName;
 
-   AdvancementType(final String name, final ChatFormatting chatColor) {
+   AdvancementType(final int id, final String name, final ChatFormatting chatColor) {
+      this.id = id;
       this.name = name;
       this.chatColor = chatColor;
       this.displayName = Component.translatable("advancements.toast." + name);

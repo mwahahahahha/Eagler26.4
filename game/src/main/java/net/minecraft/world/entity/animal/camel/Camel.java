@@ -11,7 +11,6 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
@@ -29,7 +28,6 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -38,8 +36,8 @@ import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.BodyRotationControl;
-import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.sensing.SensorType;
 import net.minecraft.world.entity.animal.Animal;
@@ -47,7 +45,6 @@ import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.ServerLevelAccessor;
@@ -191,7 +188,7 @@ public class Camel extends AbstractHorse {
       if (this.dashCooldown > 0) {
          this.dashCooldown--;
          if (this.dashCooldown == 0) {
-            this.level().playSound(null, this.blockPosition(), this.getDashReadySound(), SoundSource.NEUTRAL, 1.0F, 1.0F);
+            this.playSound(this.getDashReadySound());
          }
       }
 
@@ -366,9 +363,9 @@ public class Camel extends AbstractHorse {
    @Override
    protected void playStepSound(final BlockPos pos, final BlockState blockState) {
       if (blockState.is(BlockTags.CAMEL_SAND_STEP_SOUND_BLOCKS)) {
-         this.playSound(SoundEvents.CAMEL_STEP_SAND, 1.0F, 1.0F);
+         this.playSound(SoundEvents.CAMEL_STEP_SAND);
       } else {
-         this.playSound(SoundEvents.CAMEL_STEP, 1.0F, 1.0F);
+         this.playSound(SoundEvents.CAMEL_STEP);
       }
    }
 
@@ -383,22 +380,19 @@ public class Camel extends AbstractHorse {
       if (player.isSecondaryUseActive() && !this.isBaby()) {
          this.openCustomInventoryScreen(player);
          return InteractionResult.SUCCESS;
+      } else {
+         InteractionResult interactionResult = itemStack.interactLivingEntity(player, this, hand);
+         if (interactionResult.consumesAction()) {
+            return interactionResult;
+         } else if (this.isFood(itemStack)) {
+            return this.fedFood(player, itemStack);
+         } else if (this.getPassengers().size() < 2 && !this.isBaby()) {
+            this.doPlayerRide(player);
+            return InteractionResult.CONSUME;
+         } else {
+            return this.isBaby() && player.isHolding(Items.GOLDEN_DANDELION) ? super.mobInteract(player, hand) : InteractionResult.FAIL;
+         }
       }
-
-      InteractionResult interactionResult = itemStack.interactLivingEntity(player, this, hand);
-      if (interactionResult.consumesAction()) {
-         return interactionResult;
-      }
-
-      if (this.isFood(itemStack)) {
-         return this.fedFood(player, itemStack);
-      }
-
-      if (this.getPassengers().size() < 2 && !this.isBaby()) {
-         this.doPlayerRide(player);
-      }
-
-      return this.isBaby() && player.isHolding(Items.GOLDEN_DANDELION) ? super.mobInteract(player, hand) : InteractionResult.CONSUME;
    }
 
    @Override
@@ -424,9 +418,9 @@ public class Camel extends AbstractHorse {
          return false;
       }
 
-      boolean couldHeal = this.getHealth() < this.getMaxHealth();
-      if (couldHeal) {
-         this.heal(2.0F);
+      boolean canHealNaturally = this.canHealNaturally();
+      if (canHealNaturally) {
+         this.healNaturally(2.0F);
       }
 
       boolean couldSetInLove = this.isTamed() && this.getAge() == 0 && this.canFallInLove();
@@ -442,24 +436,14 @@ public class Camel extends AbstractHorse {
          }
       }
 
-      if (!couldHeal && !couldSetInLove && !couldAgeUp) {
+      if (!canHealNaturally && !couldSetInLove && !couldAgeUp) {
          return false;
       }
 
       if (!this.isSilent()) {
          SoundEvent eatingSound = this.getEatingSound();
          if (eatingSound != null) {
-            this.level()
-               .playSound(
-                  null,
-                  this.getX(),
-                  this.getY(),
-                  this.getZ(),
-                  eatingSound,
-                  this.getSoundSource(),
-                  1.0F,
-                  1.0F + (this.random.nextFloat() - this.random.nextFloat()) * 0.2F
-               );
+            this.playSound(eatingSound, 1.0F, 1.0F + (this.random.nextFloat() - this.random.nextFloat()) * 0.2F);
          }
       }
 
@@ -536,7 +520,7 @@ public class Camel extends AbstractHorse {
             flexPointOffset = isFront ? 0.6F : 0.35F;
          }
 
-         float poseTime = Mth.clamp((float)this.getPoseTime() + partialTicks, 0.0F, animationDuration);
+         float poseTime = Math.clamp((float)this.getPoseTime() + partialTicks, 0.0F, animationDuration);
          boolean isFirstPart = poseTime < halfPoint;
          float part = isFirstPart ? poseTime / halfPoint : (poseTime - halfPoint) / (animationDuration - halfPoint);
          float flexPoint = sittingHeightDifference - flexPointOffset * verticalDrop;
@@ -632,11 +616,7 @@ public class Camel extends AbstractHorse {
    }
 
    @Override
-   protected Holder<SoundEvent> getEquipSound(final EquipmentSlot slot, final ItemStack stack, final Equippable equippable) {
-      return slot == EquipmentSlot.SADDLE ? this.getSaddleSound() : super.getEquipSound(slot, stack, equippable);
-   }
-
-   protected Holder.Reference<SoundEvent> getSaddleSound() {
+   public Holder<SoundEvent> getSaddleEquipSound() {
       return SoundEvents.CAMEL_SADDLE;
    }
 
@@ -679,7 +659,7 @@ public class Camel extends AbstractHorse {
       }
    }
 
-   private class CamelLookControl extends LookControl {
+   private class CamelLookControl extends StandardLookControl {
       private CamelLookControl() {
          super(Camel.this);
       }

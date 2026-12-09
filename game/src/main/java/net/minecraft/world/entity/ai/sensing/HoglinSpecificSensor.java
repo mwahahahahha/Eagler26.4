@@ -1,7 +1,7 @@
 package net.minecraft.world.entity.ai.sensing;
 
 import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,7 +34,7 @@ public class HoglinSpecificSensor extends Sensor<Hoglin> {
       brain.setMemory(MemoryModuleType.NEAREST_REPELLENT, this.findNearestRepellent(level, body));
       Optional<Piglin> adultPiglin = Optional.empty();
       int adultPiglinCount = 0;
-      List<Hoglin> adultHoglins = Lists.newArrayList();
+      List<Hoglin> adultHoglins = new ArrayList<>();
       NearestVisibleLivingEntities visibleLivingEntities = brain.getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES)
          .orElse(NearestVisibleLivingEntities.empty());
 
@@ -58,6 +58,6 @@ public class HoglinSpecificSensor extends Sensor<Hoglin> {
    }
 
    private Optional<BlockPos> findNearestRepellent(final ServerLevel level, final Hoglin body) {
-      return BlockPos.findClosestMatch(body.blockPosition(), 8, 4, pos -> level.getBlockState(pos).is(BlockTags.HOGLIN_REPELLENTS));
+      return level.findBlocksInBoxByManhattanDistance(body.blockPosition(), 8, 4).filterState(state -> state.is(BlockTags.HOGLIN_REPELLENTS)).findFirst();
    }
 }

@@ -11,12 +11,13 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.SuppressForbidden;
+import net.minecraft.SystemReport;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.selector.options.EntitySelectorOptions;
 import net.minecraft.core.cauldron.CauldronInteractions;
-import net.minecraft.core.dispenser.DispenseItemBehavior;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
+import net.minecraft.util.DevUtil;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -25,12 +26,12 @@ import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleTypeVisitor;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import org.slf4j.Logger;
 
 @SuppressForbidden(reason = "System.out setup")
@@ -69,21 +70,21 @@ public class Bootstrap {
       if (!isBootstrapped) {
          isBootstrapped = true;
          Instant start = Instant.now();
+         SystemReport.setVersionDetails(SharedConstants.getCurrentVersion().name(), SharedConstants.getCurrentVersion().id(), "MC_DEBUG_");
          if (BuiltInRegistries.REGISTRY.keySet().isEmpty()) {
             throw new IllegalStateException("Unable to load registries");
          }
 
          FireBlock.bootStrap();
-         ComposterBlock.bootStrap();
          if (EntityType.getKey(EntityTypes.PLAYER) == null) {
             throw new IllegalStateException("Failed loading EntityTypes");
          }
 
          EntitySelectorOptions.bootStrap();
-         DispenseItemBehavior.bootStrap();
          CauldronInteractions.bootStrap();
          BuiltInRegistries.bootStrap();
          CreativeModeTabs.validate();
+         LootContextParamSets.validate();
          wrapStreams();
          bootstrapDuration.set(Duration.between(start, Instant.now()).toMillis());
       }
@@ -143,7 +144,7 @@ public class Bootstrap {
 
    public static void validate() {
       checkBootstrapCalled(() -> "validate");
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
+      if (DevUtil.IS_RUNNING_IN_IDE) {
          getMissingTranslations(Language.DEFAULT_INSTANCE).forEach(key -> LOGGER.error("Missing translations: {}", key));
          Commands.validate();
       }

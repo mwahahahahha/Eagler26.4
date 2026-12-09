@@ -67,7 +67,7 @@ public class CompositeModel implements ItemModel {
 
          Matrix4fc childTransform = Transformation.compose(transformation, this.transformation);
          return this.models.size() == 1
-            ? ((ItemModel.Unbaked)this.models.getFirst()).bake(context, childTransform)
+            ? this.models.getFirst().bake(context, childTransform)
             : new CompositeModel(this.models.stream().map(m -> m.bake(context, childTransform)).toList());
       }
    }

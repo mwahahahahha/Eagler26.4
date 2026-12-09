@@ -3,17 +3,19 @@ package net.minecraft.client.renderer;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Sets;
 import com.google.common.collect.ImmutableList.Builder;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.resource.RenderTargetDescriptor;
 import com.mojang.blaze3d.resource.ResourceHandle;
-import com.mojang.blaze3d.shaders.UniformType;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.UniformType;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +24,8 @@ import java.util.Set;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -30,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 
 public class PostChain implements AutoCloseable {
    public static final Identifier MAIN_TARGET_ID = Identifier.withDefaultNamespace("main");
+   private final Identifier id;
    private final List<PostPass> passes;
    private final Map<Identifier, PostChainConfig.InternalTarget> internalTargets;
    private final Set<Identifier> externalTargets;
@@ -38,17 +42,23 @@ public class PostChain implements AutoCloseable {
    private final ProjectionMatrixBuffer projectionMatrixBuffer;
 
    private PostChain(
+      final Identifier id,
       final List<PostPass> passes,
       final Map<Identifier, PostChainConfig.InternalTarget> internalTargets,
       final Set<Identifier> externalTargets,
       final Projection projection,
       final ProjectionMatrixBuffer projectionMatrixBuffer
    ) {
+      this.id = id;
       this.passes = passes;
       this.internalTargets = internalTargets;
       this.externalTargets = externalTargets;
       this.projection = projection;
       this.projectionMatrixBuffer = projectionMatrixBuffer;
+   }
+
+   public Identifier id() {
+      return this.id;
    }
 
    public static PostChain load(
@@ -59,9 +69,7 @@ public class PostChain implements AutoCloseable {
       final Projection projection,
       final ProjectionMatrixBuffer projectionMatrixBuffer
    ) throws ShaderManager.CompilationException {
-      Stream<Identifier> referencedTargets = config.passes().stream().flatMap(PostChainConfig.Pass::referencedTargets);
-      Set<Identifier> referencedExternalTargets = referencedTargets.filter(targetId -> !config.internalTargets().containsKey(targetId))
-         .collect(Collectors.toSet());
+      Set<Identifier> referencedExternalTargets = getReferencedExternalTargets(config);
       Set<Identifier> invalidExternalTargets = Sets.difference(referencedExternalTargets, allowedExternalTargets);
       if (!invalidExternalTargets.isEmpty()) {
          throw new ShaderManager.CompilationException("Referenced external targets are not available in this context: " + invalidExternalTargets);
@@ -74,18 +82,24 @@ public class PostChain implements AutoCloseable {
          passes.add(createPass(textureManager, pass, id.withSuffix("/" + i)));
       }
 
-      return new PostChain(passes.build(), config.internalTargets(), referencedExternalTargets, projection, projectionMatrixBuffer);
+      return new PostChain(id, passes.build(), config.internalTargets(), referencedExternalTargets, projection, projectionMatrixBuffer);
+   }
+
+   public static Set<Identifier> getReferencedExternalTargets(final PostChainConfig config) {
+      Stream<Identifier> referencedTargets = config.passes().stream().flatMap(PostChainConfig.Pass::referencedTargets);
+      return referencedTargets.filter(targetId -> !config.internalTargets().containsKey(targetId)).collect(Collectors.toSet());
    }
 
    private static PostPass createPass(final TextureManager textureManager, final PostChainConfig.Pass config, final Identifier id) throws ShaderManager.CompilationException {
-      RenderPipeline.Builder pipelineBuilder = RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
+      RenderPipeline.Builder pipelineBuilder = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+         .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
          .withFragmentShader(config.fragmentShaderId())
          .withVertexShader(config.vertexShaderId())
          .withLocation(id);
       BindGroupLayout.Builder bindGroupLayoutBuilder = BindGroupLayout.builder();
 
       for (PostChainConfig.Input input : config.inputs()) {
-         bindGroupLayoutBuilder.withSampler(input.samplerName() + "Sampler");
+         bindGroupLayoutBuilder.withUniform(input.samplerName() + "Sampler", UniformType.COMBINED_IMAGE_SAMPLER);
       }
 
       bindGroupLayoutBuilder.withUniform("SamplerInfo", UniformType.UNIFORM_BUFFER);
@@ -95,8 +109,9 @@ public class PostChain implements AutoCloseable {
       }
 
       pipelineBuilder.withBindGroupLayout(bindGroupLayoutBuilder.build());
+      pipelineBuilder.withColorTargetState(ColorTargetState.DEFAULT);
       RenderPipeline pipeline = pipelineBuilder.build();
-      if (!RenderSystem.getDevice().precompilePipeline(pipeline).isValid()) {
+      if (RenderSystem.getCompiledPipelineNullable(pipeline, RenderPassLayouts.COLOR_ONLY.subpass(0)) == null) {
          throw new ShaderManager.CompilationException("Failed to compile post processing pipeline " + pipeline.getLocation());
       }
 
@@ -105,7 +120,7 @@ public class PostChain implements AutoCloseable {
       for (PostChainConfig.Input input : config.inputs()) {
          switch (input) {
             case PostChainConfig.TextureInput(String samplerName, Identifier location, int width, int height, boolean bilinear):
-               AbstractTexture var42 = textureManager.getTexture(location.withPath(path -> "textures/effect/" + path + ".png"));
+               TextureHandle var42 = textureManager.getTexture(location.withPath(path -> "textures/effect/" + path + ".png"));
                inputs.add(new PostPass.TextureInput(samplerName, var42, width, height, bilinear));
                break;
             case PostChainConfig.TargetInput(String samplerName, Identifier targetId, boolean useDepthBuffer, boolean bilinear):
@@ -134,9 +149,8 @@ public class PostChain implements AutoCloseable {
          RenderTargetDescriptor descriptor = new RenderTargetDescriptor(
             target.width().orElse(screenWidth),
             target.height().orElse(screenHeight),
-            target.useDepth(),
-            ARGB.vector4fFromARGB32(target.clearColor()),
-            GpuFormat.RGBA8_UNORM
+            new RenderTargetDescriptor.TextureProperties(ARGB.vector4fFromARGB32(target.clearColor()), GpuFormat.RGBA8_UNORM),
+            RenderTargetDescriptor.TextureProperties.DEFAULT_DEPTH
          );
          if (target.persistent()) {
             RenderTarget persistentTarget = this.getOrCreatePersistentTarget(id, descriptor);
@@ -178,10 +192,14 @@ public class PostChain implements AutoCloseable {
       return target;
    }
 
-   @Override
-   public void close() {
+   public void closePersistentTargets() {
       this.persistentTargets.values().forEach(RenderTarget::destroyBuffers);
       this.persistentTargets.clear();
+   }
+
+   @Override
+   public void close() {
+      this.closePersistentTargets();
 
       for (PostPass pass : this.passes) {
          pass.close();

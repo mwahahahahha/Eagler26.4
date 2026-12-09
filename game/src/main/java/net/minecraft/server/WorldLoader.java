@@ -35,13 +35,13 @@ public class WorldLoader {
                CloseableResourceManager resources = (CloseableResourceManager)packsAndResourceManager.getSecond();
                LayeredRegistryAccess<RegistryLayer> initialLayers = RegistryLayer.createRegistryAccess();
                List<Registry.PendingTags<?>> staticLayerTags = TagLoader.loadTagsForExistingRegistries(resources, initialLayers.getLayer(RegistryLayer.STATIC));
-               RegistryAccess.Frozen worldgenLoadContext = initialLayers.getAccessForLoading(RegistryLayer.WORLDGEN);
-               List<HolderLookup.RegistryLookup<?>> worldgenContextRegistries = TagLoader.buildUpdatedLookups(worldgenLoadContext, staticLayerTags);
-               return RegistryDataLoader.load(resources, worldgenContextRegistries, RegistryDataLoader.WORLDGEN_REGISTRIES, backgroundExecutor)
+               RegistryAccess.Frozen worldLoadContext = initialLayers.getAccessForLoading(RegistryLayer.WORLD);
+               List<HolderLookup.RegistryLookup<?>> worldContextRegistries = TagLoader.buildUpdatedLookups(worldLoadContext, staticLayerTags);
+               return RegistryDataLoader.load(resources, worldContextRegistries, RegistryDataLoader.WORLD_REGISTRIES, backgroundExecutor)
                   .thenComposeAsync(
-                     loadedWorldgenRegistries -> {
+                     loadedWorldRegistries -> {
                         List<HolderLookup.RegistryLookup<?>> dimensionContextRegistries = Stream.concat(
-                              worldgenContextRegistries.stream(), loadedWorldgenRegistries.listRegistries()
+                              worldContextRegistries.stream(), loadedWorldRegistries.listRegistries()
                            )
                            .toList();
                         return RegistryDataLoader.load(resources, dimensionContextRegistries, RegistryDataLoader.DIMENSION_REGISTRIES, backgroundExecutor)
@@ -53,7 +53,7 @@ public class WorldLoader {
                                     new WorldLoader.DataLoadContext(resources, worldDataConfiguration, dimensionContextProvider, initialWorldgenDimensions)
                                  );
                                  LayeredRegistryAccess<RegistryLayer> resourcesLoadContext = initialLayers.replaceFrom(
-                                    RegistryLayer.WORLDGEN, loadedWorldgenRegistries, worldDataAndRegistries.finalDimensions
+                                    RegistryLayer.WORLD, loadedWorldRegistries, worldDataAndRegistries.finalDimensions
                                  );
                                  return ReloadableServerResources.loadResources(
                                        resources,
@@ -86,7 +86,10 @@ public class WorldLoader {
    }
 
    public record DataLoadContext(
-      ResourceManager resources, WorldDataConfiguration dataConfiguration, HolderLookup.Provider datapackWorldgen, RegistryAccess.Frozen datapackDimensions
+      ResourceManager resources,
+      WorldDataConfiguration dataConfiguration,
+      HolderLookup.Provider datapackWorldRegistries,
+      RegistryAccess.Frozen datapackDimensions
    ) {
    }
 

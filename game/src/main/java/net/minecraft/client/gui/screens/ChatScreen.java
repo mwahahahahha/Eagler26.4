@@ -19,7 +19,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.util.Mth;
 import net.minecraft.util.StringUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +26,6 @@ import org.jspecify.annotations.Nullable;
 public class ChatScreen extends Screen {
    public static final double MOUSE_SCROLL_SPEED = 7.0;
    private static final Component USAGE_TEXT = Component.translatable("chat_screen.usage");
-   private static final Component RESTRICTED_NARRATION_TEXT = Component.translatable("chat_screen.restricted.narration");
    public static final int USAGE_BACKGROUND_COLOR = -805306368;
    private final boolean closeOnSubmit;
    private String historyBuffer = "";
@@ -70,7 +68,14 @@ public class ChatScreen extends Screen {
       this.commandSuggestions.setAllowHiding(false);
       this.commandSuggestions.setAllowSuggestions(false);
       ChatAbilities chatAbilities = this.minecraft.player.chatAbilities();
-      this.displayMode = chatAbilities.hasAnyRestrictions() ? ChatComponent.DisplayMode.FOREGROUND_RESTRICTED : ChatComponent.DisplayMode.FOREGROUND;
+      if (chatAbilities.hasAnyRestrictions()) {
+         this.displayMode = ChatComponent.DisplayMode.FOREGROUND_RESTRICTED;
+      } else if (this.minecraft.allowChatOnlyWithFriend()) {
+         this.displayMode = ChatComponent.DisplayMode.FOREGROUND_RESTRICTED_FRIENDS_ONLY;
+      } else {
+         this.displayMode = ChatComponent.DisplayMode.FOREGROUND;
+      }
+
       this.commandSuggestions.setRestrictions(chatAbilities.canSendMessages(), chatAbilities.canSendCommands());
       this.commandSuggestions.updateCommandInfo();
    }
@@ -121,7 +126,7 @@ public class ChatScreen extends Screen {
          return true;
       }
 
-      if (this.isDraft && event.key() == 259) {
+      if (this.isDraft && event.shortcutKey() == 8) {
          this.input.setValue("");
          this.isDraft = false;
          return true;
@@ -147,21 +152,24 @@ public class ChatScreen extends Screen {
 
          return true;
       } else {
-         switch (event.key()) {
-            case 264:
-               this.moveInHistory(1);
-               break;
-            case 265:
-               this.moveInHistory(-1);
-               break;
-            case 266:
+         switch (event.shortcutKey()) {
+            case 1073741899:
                this.minecraft.gui.hud.getChat().scrollChat(this.minecraft.gui.hud.getChat().getLinesPerPage() - 1);
                break;
-            case 267:
-               this.minecraft.gui.hud.getChat().scrollChat(-this.minecraft.gui.hud.getChat().getLinesPerPage() + 1);
-               break;
+            case 1073741900:
+            case 1073741901:
+            case 1073741903:
+            case 1073741904:
             default:
                return false;
+            case 1073741902:
+               this.minecraft.gui.hud.getChat().scrollChat(-this.minecraft.gui.hud.getChat().getLinesPerPage() + 1);
+               break;
+            case 1073741905:
+               this.moveInHistory(1);
+               break;
+            case 1073741906:
+               this.moveInHistory(-1);
          }
 
          return true;
@@ -170,7 +178,7 @@ public class ChatScreen extends Screen {
 
    @Override
    public boolean mouseScrolled(final double x, final double y, final double scrollX, double scrollY) {
-      scrollY = Mth.clamp(scrollY, -1.0, 1.0);
+      scrollY = Math.clamp(scrollY, -1.0, 1.0);
       if (this.commandSuggestions.mouseScrolled(scrollY)) {
          return true;
       }
@@ -189,7 +197,7 @@ public class ChatScreen extends Screen {
          return true;
       }
 
-      if (event.button() == 0) {
+      if (event.isLeftMouse()) {
          int screenHeight = this.minecraft.getWindow().getGuiScaledHeight();
          ActiveTextCollector.ClickableStyleFinder finder = new ActiveTextCollector.ClickableStyleFinder(this.getFont(), (int)event.x(), (int)event.y())
             .includeInsertions(this.insertionClickMode());
@@ -247,7 +255,7 @@ public class ChatScreen extends Screen {
    public void moveInHistory(final int dir) {
       int newPos = this.historyPos + dir;
       int max = this.minecraft.gui.hud.getChat().getRecentChat().size();
-      newPos = Mth.clamp(newPos, 0, max);
+      newPos = Math.clamp(newPos, 0, max);
       if (newPos != this.historyPos) {
          if (newPos == max) {
             this.historyPos = max;
@@ -269,19 +277,19 @@ public class ChatScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       graphics.fill(2, this.height - 14, this.width - 2, this.height - 2, this.minecraft.options.getBackgroundColor(Integer.MIN_VALUE));
       this.minecraft
          .gui
          .hud
          .getChat()
-         .extractRenderState(graphics, this.font, this.minecraft.gui.hud.getGuiTicks(), mouseX, mouseY, this.displayMode, this.insertionClickMode());
-      super.extractRenderState(graphics, mouseX, mouseY, a);
-      this.commandSuggestions.extractRenderState(graphics, mouseX, mouseY);
+         .extractRenderState(graphics, this.font, this.minecraft.gui.hud.getGuiTicks(), this.displayMode, this.insertionClickMode());
+      super.extractRenderState(graphics);
+      this.commandSuggestions.extractRenderState(graphics);
    }
 
    @Override
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
    }
 
    @Override
@@ -297,8 +305,8 @@ public class ChatScreen extends Screen {
    @Override
    protected void updateNarrationState(final NarrationElementOutput output) {
       output.add(NarratedElementType.TITLE, this.getTitle());
-      if (this.displayMode.showRestrictedPrompt) {
-         output.add(NarratedElementType.USAGE, CommonComponents.joinForNarration(USAGE_TEXT, RESTRICTED_NARRATION_TEXT));
+      if (this.displayMode.restrictedPrompt != null) {
+         output.add(NarratedElementType.USAGE, CommonComponents.joinForNarration(USAGE_TEXT, this.displayMode.restrictedPrompt.narration()));
       } else {
          output.add(NarratedElementType.USAGE, USAGE_TEXT);
       }

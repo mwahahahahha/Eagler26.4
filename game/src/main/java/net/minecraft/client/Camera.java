@@ -1,6 +1,5 @@
 package net.minecraft.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.Arrays;
 import net.minecraft.client.entity.ClientAvatarState;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -11,7 +10,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributeProbe;
 import net.minecraft.world.effect.MobEffects;
@@ -72,6 +70,7 @@ public class Camera implements TrackedWaypoint.Camera {
    private float oldFovModifier;
    private float fov;
    private float hudFov;
+   private FogType fogType;
    private float depthFar;
    private boolean isPanoramicMode;
    private final EnvironmentAttributeProbe attributeProbe = new EnvironmentAttributeProbe();
@@ -97,13 +96,14 @@ public class Camera implements TrackedWaypoint.Camera {
          }
 
          float partialTicks = this.getCameraEntityPartialTicks(deltaTracker);
-         this.alignWithEntity(partialTicks);
          this.fov = this.calculateFov(partialTicks);
-         this.hudFov = this.calculateHudFov(partialTicks);
-         this.prepareCullFrustum(this.getViewRotationMatrix(this.cachedViewRotMatrix), this.createProjectionMatrixForCulling(), this.position);
          float windowWidth = this.minecraft.getWindow().getWidth();
          float windowHeight = this.minecraft.getWindow().getHeight();
          this.setupPerspective(0.05F, this.depthFar, this.fov, windowWidth, windowHeight);
+         this.alignWithEntity(partialTicks);
+         this.hudFov = this.calculateHudFov(partialTicks);
+         this.prepareCullFrustum();
+         this.fogType = this.calculateFogType();
          this.initialized = true;
       }
    }
@@ -112,10 +112,12 @@ public class Camera implements TrackedWaypoint.Camera {
       return this.level.tickRateManager().isEntityFrozen(this.entity) ? 1.0F : deltaTracker.getGameTimeDeltaPartialTick(true);
    }
 
-   public void extractRenderState(final CameraRenderState cameraState, final float cameraEntityPartialTicks) {
+   public void extractRenderState(final CameraRenderState cameraState, final DeltaTracker deltaTracker) {
+      cameraState.cameraEntityPartialTicks = this.getCameraEntityPartialTicks(deltaTracker);
       cameraState.initialized = this.isInitialized();
       cameraState.isPanoramicMode = this.isPanoramicMode;
       cameraState.isFrustumCaptured = this.capturedFrustum != null;
+      cameraState.isFirstPerson = this.minecraft.options.getCameraType().isFirstPerson();
       cameraState.smartCull = this.minecraft.smartCull;
       if (this.minecraft.player.isSpectator() && this.level.getBlockState(this.blockPosition).isSolidRender()) {
          cameraState.smartCull = false;
@@ -136,8 +138,8 @@ public class Camera implements TrackedWaypoint.Camera {
          cameraState.entityRenderState.doesMobEffectBlockSky = livingEntity.hasEffect(MobEffects.BLINDNESS) || livingEntity.hasEffect(MobEffects.DARKNESS);
          cameraState.entityRenderState.isDeadOrDying = livingEntity.isDeadOrDying();
          cameraState.entityRenderState.hurtDir = livingEntity.getHurtDir();
-         cameraState.entityRenderState.hurtTime = livingEntity.hurtTime - cameraEntityPartialTicks;
-         cameraState.entityRenderState.deathTime = livingEntity.deathTime + cameraEntityPartialTicks;
+         cameraState.entityRenderState.hurtTime = livingEntity.hurtTime - cameraState.cameraEntityPartialTicks;
+         cameraState.entityRenderState.deathTime = livingEntity.deathTime + cameraState.cameraEntityPartialTicks;
          cameraState.entityRenderState.hurtDuration = livingEntity.hurtDuration;
       } else {
          cameraState.entityRenderState.isLiving = false;
@@ -148,8 +150,10 @@ public class Camera implements TrackedWaypoint.Camera {
       if (this.entity instanceof AbstractClientPlayer player) {
          cameraState.entityRenderState.isPlayer = true;
          ClientAvatarState avatarState = player.avatarState();
-         cameraState.entityRenderState.backwardsInterpolatedWalkDistance = avatarState.getBackwardsInterpolatedWalkDistance(cameraEntityPartialTicks);
-         cameraState.entityRenderState.bob = avatarState.getInterpolatedBob(cameraEntityPartialTicks);
+         cameraState.entityRenderState.backwardsInterpolatedWalkDistance = avatarState.getBackwardsInterpolatedWalkDistance(
+            cameraState.cameraEntityPartialTicks
+         );
+         cameraState.entityRenderState.bob = avatarState.getInterpolatedBob(cameraState.cameraEntityPartialTicks);
       } else {
          cameraState.entityRenderState.isPlayer = false;
       }
@@ -170,37 +174,40 @@ public class Camera implements TrackedWaypoint.Camera {
 
       this.oldFovModifier = this.fovModifier;
       this.fovModifier = this.fovModifier + (targetFovModifier - this.fovModifier) * 0.5F;
-      this.fovModifier = Mth.clamp(this.fovModifier, 0.1F, 1.5F);
-   }
-
-   private Matrix4f createProjectionMatrixForCulling() {
-      float fovForCulling = Math.max(this.fov, this.minecraft.options.fov().get().intValue());
-      Matrix4f projection = new Matrix4f();
-      return projection.perspective(
-         fovForCulling * (float) (Math.PI / 180.0),
-         (float)this.minecraft.getWindow().getWidth() / this.minecraft.getWindow().getHeight(),
-         0.05F,
-         this.depthFar,
-         RenderSystem.getDevice().getDeviceInfo().isZZeroToOne()
-      );
+      this.fovModifier = Math.clamp(this.fovModifier, 0.1F, 1.5F);
    }
 
    public Frustum getCullFrustum() {
       return this.cullFrustum;
    }
 
-   private void prepareCullFrustum(final Matrix4fc modelViewMatrix, final Matrix4f projectionMatrixForCulling, final Vec3 cameraPos) {
+   private void prepareCullFrustum() {
       if (this.capturedFrustum != null && !this.captureFrustum) {
          this.cullFrustum = this.capturedFrustum;
       } else {
-         this.cullFrustum = new Frustum(modelViewMatrix, projectionMatrixForCulling);
-         this.cullFrustum.prepare(cameraPos.x(), cameraPos.y(), cameraPos.z());
+         this.cullFrustum = this.createCullFrustum();
       }
 
       if (this.captureFrustum) {
          this.capturedFrustum = this.cullFrustum;
          this.captureFrustum = false;
       }
+   }
+
+   private Frustum createCullFrustum() {
+      Matrix4fc modelViewMatrix = this.getViewRotationMatrix(this.cachedViewRotMatrix);
+      float fovForCulling = Math.max(this.fov, this.minecraft.options.fov().get().intValue());
+      Matrix4f projectionMatrixForCulling = new Matrix4f()
+         .perspective(
+            fovForCulling * (float) (Math.PI / 180.0),
+            (float)this.minecraft.getWindow().getWidth() / this.minecraft.getWindow().getHeight(),
+            0.05F,
+            this.depthFar,
+            false
+         );
+      Frustum cullFrustum = new Frustum(modelViewMatrix, projectionMatrixForCulling);
+      cullFrustum.prepare(this.position.x(), this.position.y(), this.position.z());
+      return cullFrustum;
    }
 
    public @Nullable Frustum getCapturedFrustum() {
@@ -229,14 +236,15 @@ public class Camera implements TrackedWaypoint.Camera {
    }
 
    private float modifyFovBasedOnDeathOrFluid(final float partialTicks, float fov) {
+      float effectScale = this.minecraft.options.fovEffectScale().get().floatValue();
       if (this.entity instanceof LivingEntity cameraEntity && cameraEntity.isDeadOrDying()) {
          float duration = Math.min(cameraEntity.deathTime + partialTicks, 20.0F);
-         fov /= (1.0F - 500.0F / (duration + 500.0F)) * 2.0F + 1.0F;
+         float deathZoom = (1.0F - 500.0F / (duration + 500.0F)) * 2.0F + 1.0F;
+         fov /= Mth.lerp(effectScale, 1.0F, deathZoom);
       }
 
-      FogType state = this.getFluidInCamera();
+      FogType state = this.getFogType();
       if (state == FogType.LAVA || state == FogType.WATER) {
-         float effectScale = this.minecraft.options.fovEffectScale().get().floatValue();
          fov *= Mth.lerp(effectScale, 1.0F, 0.85714287F);
       }
 
@@ -292,17 +300,18 @@ public class Camera implements TrackedWaypoint.Camera {
    }
 
    private float getMaxZoom(float cameraDist) {
-      float jitterScale = 0.1F;
+      float collisionFov = Math.max(this.fov, this.minecraft.options.fov().get().intValue());
+      float jitterScale = Math.max(0.1F, (float)this.getNearPlane(collisionFov).getTopLeft().length());
 
       for (int i = 0; i < 8; i++) {
          float offsetX = (i & 1) * 2 - 1;
          float offsetY = (i >> 1 & 1) * 2 - 1;
          float offsetZ = (i >> 2 & 1) * 2 - 1;
-         Vec3 from = this.position.add(offsetX * 0.1F, offsetY * 0.1F, offsetZ * 0.1F);
+         Vec3 from = this.position.add(offsetX * jitterScale, offsetY * jitterScale, offsetZ * jitterScale);
          Vec3 to = from.add(new Vec3(this.forwards).scale(-cameraDist));
          HitResult hitResult = this.level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, this.entity));
          if (hitResult.getType() != HitResult.Type.MISS) {
-            float distSq = (float)hitResult.getLocation().distanceToSqr(this.position);
+            float distSq = (float)hitResult.getLocation().distanceToSqr(from);
             if (distSq < Mth.square(cameraDist)) {
                cameraDist = Mth.sqrt(distSq);
             }
@@ -318,6 +327,10 @@ public class Camera implements TrackedWaypoint.Camera {
 
    public float getFov() {
       return this.fov;
+   }
+
+   public FogType getFogType() {
+      return this.fogType;
    }
 
    private void setupPerspective(final float zNear, final float zFar, final float fov, final float width, final float height) {
@@ -431,14 +444,11 @@ public class Camera implements TrackedWaypoint.Camera {
       return new Camera.NearPlane(forwardsVec3, leftVec3, upVec3);
    }
 
-   public FogType getFluidInCamera() {
-      if (!this.initialized) {
-         return FogType.NONE;
-      }
-
-      FluidState fluidState1 = this.level.getFluidState(this.blockPosition);
-      if (fluidState1.is(FluidTags.WATER) && this.position.y < this.blockPosition.getY() + fluidState1.getHeight(this.level, this.blockPosition)) {
-         return FogType.WATER;
+   private FogType calculateFogType() {
+      FluidState cameraFluidState = this.level.getFluidState(this.blockPosition);
+      if (cameraFluidState.getType().getUseCameraPositionForFogDetection()
+         && this.position.y < this.blockPosition.getY() + cameraFluidState.getHeightForCamera(this.level, this.blockPosition)) {
+         return cameraFluidState.getType().getFogType();
       }
 
       Camera.NearPlane plane = this.getNearPlane(this.minecraft.options.fov().get().intValue());
@@ -447,9 +457,9 @@ public class Camera implements TrackedWaypoint.Camera {
          Vec3 offsetPos = this.position.add(point);
          BlockPos checkPos = BlockPos.containing(offsetPos);
          FluidState fluidState = this.level.getFluidState(checkPos);
-         if (fluidState.is(FluidTags.LAVA)) {
-            if (offsetPos.y <= fluidState.getHeight(this.level, checkPos) + checkPos.getY()) {
-               return FogType.LAVA;
+         if (!fluidState.isEmpty() && !fluidState.getType().getUseCameraPositionForFogDetection()) {
+            if (offsetPos.y <= fluidState.getHeightForCamera(this.level, checkPos) + checkPos.getY()) {
+               return fluidState.getType().getFogType();
             }
          } else {
             BlockState state = this.level.getBlockState(checkPos);

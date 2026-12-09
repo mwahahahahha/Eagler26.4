@@ -4,11 +4,9 @@ import com.mojang.serialization.Codec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.client.resources.sounds.Sound;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.Music;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -67,17 +65,23 @@ public class MusicManager {
    }
 
    public void startPlaying(final Music music) {
-      SoundEvent soundEvent = music.sound().value();
-      this.currentMusic = SimpleSoundInstance.forMusic(soundEvent);
-      switch (this.minecraft.getSoundManager().play(this.currentMusic)) {
-         case STARTED:
+      SimpleSoundInstance nextMusic = SimpleSoundInstance.forMusic(music.sound().value());
+
+      this.currentMusic = switch (this.minecraft.getSoundManager().play(nextMusic)) {
+         case STARTED -> {
             this.minecraft.gui.toastManager().showNowPlayingToast();
             this.toastShown = true;
-            break;
-         case STARTED_SILENTLY:
+            yield nextMusic;
+         }
+         case STARTED_SILENTLY -> {
             this.toastShown = false;
-      }
-
+            yield nextMusic;
+         }
+         case NOT_STARTED -> {
+            this.minecraft.gui.toastManager().hideNowPlayingToast();
+            yield null;
+         }
+      };
       this.nextSongDelay = Integer.MAX_VALUE;
    }
 
@@ -114,7 +118,7 @@ public class MusicManager {
       }
 
       if (this.currentGain < volume) {
-         this.currentGain = this.currentGain + Mth.clamp(this.currentGain, 5.0E-4F, 0.005F);
+         this.currentGain = this.currentGain + Math.clamp(this.currentGain, 5.0E-4F, 0.005F);
          if (this.currentGain > volume) {
             this.currentGain = volume;
          }
@@ -125,7 +129,7 @@ public class MusicManager {
          }
       }
 
-      this.currentGain = Mth.clamp(this.currentGain, 0.0F, 1.0F);
+      this.currentGain = Math.clamp(this.currentGain, 0.0F, 1.0F);
       if (this.currentGain <= 1.0E-4F) {
          this.stopPlaying();
          return false;
@@ -140,14 +144,7 @@ public class MusicManager {
    }
 
    public @Nullable String getCurrentMusicTranslationKey() {
-      if (this.currentMusic != null) {
-         Sound sound = this.currentMusic.getSound();
-         if (sound != null) {
-            return sound.getLocation().toShortLanguageKey();
-         }
-      }
-
-      return null;
+      return this.currentMusic != null ? this.currentMusic.getSound().getLocation().toShortLanguageKey() : null;
    }
 
    public void setMinutesBetweenSongs(final MusicManager.MusicFrequency musicFrequency) {

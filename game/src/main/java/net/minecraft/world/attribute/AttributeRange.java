@@ -1,10 +1,10 @@
 package net.minecraft.world.attribute;
 
 import com.mojang.serialization.DataResult;
-import net.minecraft.util.Mth;
 
 public interface AttributeRange<Value> {
    AttributeRange<Float> UNIT_FLOAT = ofFloat(0.0F, 1.0F);
+   AttributeRange<Float> UNIT_FLOAT_EPSILON = ofFloat(0.0F, 0.9999999F);
    AttributeRange<Float> NON_NEGATIVE_FLOAT = ofFloat(0.0F, Float.POSITIVE_INFINITY);
 
    static <Value> AttributeRange<Value> any() {
@@ -30,7 +30,7 @@ public interface AttributeRange<Value> {
          }
 
          public Float sanitize(final Float value) {
-            return value >= minValue && value <= maxValue ? value : Mth.clamp(value, minValue, maxValue);
+            return value >= minValue && value <= maxValue ? value : Math.clamp(value, minValue, maxValue);
          }
       };
    }

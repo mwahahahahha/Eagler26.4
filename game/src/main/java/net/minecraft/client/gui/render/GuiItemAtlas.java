@@ -1,23 +1,28 @@
 package net.minecraft.client.gui.render;
 
-import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
+import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
 
 public class GuiItemAtlas implements AutoCloseable {
@@ -92,29 +97,38 @@ public class GuiItemAtlas implements AutoCloseable {
       int left = slotX * this.slotTextureSize;
       int top = slotY * this.slotTextureSize;
       int bottom = top + this.slotTextureSize;
-      GpuDevice device = RenderSystem.getDevice();
+      Optional<Vector4fc> clearColor;
+      OptionalDouble clearDepth;
       if (clear) {
-         device.createCommandEncoder()
-            .clearColorAndDepthTextures(
-               this.texture, GuiRenderer.CLEAR_COLOR, this.depthTexture, 0.0, left, this.textureSize - bottom, this.slotTextureSize, this.slotTextureSize
-            );
+         clearColor = Optional.of(GuiRenderer.CLEAR_COLOR);
+         clearDepth = OptionalDouble.of(0.0);
+      } else {
+         clearColor = Optional.empty();
+         clearDepth = OptionalDouble.empty();
       }
 
+      RenderPass.RenderArea renderArea = new RenderPass.RenderArea(left, this.textureSize - bottom, this.slotTextureSize, this.slotTextureSize);
       this.poseStack.pushPose();
       this.poseStack.translate(left + this.slotTextureSize / 2.0F, top + this.slotTextureSize / 2.0F, 0.0F);
       this.poseStack.scale(this.slotTextureSize, -this.slotTextureSize, this.slotTextureSize);
-      RenderSystem.outputColorTextureOverride = this.textureView;
-      RenderSystem.outputDepthTextureOverride = this.depthTextureView;
       this.projection.setupOrtho(-1000.0F, 1000.0F, this.textureSize, this.textureSize, true);
       RenderSystem.setProjectionMatrix(this.projectionMatrixBuffer.getBuffer(this.projection), ProjectionType.ORTHOGRAPHIC);
-      RenderSystem.enableScissorForRenderTypeDraws(left, this.textureSize - bottom, this.slotTextureSize, this.slotTextureSize);
       Lighting.Entry lighting = item.usesBlockLight() ? Lighting.Entry.ITEMS_3D : Lighting.Entry.ITEMS_FLAT;
       Minecraft.getInstance().gameRenderer.lighting().setupFor(lighting);
       item.submit(this.poseStack, this.submitNodeStorage, 15728880, OverlayTexture.NO_OVERLAY, 0);
-      this.featureRenderDispatcher.renderAllFeatures(this.submitNodeStorage);
-      RenderSystem.disableScissorForRenderTypeDraws();
-      RenderSystem.outputColorTextureOverride = null;
-      RenderSystem.outputDepthTextureOverride = null;
+
+      try (
+         FeatureRenderDispatcher.PreparedFrame frame = this.featureRenderDispatcher.prepareFrame(this.submitNodeStorage);
+         RenderPass renderPass = RenderSystem.getDevice()
+            .createCommandEncoder()
+            .createRenderPass(
+               () -> "Item to GUI item atlas", RenderPassLayouts.COLOR_DEPTH, this.textureView, clearColor, this.depthTextureView, clearDepth, renderArea
+            );
+      ) {
+         RenderSystem.bindDefaultUniforms(renderPass);
+         FeatureRenderDispatcher.renderAllFeatures(renderPass, frame);
+      }
+
       this.poseStack.popPose();
    }
 

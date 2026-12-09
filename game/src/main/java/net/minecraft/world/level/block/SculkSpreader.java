@@ -1,7 +1,6 @@
 package net.minecraft.world.level.block;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -26,6 +25,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.LevelAccessor;
@@ -47,6 +47,7 @@ public class SculkSpreader {
    private final int noGrowthRadius;
    private final int chargeDecayRate;
    private final int additionalDecayRate;
+   private final boolean canPlaceShriekers;
    private List<SculkSpreader.ChargeCursor> cursors = new ArrayList<>();
 
    public SculkSpreader(
@@ -57,16 +58,33 @@ public class SculkSpreader {
       final int chargeDecayRate,
       final int additionalDecayRate
    ) {
+      this(isWorldGeneration, replaceableBlocks, growthSpawnCost, noGrowthRadius, chargeDecayRate, additionalDecayRate, true);
+   }
+
+   public SculkSpreader(
+      final boolean isWorldGeneration,
+      final TagKey<Block> replaceableBlocks,
+      final int growthSpawnCost,
+      final int noGrowthRadius,
+      final int chargeDecayRate,
+      final int additionalDecayRate,
+      final boolean canPlaceShriekers
+   ) {
       this.isWorldGeneration = isWorldGeneration;
       this.replaceableBlocks = replaceableBlocks;
       this.growthSpawnCost = growthSpawnCost;
       this.noGrowthRadius = noGrowthRadius;
       this.chargeDecayRate = chargeDecayRate;
       this.additionalDecayRate = additionalDecayRate;
+      this.canPlaceShriekers = canPlaceShriekers;
    }
 
    public static SculkSpreader createLevelSpreader() {
-      return new SculkSpreader(false, BlockTags.SCULK_REPLACEABLE, 10, 4, 10, 5);
+      return createLevelSpreader(true);
+   }
+
+   public static SculkSpreader createLevelSpreader(final boolean canPlaceShriekers) {
+      return new SculkSpreader(false, BlockTags.SCULK_REPLACEABLE, 10, 4, 10, 5, canPlaceShriekers);
    }
 
    public static SculkSpreader createWorldGenSpreader() {
@@ -95,6 +113,10 @@ public class SculkSpreader {
 
    public boolean isWorldGeneration() {
       return this.isWorldGeneration;
+   }
+
+   public boolean canPlaceShriekers() {
+      return this.canPlaceShriekers;
    }
 
    @VisibleForTesting
@@ -196,12 +218,13 @@ public class SculkSpreader {
             .forEach(list::add)
       );
       public static final int MAX_CURSOR_DECAY_DELAY = 1;
+      private static final int MAX_WORLDGEN_SPREAD = 12;
       private BlockPos pos;
       private int charge;
       private int updateDelay;
       private int decayDelay;
       private @Nullable Set<Direction> facings;
-      private static final Codec<Set<Direction>> DIRECTION_SET = Direction.CODEC.listOf().xmap(l -> Sets.newEnumSet(l, Direction.class), Lists::newArrayList);
+      private static final Codec<Set<Direction>> DIRECTION_SET = Direction.CODEC.listOf().xmap(l -> Sets.newEnumSet(l, Direction.class), ArrayList::new);
       public static final Codec<SculkSpreader.ChargeCursor> CODEC = RecordCodecBuilder.create(
          i -> i.group(
                BlockPos.CODEC.fieldOf("pos").forGetter(SculkSpreader.ChargeCursor::getPos),
@@ -277,16 +300,15 @@ public class SculkSpreader {
                if (this.charge <= 0) {
                   sculkBehaviour.onDischarged(level, currentState, this.pos, random);
                } else {
-                  BlockPos transferPos = getValidMovementPos(level, this.pos, random);
+                  BlockPos transferPos = getValidMovementPos(level, this.pos, random, originPos, spreader);
                   if (transferPos != null) {
                      sculkBehaviour.onDischarged(level, currentState, this.pos, random);
                      this.pos = transferPos.immutable();
-                     if (spreader.isWorldGeneration() && !this.pos.closerThan(new Vec3i(originPos.getX(), this.pos.getY(), originPos.getZ()), 15.0)) {
-                        this.charge = 0;
-                        return;
-                     }
-
                      currentState = level.getBlockState(transferPos);
+                  } else if (spreader.isWorldGeneration()) {
+                     sculkBehaviour.onDischarged(level, currentState, this.pos, random);
+                     this.charge = 0;
+                     return;
                   }
 
                   if (currentState.getBlock() instanceof SculkBehaviour) {
@@ -314,22 +336,35 @@ public class SculkSpreader {
          return Util.shuffledCopy(NON_CORNER_NEIGHBOURS, random);
       }
 
-      private static @Nullable BlockPos getValidMovementPos(final LevelAccessor level, final BlockPos pos, final RandomSource random) {
+      private static @Nullable BlockPos getValidMovementPos(
+         final LevelAccessor level, final BlockPos pos, final RandomSource random, final BlockPos originPos, final SculkSpreader spreader
+      ) {
          BlockPos.MutableBlockPos sculkPosition = pos.mutable();
          BlockPos.MutableBlockPos neighbour = pos.mutable();
 
          for (Vec3i offset : getRandomizedNonCornerNeighbourOffsets(random)) {
             neighbour.setWithOffset(pos, offset);
-            BlockState transferee = level.getBlockState(neighbour);
-            if (transferee.getBlock() instanceof SculkBehaviour && isMovementUnobstructed(level, pos, neighbour)) {
-               sculkPosition.set(neighbour);
-               if (SculkVeinBlock.hasSubstrateAccess(level, transferee, neighbour)) {
-                  break;
+            if (canMoveToPos(originPos, neighbour, spreader)) {
+               BlockState transferee = level.getBlockState(neighbour);
+               if (transferee.getBlock() instanceof SculkBehaviour && isMovementUnobstructed(level, pos, neighbour)) {
+                  sculkPosition.set(neighbour);
+                  if (SculkVeinBlock.hasSubstrateAccess(level, transferee, neighbour)) {
+                     break;
+                  }
                }
             }
          }
 
          return sculkPosition.equals(pos) ? null : sculkPosition;
+      }
+
+      private static boolean canMoveToPos(final BlockPos origin, final BlockPos target, final SculkSpreader spreader) {
+         if (!spreader.isWorldGeneration()) {
+            return true;
+         }
+
+         int distanceSq = Mth.square(origin.getX() - target.getX()) + Mth.square(origin.getZ() - target.getZ());
+         return distanceSq <= 144;
       }
 
       private static boolean isMovementUnobstructed(final LevelAccessor level, final BlockPos from, final BlockPos to) {

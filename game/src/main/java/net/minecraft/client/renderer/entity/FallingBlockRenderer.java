@@ -17,8 +17,12 @@ public class FallingBlockRenderer extends EntityRenderer<FallingBlockEntity, Fal
       this.shadowRadius = 0.5F;
    }
 
-   public boolean shouldRender(final FallingBlockEntity entity, final Frustum culler, final double camX, final double camY, final double camZ) {
-      return !super.shouldRender(entity, culler, camX, camY, camZ) ? false : entity.getBlockState() != entity.level().getBlockState(entity.blockPosition());
+   public boolean shouldRender(
+      final FallingBlockEntity entity, final Frustum culler, final double camX, final double camY, final double camZ, final float partialTicks
+   ) {
+      return !super.shouldRender(entity, culler, camX, camY, camZ, partialTicks)
+         ? false
+         : entity.getBlockState() != entity.level().getBlockState(entity.blockPosition());
    }
 
    public void submit(

@@ -2,12 +2,7 @@ package net.minecraft.client.gui.screens.multiplayer;
 
 import com.mojang.logging.LogUtils;
 import java.util.List;
-import net.lax1dude.eaglercraft.v1_8.EagRuntime;
-import net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType;
-import net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformAgent;
-import net.lax1dude.eaglercraft.v1_8.internal.PlatformNetworking;
-import net.lax1dude.eaglercraft.v1_8.sp.gui.IsolatedAppLink;
-import net.lax1dude.eaglercraft.v1_8.sp.gui.RelaySettingsLink;
+import java.util.Objects;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
@@ -36,10 +31,10 @@ public class JoinMultiplayerScreen extends Screen {
    private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 33, 60);
    private final ServerStatusPinger pinger = new ServerStatusPinger();
    private final Screen lastScreen;
-   protected ServerSelectionList serverSelectionList;
+   protected @Nullable ServerSelectionList serverSelectionList;
    private ServerList servers;
    private Button editButton;
-   private Button selectButton;
+   private Button joinButton;
    private Button deleteButton;
    private ServerData editingServer;
    private LanServerDetection.LanServerList lanServerList;
@@ -57,13 +52,11 @@ public class JoinMultiplayerScreen extends Screen {
       this.servers.load();
       this.lanServerList = new LanServerDetection.LanServerList();
 
-      if (EagRuntime.getPlatformType() == EnumPlatformType.DESKTOP) {
-         try {
-            this.lanServerDetector = new LanServerDetection.LanServerDetector(this.lanServerList);
-            this.lanServerDetector.start();
-         } catch (Exception e) {
-            LOGGER.warn("Unable to start LAN server detection: {}", e.getMessage());
-         }
+      try {
+         this.lanServerDetector = new LanServerDetection.LanServerDetector(this.lanServerList);
+         this.lanServerDetector.start();
+      } catch (Exception e) {
+         LOGGER.warn("Unable to start LAN server detection", e);
       }
 
       this.serverSelectionList = this.layout
@@ -73,20 +66,20 @@ public class JoinMultiplayerScreen extends Screen {
       footer.defaultCellSetting().alignHorizontallyCenter();
       LinearLayout topFooterButtons = footer.addChild(LinearLayout.horizontal().spacing(4));
       LinearLayout bottomFooterButtons = footer.addChild(LinearLayout.horizontal().spacing(4));
-      this.selectButton = topFooterButtons.addChild(Button.builder(Component.translatable("selectServer.select"), button -> {
+      this.joinButton = topFooterButtons.addChild(Button.builder(Component.translatable("selectServer.select"), var1x -> {
          ServerSelectionList.Entry entry = this.serverSelectionList.getSelected();
          if (entry != null) {
             entry.join();
          }
       }).width(100).build());
-      topFooterButtons.addChild(Button.builder(Component.translatable("selectServer.direct"), button -> {
+      topFooterButtons.addChild(Button.builder(Component.translatable("selectServer.direct"), var1x -> {
          this.editingServer = new ServerData(I18n.get("selectServer.defaultName"), "", ServerData.Type.OTHER);
          this.minecraft.gui.setScreen(new DirectJoinServerScreen(this, this::directJoinCallback, this.editingServer));
       }).width(100).build());
       topFooterButtons.addChild(
          Button.builder(
                Component.translatable("selectServer.add"),
-               button -> {
+               var1x -> {
                   this.editingServer = new ServerData("", "", ServerData.Type.OTHER);
                   this.minecraft
                      .gui
@@ -99,7 +92,7 @@ public class JoinMultiplayerScreen extends Screen {
       this.editButton = bottomFooterButtons.addChild(
          Button.builder(
                Component.translatable("selectServer.edit"),
-               button -> {
+               var1x -> {
                   ServerSelectionList.Entry entry = this.serverSelectionList.getSelected();
                   if (entry instanceof ServerSelectionList.OnlineServerEntry onlineServerEntry) {
                      ServerData current = onlineServerEntry.getServerData();
@@ -116,7 +109,7 @@ public class JoinMultiplayerScreen extends Screen {
             .width(74)
             .build()
       );
-      this.deleteButton = bottomFooterButtons.addChild(Button.builder(Component.translatable("selectServer.delete"), button -> {
+      this.deleteButton = bottomFooterButtons.addChild(Button.builder(Component.translatable("selectServer.delete"), var1x -> {
          ServerSelectionList.Entry entry = this.serverSelectionList.getSelected();
          if (entry instanceof ServerSelectionList.OnlineServerEntry onlineServerEntry) {
             String serverName = onlineServerEntry.getServerData().name;
@@ -129,16 +122,12 @@ public class JoinMultiplayerScreen extends Screen {
             }
          }
       }).width(74).build());
-      bottomFooterButtons.addChild(Button.builder(Component.translatable("selectServer.refresh"), button -> this.refreshServerList()).width(74).build());
-      bottomFooterButtons.addChild(Button.builder(CommonComponents.GUI_BACK, button -> this.onClose()).width(74).build());
+      bottomFooterButtons.addChild(Button.builder(Component.translatable("selectServer.refresh"), var1x -> this.refreshServerList()).width(74).build());
+      bottomFooterButtons.addChild(Button.builder(CommonComponents.GUI_BACK, var1x -> this.onClose()).width(74).build());
       JoinMultiplayerScreen var4 = this;
       this.layout.visitWidgets(x$0 -> var4.addRenderableWidget(x$0));
-      this.addRenderableWidget(new RelaySettingsLink(this, true));
-      if (EagRuntime.getPlatformAgent() == EnumPlatformAgent.CHROME
-         && !PlatformNetworking.isIsolatedWebApp()) {
-         this.addRenderableWidget(new IsolatedAppLink(this));
-      }
       this.repositionElements();
+      this.serverSelectionList.pingVisibleServers();
       this.onSelectedChange();
    }
 
@@ -158,12 +147,23 @@ public class JoinMultiplayerScreen extends Screen {
    @Override
    public void tick() {
       super.tick();
-      List<LanServer> lanServers = this.lanServerList.takeDirtyServers();
-      if (lanServers != null) {
-         this.serverSelectionList.updateNetworkServers(lanServers);
+      if (this.serverSelectionList != null) {
+         List<LanServer> lanServers = this.lanServerList.takeDirtyServers();
+         if (lanServers != null) {
+            this.serverSelectionList.updateNetworkServers(lanServers);
+         }
+
+         this.serverSelectionList.pingVisibleServers();
       }
 
       this.pinger.tick();
+   }
+
+   @Override
+   public void added() {
+      if (this.serverSelectionList != null) {
+         this.serverSelectionList.added();
+      }
    }
 
    @Override
@@ -174,16 +174,17 @@ public class JoinMultiplayerScreen extends Screen {
       }
 
       this.pinger.removeAll();
-      this.serverSelectionList.removed();
+      if (this.serverSelectionList != null) {
+         this.serverSelectionList.removed();
+      }
    }
 
    private void refreshServerList() {
-      this.pinger.removeAll();
-      this.serverSelectionList.refreshOnlineServers();
+      this.minecraft.gui.setScreen(new JoinMultiplayerScreen(this.lastScreen));
    }
 
    private void deleteCallback(final boolean result) {
-      ServerSelectionList.Entry entry = this.serverSelectionList.getSelected();
+      ServerSelectionList.Entry entry = Objects.requireNonNull(this.serverSelectionList).getSelected();
       if (result && entry instanceof ServerSelectionList.OnlineServerEntry onlineServerEntry) {
          this.servers.remove(onlineServerEntry.getServerData());
          this.servers.save();
@@ -195,12 +196,13 @@ public class JoinMultiplayerScreen extends Screen {
    }
 
    private void editServerCallback(final boolean result) {
-      ServerSelectionList.Entry entry = this.serverSelectionList.getSelected();
+      ServerSelectionList.Entry entry = Objects.requireNonNull(this.serverSelectionList).getSelected();
       if (result && entry instanceof ServerSelectionList.OnlineServerEntry onlineServerEntry) {
          ServerData current = onlineServerEntry.getServerData();
          current.name = this.editingServer.name;
          current.ip = this.editingServer.ip;
-         current.copyFrom(this.editingServer);
+         current.setState(ServerData.State.INITIAL);
+         current.setResourcePackStatus(this.editingServer.getResourcePackStatus());
          this.servers.save();
          this.serverSelectionList.updateOnlineServers(this.servers);
       }
@@ -219,7 +221,7 @@ public class JoinMultiplayerScreen extends Screen {
             this.servers.save();
          }
 
-         this.serverSelectionList.setSelected((ServerSelectionList.Entry)null);
+         Objects.requireNonNull(this.serverSelectionList).setSelected((ServerSelectionList.Entry)null);
          this.serverSelectionList.updateOnlineServers(this.servers);
       }
 
@@ -245,7 +247,7 @@ public class JoinMultiplayerScreen extends Screen {
    public boolean keyPressed(final KeyEvent event) {
       if (super.keyPressed(event)) {
          return true;
-      } else if (event.key() == 294) {
+      } else if (event.shortcutKey() == 1073741886) {
          this.refreshServerList();
          return true;
       } else {
@@ -258,12 +260,12 @@ public class JoinMultiplayerScreen extends Screen {
    }
 
    protected void onSelectedChange() {
-      this.selectButton.active = false;
+      this.joinButton.active = false;
       this.editButton.active = false;
       this.deleteButton.active = false;
-      ServerSelectionList.Entry entry = this.serverSelectionList.getSelected();
+      ServerSelectionList.Entry entry = Objects.requireNonNull(this.serverSelectionList).getSelected();
       if (entry != null && !(entry instanceof ServerSelectionList.LANHeader)) {
-         this.selectButton.active = true;
+         this.joinButton.active = true;
          if (entry instanceof ServerSelectionList.OnlineServerEntry) {
             this.editButton.active = true;
             this.deleteButton.active = true;

@@ -2,7 +2,6 @@ package net.minecraft.server.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.context.ContextChain;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -15,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Locale;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandResultCallback;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
@@ -54,11 +54,11 @@ public class DebugCommand {
    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
          (LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("debug")
-                     .requires(Commands.hasPermission(Commands.LEVEL_ADMINS)))
+                     .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS)))
                   .then(Commands.literal("start").executes(c -> start((CommandSourceStack)c.getSource()))))
                .then(Commands.literal("stop").executes(c -> stop((CommandSourceStack)c.getSource()))))
             .then(
-               ((LiteralArgumentBuilder)Commands.literal("function").requires(Commands.hasPermission(Commands.LEVEL_ADMINS)))
+               ((LiteralArgumentBuilder)Commands.literal("function").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS)))
                   .then(
                      Commands.argument("name", FunctionArgument.functions())
                         .suggests(FunctionCommand.SUGGEST_FUNCTION)
@@ -100,6 +100,13 @@ public class DebugCommand {
    private static class TraceCustomExecutor
       extends CustomCommandExecutor.WithErrorHandling<CommandSourceStack>
       implements CustomCommandExecutor.CommandAdapter<CommandSourceStack> {
+      private static final CommandResponseTracker.DispatchWithArg<Component, CommandFunction<CommandSourceStack>, String> RESPONSE_TRACE = new CommandResponseTracker.DispatchWithArg<>(
+         (function, totalValue, outputName) -> Component.translatable(
+            "commands.debug.function.success.single", totalValue, Component.translationArg(function.id()), outputName
+         ),
+         (functionCount, totalValue, outputName) -> Component.translatable("commands.debug.function.success.multiple", totalValue, functionCount, outputName)
+      );
+
       public void runGuarded(
          final CommandSourceStack source,
          final ContextChain<CommandSourceStack> currentStep,
@@ -114,12 +121,10 @@ public class DebugCommand {
             throw DebugCommand.NO_RECURSIVE_TRACES.create();
          }
 
-         CommandContext<CommandSourceStack> currentContext = currentStep.getTopContext();
-         Collection<CommandFunction<CommandSourceStack>> functions = FunctionArgument.getFunctions(currentContext, "name");
+         Collection<CommandFunction<CommandSourceStack>> functions = FunctionArgument.getRawFunction(currentStep.getTopContext(), "name").create(source);
          MinecraftServer server = source.getServer();
          String outputName = "debug-trace-" + Util.getFilenameFormattedDateTime() + ".txt";
-         CommandDispatcher<CommandSourceStack> dispatcher = source.getServer().getFunctions().getDispatcher();
-         int commandCount = 0;
+         CommandResponseTracker<CommandFunction<CommandSourceStack>> tracker = CommandResponseTracker.create();
 
          try {
             Path dirPath = server.getFile("debug");
@@ -131,14 +136,14 @@ public class DebugCommand {
             for (final CommandFunction<CommandSourceStack> function : functions) {
                try {
                   CommandSourceStack functionSource = source.withSource(tracer).withMaximumPermission(LevelBasedPermissionSet.GAMEMASTER);
-                  InstantiatedFunction<CommandSourceStack> instantiatedFunction = function.instantiate(null, dispatcher);
+                  InstantiatedFunction<CommandSourceStack> instantiatedFunction = function.instantiate(null);
                   context.queueNext((new CallFunction<CommandSourceStack>(instantiatedFunction, CommandResultCallback.EMPTY, false) {
                      public void execute(final CommandSourceStack sender, final ExecutionContext<CommandSourceStack> contextx, final Frame frame) {
                         output.println(function.id());
                         super.execute(sender, contextx, frame);
                      }
                   }).bind(functionSource));
-                  commandCount += instantiatedFunction.entries().size();
+                  tracker.track(function, instantiatedFunction.entries().size());
                } catch (FunctionInstantiationException exception) {
                   source.sendFailure(exception.messageComponent());
                }
@@ -148,23 +153,7 @@ public class DebugCommand {
             source.sendFailure(Component.translatable("commands.debug.function.traceFailed"));
          }
 
-         int finalCommandCount = commandCount;
-         context.queueNext(
-            (c, frame) -> {
-               if (functions.size() == 1) {
-                  source.sendSuccess(
-                     () -> Component.translatable(
-                        "commands.debug.function.success.single", finalCommandCount, Component.translationArg(functions.iterator().next().id()), outputName
-                     ),
-                     true
-                  );
-               } else {
-                  source.sendSuccess(
-                     () -> Component.translatable("commands.debug.function.success.multiple", finalCommandCount, functions.size(), outputName), true
-                  );
-               }
-            }
-         );
+         context.queueNext((var3, var4) -> source.sendSuccess(() -> tracker.dispatch(CommandResponseTracker.ElementType.ANY, RESPONSE_TRACE, outputName), true));
       }
    }
 

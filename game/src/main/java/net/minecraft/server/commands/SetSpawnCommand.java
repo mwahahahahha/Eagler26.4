@@ -3,8 +3,10 @@ package net.minecraft.server.commands;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.Collection;
 import java.util.Collections;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -22,10 +24,33 @@ import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.phys.Vec2;
 
 public class SetSpawnCommand {
+   private static final CommandResponseTracker.MessagesWithArg<ServerPlayer, LevelData.RespawnData> RESPONSE_SET = CommandResponseTracker.messages(
+      (player, var1, respawnData) -> Component.translatable(
+         "commands.spawnpoint.success.single",
+         respawnData.pos().getX(),
+         respawnData.pos().getY(),
+         respawnData.pos().getZ(),
+         respawnData.yaw(),
+         respawnData.pitch(),
+         Component.translationArg(respawnData.dimension().identifier()),
+         player.getDisplayName()
+      ),
+      (playerCount, var1, respawnData) -> Component.translatable(
+         "commands.spawnpoint.success.multiple",
+         respawnData.pos().getX(),
+         respawnData.pos().getY(),
+         respawnData.pos().getZ(),
+         respawnData.yaw(),
+         respawnData.pitch(),
+         Component.translationArg(respawnData.dimension().identifier()),
+         playerCount
+      )
+   );
+
    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
          (LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("spawnpoint")
-                  .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
+                  .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
                .executes(
                   c -> setSpawn(
                      (CommandSourceStack)c.getSource(),
@@ -70,31 +95,20 @@ public class SetSpawnCommand {
       );
    }
 
-   private static int setSpawn(final CommandSourceStack source, final Collection<ServerPlayer> targets, final BlockPos pos, final Coordinates rotation) {
+   private static int setSpawn(final CommandSourceStack source, final Collection<ServerPlayer> targets, final BlockPos pos, final Coordinates rotation) throws CommandSyntaxException {
+      CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
       ResourceKey<Level> dimension = source.getLevel().dimension();
       Vec2 rotationVector = rotation.getRotation(source);
       float yaw = Mth.wrapDegrees(rotationVector.y);
-      float pitch = Mth.clamp(rotationVector.x, -90.0F, 90.0F);
+      float pitch = Math.clamp(rotationVector.x, -90.0F, 90.0F);
+      LevelData.RespawnData respawnData = LevelData.RespawnData.of(dimension, pos, yaw, pitch);
+      ServerPlayer.RespawnConfig respawnConfig = new ServerPlayer.RespawnConfig(respawnData, true);
 
       for (ServerPlayer target : targets) {
-         target.setRespawnPosition(new ServerPlayer.RespawnConfig(LevelData.RespawnData.of(dimension, pos, yaw, pitch), true), false);
+         target.setRespawnPosition(respawnConfig, false);
+         tracker.track(target);
       }
 
-      String dimensionName = dimension.identifier().toString();
-      if (targets.size() == 1) {
-         source.sendSuccess(
-            () -> Component.translatable(
-               "commands.spawnpoint.success.single", pos.getX(), pos.getY(), pos.getZ(), yaw, pitch, dimensionName, targets.iterator().next().getDisplayName()
-            ),
-            true
-         );
-      } else {
-         source.sendSuccess(
-            () -> Component.translatable("commands.spawnpoint.success.multiple", pos.getX(), pos.getY(), pos.getZ(), yaw, pitch, dimensionName, targets.size()),
-            true
-         );
-      }
-
-      return targets.size();
+      return tracker.sendFeedback(source, true, RESPONSE_SET, respawnData);
    }
 }

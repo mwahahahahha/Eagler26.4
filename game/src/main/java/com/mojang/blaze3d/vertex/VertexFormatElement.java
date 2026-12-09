@@ -1,6 +1,6 @@
 package com.mojang.blaze3d.vertex;
 
-import com.mojang.blaze3d.GpuFormat;
+import com.mojang.renderpearl.api.GpuFormat;
 import java.util.Locale;
 
 public record VertexFormatElement(String name, int offset, GpuFormat format) {

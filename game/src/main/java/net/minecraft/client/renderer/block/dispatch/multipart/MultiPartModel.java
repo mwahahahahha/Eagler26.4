@@ -83,7 +83,7 @@ public class MultiPartModel implements BlockStateModel {
          if (selectors.isEmpty()) {
             throw new IllegalArgumentException("Model must have at least one selector");
          } else {
-            return (BlockStateModel)((MultiPartModel.Selector)selectors.getFirst()).model();
+            return selectors.getFirst().model();
          }
       }
 

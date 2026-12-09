@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -27,15 +26,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class SmallDripleafBlock extends DoublePlantBlock implements SimpleWaterloggedBlock, BonemealableBlock {
-   public static final MapCodec<SmallDripleafBlock> CODEC = simpleCodec(SmallDripleafBlock::new);
    private static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
    private static final VoxelShape SHAPE = Block.column(12.0, 0.0, 13.0);
-
-   @Override
-   public MapCodec<SmallDripleafBlock> codec() {
-      return CODEC;
-   }
 
    public SmallDripleafBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -68,13 +61,13 @@ public class SmallDripleafBlock extends DoublePlantBlock implements SimpleWaterl
          BlockState blockState = DoublePlantBlock.copyWaterloggedFrom(
             level, abovePos, this.defaultBlockState().setValue(HALF, DoubleBlockHalf.UPPER).setValue(FACING, state.getValue(FACING))
          );
-         level.setBlock(abovePos, blockState, 3);
+         level.setBlockAndUpdate(abovePos, blockState);
       }
    }
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override
@@ -111,25 +104,33 @@ public class SmallDripleafBlock extends DoublePlantBlock implements SimpleWaterl
       builder.add(HALF, WATERLOGGED, FACING);
    }
 
+   private boolean hasOtherHalf(final LevelReader level, final BlockPos pos, final BlockState state) {
+      DoubleBlockHalf half = state.getValue(HALF);
+      BlockState otherState = level.getBlockState(pos.relative(half.getDirectionToOther()));
+      return otherState.is(this) && otherState.getValue(HALF) == half.getOtherHalf();
+   }
+
    @Override
-   public boolean isValidBonemealTarget(final LevelReader level, final BlockPos pos, final BlockState state) {
+   public boolean isValidBonemealTarget(final LevelReader level, final BlockPos pos, final BlockState state, final BonemealSource source) {
+      return this.hasOtherHalf(level, pos, state);
+   }
+
+   @Override
+   public boolean isBonemealSuccess(final Level level, final RandomSource random, final BlockPos pos, final BlockState state, final BonemealSource source) {
       return true;
    }
 
    @Override
-   public boolean isBonemealSuccess(final Level level, final RandomSource random, final BlockPos pos, final BlockState state) {
-      return true;
-   }
-
-   @Override
-   public void performBonemeal(final ServerLevel level, final RandomSource random, final BlockPos pos, final BlockState state) {
-      if (state.getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.LOWER) {
-         BlockPos above = pos.above();
-         level.setBlock(above, level.getFluidState(above).createLegacyBlock(), 18);
-         BigDripleafBlock.placeWithRandomHeight(level, random, pos, state.getValue(FACING));
-      } else {
-         BlockPos belowPos = pos.below();
-         this.performBonemeal(level, random, belowPos, level.getBlockState(belowPos));
+   public void performBonemeal(final ServerLevel level, final RandomSource random, final BlockPos pos, final BlockState state, final BonemealSource source) {
+      if (this.hasOtherHalf(level, pos, state)) {
+         if (state.getValue(HALF) == DoubleBlockHalf.LOWER) {
+            BlockPos above = pos.above();
+            level.setBlock(above, level.getFluidState(above).createLegacyBlock(), 18);
+            BigDripleafBlock.placeWithRandomHeight(level, random, pos, state.getValue(FACING));
+         } else {
+            BlockPos belowPos = pos.below();
+            this.performBonemeal(level, random, belowPos, level.getBlockState(belowPos), source);
+         }
       }
    }
 

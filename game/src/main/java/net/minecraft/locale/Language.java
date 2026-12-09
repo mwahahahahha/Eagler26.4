@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Map.Entry;
-import java.util.regex.Matcher;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import net.minecraft.network.chat.FormattedText;
@@ -23,6 +22,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.StringDecomposer;
+import net.minecraft.util.Unit;
 import org.slf4j.Logger;
 
 public abstract class Language {
@@ -59,7 +59,8 @@ public abstract class Language {
          @Override
          public FormattedCharSequence getVisualOrder(final FormattedText logicalOrderText) {
             return outputx -> logicalOrderText.visit(
-                  (style, contents) -> StringDecomposer.iterateFormatted(contents, style, outputx) ? Optional.empty() : FormattedText.STOP_ITERATION,
+                  (style, contents) -> StringDecomposer.iterateFormatted(contents, style, output) ? Optional.empty() : FormattedText.STOP_ITERATION,
+                  Unit.INSTANCE,
                   Style.EMPTY
                )
                .isPresent();
@@ -79,29 +80,9 @@ public abstract class Language {
       JsonObject entries = (JsonObject)GSON.fromJson(new InputStreamReader(stream, StandardCharsets.UTF_8), JsonObject.class);
 
       for (Entry<String, JsonElement> entry : entries.entrySet()) {
-         String text = replaceUnsupportedFormats(GsonHelper.convertToString(entry.getValue(), entry.getKey()));
+         String text = UNSUPPORTED_FORMAT_PATTERN.matcher(GsonHelper.convertToString(entry.getValue(), entry.getKey())).replaceAll("%$1s");
          output.accept(entry.getKey(), text);
       }
-   }
-
-   private static String replaceUnsupportedFormats(final String text) {
-      Matcher matcher = UNSUPPORTED_FORMAT_PATTERN.matcher(text);
-      if (!matcher.find()) {
-         return text;
-      }
-      StringBuilder result = new StringBuilder(text.length());
-      int cursor = 0;
-      do {
-         result.append(text, cursor, matcher.start());
-         result.append('%');
-         String argumentIndex = matcher.group(1);
-         if (argumentIndex != null) {
-            result.append(argumentIndex);
-         }
-         result.append('s');
-         cursor = matcher.end();
-      } while (matcher.find());
-      return result.append(text, cursor, text.length()).toString();
    }
 
    public static Language getInstance() {

@@ -3,14 +3,13 @@ package net.minecraft.world.level.levelgen.structure.pools;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.FrontAndTop;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Vec3i;
 import net.minecraft.data.worldgen.Pools;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
@@ -21,32 +20,23 @@ import net.minecraft.world.level.block.entity.JigsawBlockEntity;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.templatesystem.CornerConstraint;
 import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
 public class FeaturePoolElement extends StructurePoolElement {
    public static final MapCodec<FeaturePoolElement> CODEC = RecordCodecBuilder.mapCodec(
-      i -> i.group(PlacedFeature.CODEC.fieldOf("feature").forGetter(e -> e.feature), projectionCodec()).apply(i, FeaturePoolElement::new)
+      i -> i.group(PlacedFeature.CODEC.fieldOf("feature").forGetter(e -> e.feature), projectionCodec(), cornerConstraintCodec())
+         .apply(i, FeaturePoolElement::new)
    );
-   private static final Identifier DEFAULT_JIGSAW_NAME = Identifier.withDefaultNamespace("bottom");
    private final Holder<PlacedFeature> feature;
-   private final CompoundTag defaultJigsawNBT;
 
-   protected FeaturePoolElement(final Holder<PlacedFeature> feature, final StructureTemplatePool.Projection projection) {
-      super(projection);
+   protected FeaturePoolElement(
+      final Holder<PlacedFeature> feature, final StructureTemplatePool.Projection projection, final Optional<CornerConstraint> cornerConstraint
+   ) {
+      super(projection, cornerConstraint);
       this.feature = feature;
-      this.defaultJigsawNBT = this.fillDefaultJigsawNBT();
-   }
-
-   private CompoundTag fillDefaultJigsawNBT() {
-      CompoundTag tag = new CompoundTag();
-      tag.store("name", Identifier.CODEC, DEFAULT_JIGSAW_NAME);
-      tag.putString("final_state", "minecraft:air");
-      tag.store("pool", JigsawBlockEntity.POOL_CODEC, Pools.EMPTY);
-      tag.store("target", Identifier.CODEC, JigsawBlockEntity.EMPTY_ID);
-      tag.store("joint", JigsawBlockEntity.JointType.CODEC, JigsawBlockEntity.JointType.ROLLABLE);
-      return tag;
    }
 
    @Override
@@ -59,12 +49,15 @@ public class FeaturePoolElement extends StructurePoolElement {
       final StructureTemplateManager structureTemplateManager, final BlockPos position, final Rotation rotation, final RandomSource random
    ) {
       return List.of(
-         StructureTemplate.JigsawBlockInfo.of(
-            new StructureTemplate.StructureBlockInfo(
-               position,
-               Blocks.JIGSAW.defaultBlockState().setValue(JigsawBlock.ORIENTATION, FrontAndTop.fromFrontAndTop(Direction.DOWN, Direction.SOUTH)),
-               this.defaultJigsawNBT
-            )
+         new StructureTemplate.JigsawBlockInfo(
+            position,
+            Blocks.JIGSAW.defaultBlockState().setValue(JigsawBlock.ORIENTATION, FrontAndTop.fromFrontAndTop(Direction.DOWN, Direction.SOUTH)),
+            JigsawBlockEntity.JointType.ROLLABLE,
+            null,
+            Pools.EMPTY,
+            JigsawBlockEntity.EMPTY_ID,
+            0,
+            0
          )
       );
    }

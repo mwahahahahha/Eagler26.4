@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -25,7 +24,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class BambooStalkBlock extends Block implements BonemealableBlock {
-   public static final MapCodec<BambooStalkBlock> CODEC = simpleCodec(BambooStalkBlock::new);
    private static final VoxelShape SHAPE_SMALL = Block.column(6.0, 0.0, 16.0);
    private static final VoxelShape SHAPE_LARGE = Block.column(10.0, 0.0, 16.0);
    private static final VoxelShape SHAPE_COLLISION = Block.column(3.0, 0.0, 16.0);
@@ -37,11 +35,6 @@ public class BambooStalkBlock extends Block implements BonemealableBlock {
    public static final int STAGE_DONE_GROWING = 1;
    public static final int AGE_THIN_BAMBOO = 0;
    public static final int AGE_THICK_BAMBOO = 1;
-
-   @Override
-   public MapCodec<BambooStalkBlock> codec() {
-      return CODEC;
-   }
 
    public BambooStalkBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -81,7 +74,7 @@ public class BambooStalkBlock extends Block implements BonemealableBlock {
 
    @Override
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState fluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState fluidState = context.getClickedFluidState();
       if (!fluidState.isEmpty()) {
          return null;
       }
@@ -152,7 +145,7 @@ public class BambooStalkBlock extends Block implements BonemealableBlock {
    }
 
    @Override
-   public boolean isValidBonemealTarget(final LevelReader level, final BlockPos pos, final BlockState state) {
+   public boolean isValidBonemealTarget(final LevelReader level, final BlockPos pos, final BlockState state, final BonemealSource source) {
       int heightAbove = this.getHeightAboveUpToMax(level, pos);
       int heightBelow = this.getHeightBelowUpToMax(level, pos);
       BlockPos growthPos = pos.above(heightAbove + 1);
@@ -163,12 +156,12 @@ public class BambooStalkBlock extends Block implements BonemealableBlock {
    }
 
    @Override
-   public boolean isBonemealSuccess(final Level level, final RandomSource random, final BlockPos pos, final BlockState state) {
+   public boolean isBonemealSuccess(final Level level, final RandomSource random, final BlockPos pos, final BlockState state, final BonemealSource source) {
       return true;
    }
 
    @Override
-   public void performBonemeal(final ServerLevel level, final RandomSource random, final BlockPos pos, final BlockState state) {
+   public void performBonemeal(final ServerLevel level, final RandomSource random, final BlockPos pos, final BlockState state, final BonemealSource source) {
       int heightAbove = this.getHeightAboveUpToMax(level, pos);
       int heightBelow = this.getHeightBelowUpToMax(level, pos);
       int totalHeight = heightAbove + heightBelow + 1;
@@ -199,15 +192,15 @@ public class BambooStalkBlock extends Block implements BonemealableBlock {
          } else if (belowState.is(Blocks.BAMBOO) && belowState.getValue(LEAVES) != BambooLeaves.NONE) {
             leaves = BambooLeaves.LARGE;
             if (twoBelowState.is(Blocks.BAMBOO)) {
-               level.setBlock(pos.below(), belowState.setValue(LEAVES, BambooLeaves.SMALL), 3);
-               level.setBlock(twoBelowPos, twoBelowState.setValue(LEAVES, BambooLeaves.NONE), 3);
+               level.setBlockAndUpdate(pos.below(), belowState.setValue(LEAVES, BambooLeaves.SMALL));
+               level.setBlockAndUpdate(twoBelowPos, twoBelowState.setValue(LEAVES, BambooLeaves.NONE));
             }
          }
       }
 
       int age = state.getValue(AGE) != 1 && !twoBelowState.is(Blocks.BAMBOO) ? 0 : 1;
       int stage = (height < 11 || !(random.nextFloat() < 0.25F)) && height != 15 ? 0 : 1;
-      level.setBlock(pos.above(), this.defaultBlockState().setValue(AGE, age).setValue(LEAVES, leaves).setValue(STAGE, stage), 3);
+      level.setBlockAndUpdate(pos.above(), this.defaultBlockState().setValue(AGE, age).setValue(LEAVES, leaves).setValue(STAGE, stage));
    }
 
    protected int getHeightAboveUpToMax(final BlockGetter level, final BlockPos pos) {

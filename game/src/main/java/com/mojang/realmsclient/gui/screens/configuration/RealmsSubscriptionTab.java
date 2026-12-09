@@ -48,7 +48,6 @@ public class RealmsSubscriptionTab extends GridLayoutTab implements RealmsConfig
    public RealmsSubscriptionTab(
       final RealmsConfigureWorldScreen configurationScreen, final Minecraft minecraft, final RealmsServer serverData, final Subscription subscription
    ) {
-      super(TITLE);
       this.configurationScreen = configurationScreen;
       this.minecraft = minecraft;
       this.serverData = serverData;
@@ -67,7 +66,8 @@ public class RealmsSubscriptionTab extends GridLayoutTab implements RealmsConfig
          Button.builder(
                Component.translatable("mco.configure.world.subscription.extend"),
                button -> ConfirmLinkScreen.confirmLinkNow(
-                  configurationScreen, CommonLinks.extendRealms(serverData.remoteSubscriptionId, minecraft.getUser().getProfileId())
+                  configurationScreen,
+                  CommonLinks.extendRealms(serverData.remoteSubscriptionId, minecraft.getUser().getProfileId(), CommonLinks.ExtensionReference.NONE)
                )
             )
             .bounds(0, 0, 200, 20)

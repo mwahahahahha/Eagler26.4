@@ -2,8 +2,6 @@ package net.minecraft.world.level.material;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
@@ -13,13 +11,12 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class EmptyFluid extends Fluid {
-   @Override
-   public Item getBucket() {
-      return Items.AIR;
+   protected EmptyFluid(final Fluid.Properties properties) {
+      super(properties);
    }
 
    @Override
-   public boolean canBeReplacedWith(final FluidState state, final BlockGetter level, final BlockPos pos, final Fluid other, final Direction direction) {
+   public boolean canBeReplacedWith(final FluidState state, final BlockGetter level, final BlockPos pos, final FluidState other, final Direction direction) {
       return true;
    }
 
@@ -39,11 +36,6 @@ public class EmptyFluid extends Fluid {
    }
 
    @Override
-   protected float getExplosionResistance() {
-      return 0.0F;
-   }
-
-   @Override
    public float getHeight(final FluidState fluidState, final BlockGetter level, final BlockPos pos) {
       return 0.0F;
    }
@@ -60,6 +52,11 @@ public class EmptyFluid extends Fluid {
 
    @Override
    public boolean isSource(final FluidState fluidState) {
+      return false;
+   }
+
+   @Override
+   public boolean isFalling(final FluidState fluidState) {
       return false;
    }
 

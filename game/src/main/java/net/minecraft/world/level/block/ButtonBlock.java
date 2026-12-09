@@ -1,8 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -40,26 +37,13 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class ButtonBlock extends FaceAttachedHorizontalDirectionalBlock {
-   public static final MapCodec<ButtonBlock> CODEC = RecordCodecBuilder.mapCodec(
-      i -> i.group(
-            BlockSetType.CODEC.fieldOf("block_set_type").forGetter(b -> b.type),
-            Codec.intRange(1, 1024).fieldOf("ticks_to_stay_pressed").forGetter(b -> b.ticksToStayPressed),
-            propertiesCodec()
-         )
-         .apply(i, ButtonBlock::new)
-   );
    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
    private final BlockSetType type;
    private final int ticksToStayPressed;
    private final Function<BlockState, VoxelShape> shapes;
 
-   @Override
-   public MapCodec<ButtonBlock> codec() {
-      return CODEC;
-   }
-
    protected ButtonBlock(final BlockSetType type, final int ticksToStayPressed, final BlockBehaviour.Properties properties) {
-      super(properties.sound(type.soundType()));
+      super(properties.sound(type.blockSoundSet()));
       this.type = type;
       this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(POWERED, false).setValue(FACE, AttachFace.WALL));
       this.ticksToStayPressed = ticksToStayPressed;
@@ -106,7 +90,7 @@ public class ButtonBlock extends FaceAttachedHorizontalDirectionalBlock {
    }
 
    public void press(final BlockState state, final Level level, final BlockPos pos, final @Nullable Player player) {
-      level.setBlock(pos, state.setValue(POWERED, true), 3);
+      level.setBlockAndUpdate(pos, state.setValue(POWERED, true));
       this.updateNeighbours(state, level, pos);
       level.scheduleTick(pos, this, this.ticksToStayPressed);
       this.playSound(player, level, pos, true);
@@ -166,14 +150,14 @@ public class ButtonBlock extends FaceAttachedHorizontalDirectionalBlock {
       boolean shouldBePressed = firstArrow != null;
       boolean wasPressed = state.getValue(POWERED);
       if (shouldBePressed != wasPressed) {
-         level.setBlock(pos, state.setValue(POWERED, shouldBePressed), 3);
+         level.setBlockAndUpdate(pos, state.setValue(POWERED, shouldBePressed));
          this.updateNeighbours(state, level, pos);
          this.playSound(null, level, pos, shouldBePressed);
          level.gameEvent(firstArrow, shouldBePressed ? GameEvent.BLOCK_ACTIVATE : GameEvent.BLOCK_DEACTIVATE, pos);
       }
 
       if (shouldBePressed) {
-         level.scheduleTick(new BlockPos(pos), this, this.ticksToStayPressed);
+         level.scheduleTick(pos, this, this.ticksToStayPressed);
       }
    }
 

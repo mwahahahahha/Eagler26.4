@@ -1,10 +1,10 @@
 package net.minecraft.world.level.block.entity;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.Util;
@@ -23,8 +24,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -39,12 +38,11 @@ public class ConduitBlockEntity extends BlockEntity {
    private static final int MIN_ACTIVE_SIZE = 16;
    private static final int MIN_KILL_SIZE = 42;
    private static final int KILL_RANGE = 8;
-   private static final Block[] VALID_BLOCKS = new Block[]{Blocks.PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.SEA_LANTERN, Blocks.DARK_PRISMARINE};
    public int tickCount;
    private float activeRotation;
    private boolean isActive;
    private boolean isHunting;
-   private final List<BlockPos> effectBlocks = Lists.newArrayList();
+   private final List<BlockPos> effectBlocks = new ArrayList<>();
    private @Nullable EntityReference<LivingEntity> destroyTarget;
    private long nextAmbientSoundActivation;
 
@@ -69,7 +67,7 @@ public class ConduitBlockEntity extends BlockEntity {
    }
 
    @Override
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return this.saveCustomOnly(registries);
    }
 
@@ -97,7 +95,7 @@ public class ConduitBlockEntity extends BlockEntity {
          boolean active = updateShape(level, pos, effectBlocks);
          if (active != entity.isActive) {
             SoundEvent event = active ? SoundEvents.CONDUIT_ACTIVATE : SoundEvents.CONDUIT_DEACTIVATE;
-            level.playSound(null, pos, event, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound(null, pos, event, SoundSource.BLOCKS);
          }
 
          entity.isActive = active;
@@ -110,12 +108,12 @@ public class ConduitBlockEntity extends BlockEntity {
 
       if (entity.isActive()) {
          if (gameTime % 80L == 0L) {
-            level.playSound(null, pos, SoundEvents.CONDUIT_AMBIENT, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound(null, pos, SoundEvents.CONDUIT_AMBIENT, SoundSource.BLOCKS);
          }
 
          if (gameTime > entity.nextAmbientSoundActivation) {
             entity.nextAmbientSoundActivation = gameTime + 60L + level.getRandom().nextInt(40);
-            level.playSound(null, pos, SoundEvents.CONDUIT_AMBIENT_SHORT, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound(null, pos, SoundEvents.CONDUIT_AMBIENT_SHORT, SoundSource.BLOCKS);
          }
       }
    }
@@ -147,11 +145,8 @@ public class ConduitBlockEntity extends BlockEntity {
                if ((ax > 1 || ay > 1 || az > 1) && (ox == 0 && (ay == 2 || az == 2) || oy == 0 && (ax == 2 || az == 2) || oz == 0 && (ax == 2 || ay == 2))) {
                   BlockPos testPos = worldPosition.offset(ox, oy, oz);
                   BlockState testBlock = level.getBlockState(testPos);
-
-                  for (Block type : VALID_BLOCKS) {
-                     if (testBlock.is(type)) {
-                        effectBlocks.add(testPos);
-                     }
+                  if (testBlock.is(BlockTags.CONDUIT_EFFECT_BLOCK)) {
+                     effectBlocks.add(testPos);
                   }
                }
             }
@@ -184,7 +179,7 @@ public class ConduitBlockEntity extends BlockEntity {
       EntityReference<LivingEntity> newDestroyTarget = updateDestroyTarget(entity.destroyTarget, level, worldPosition, isActive);
       LivingEntity targetEntity = EntityReference.getLivingEntity(newDestroyTarget, level);
       if (targetEntity != null) {
-         level.playSound(null, targetEntity.getX(), targetEntity.getY(), targetEntity.getZ(), SoundEvents.CONDUIT_ATTACK_TARGET, SoundSource.BLOCKS, 1.0F, 1.0F);
+         level.playSound(null, targetEntity.getX(), targetEntity.getY(), targetEntity.getZ(), SoundEvents.CONDUIT_ATTACK_TARGET, SoundSource.BLOCKS);
          targetEntity.hurtServer(level, level.damageSources().magic(), 4.0F);
       }
 

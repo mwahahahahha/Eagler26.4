@@ -128,7 +128,7 @@ public class BarrelBlockEntity extends RandomizableContainerBlockEntity {
    }
 
    private void updateBlockState(final BlockState state, final boolean isOpen) {
-      this.level.setBlock(this.getBlockPos(), state.setValue(BarrelBlock.OPEN, isOpen), 3);
+      this.level.setBlockAndUpdate(this.getBlockPos(), state.setValue(BarrelBlock.OPEN, isOpen));
    }
 
    private void playSound(final BlockState state, final SoundEvent event) {

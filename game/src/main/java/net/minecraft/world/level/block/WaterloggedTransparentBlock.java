@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -17,13 +16,7 @@ import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
 
 public class WaterloggedTransparentBlock extends TransparentBlock implements SimpleWaterloggedBlock {
-   public static final MapCodec<WaterloggedTransparentBlock> CODEC = simpleCodec(WaterloggedTransparentBlock::new);
    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
-
-   @Override
-   protected MapCodec<? extends WaterloggedTransparentBlock> codec() {
-      return CODEC;
-   }
 
    protected WaterloggedTransparentBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -32,8 +25,8 @@ public class WaterloggedTransparentBlock extends TransparentBlock implements Sim
 
    @Override
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
-      return super.getStateForPlacement(context).setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+      FluidState replacedFluidState = context.getClickedFluidState();
+      return super.getStateForPlacement(context).setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
    }
 
    @Override
@@ -56,7 +49,7 @@ public class WaterloggedTransparentBlock extends TransparentBlock implements Sim
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(true) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override

@@ -1,8 +1,6 @@
 package net.minecraft.world.level.entity;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Queues;
-import com.google.common.collect.Sets;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
@@ -14,10 +12,12 @@ import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.io.Writer;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,7 +32,7 @@ import org.slf4j.Logger;
 
 public class PersistentEntitySectionManager<T extends EntityAccess> implements AutoCloseable {
    private static final Logger LOGGER = LogUtils.getLogger();
-   private final Set<UUID> knownUuids = Sets.newHashSet();
+   private final Set<UUID> knownUuids = new HashSet<>();
    private final LevelCallback<T> callbacks;
    private final EntityPersistentStorage<T> permanentStorage;
    private final EntityLookup<T> visibleEntityStorage;
@@ -41,8 +41,7 @@ public class PersistentEntitySectionManager<T extends EntityAccess> implements A
    private final Long2ObjectMap<Visibility> chunkVisibility = new Long2ObjectOpenHashMap();
    private final Long2ObjectMap<PersistentEntitySectionManager.ChunkLoadStatus> chunkLoadStatuses = new Long2ObjectOpenHashMap();
    private final LongSet chunksToUnload = new LongOpenHashSet();
-   private final Queue<ChunkEntities<T>> loadingInbox = Queues.newConcurrentLinkedQueue();
-   private final Queue<Long> failedLoadInbox = Queues.newConcurrentLinkedQueue();
+   private final Queue<ChunkEntities<T>> loadingInbox = new ConcurrentLinkedQueue<>();
 
    public PersistentEntitySectionManager(final Class<T> entityClass, final LevelCallback<T> callbacks, final EntityPersistentStorage<T> permanentStorage) {
       this.visibleEntityStorage = new EntityLookup<>();
@@ -187,12 +186,6 @@ public class PersistentEntitySectionManager<T extends EntityAccess> implements A
          .getExistingSectionsInChunk(chunkPos)
          .flatMap(section -> section.getEntities().filter(EntityAccess::shouldBeSaved))
          .collect(Collectors.toList());
-      if (chunkLoadStatus == PersistentEntitySectionManager.ChunkLoadStatus.FAILED) {
-         // The durable entity blob was not decoded. Do not replace it with an empty list (or
-         // a partial runtime view) on autosave/unload; just unload any transient live entities.
-         rootEntitiesToSave.forEach(savedEntityVisitor);
-         return true;
-      }
       if (rootEntitiesToSave.isEmpty()) {
          if (chunkLoadStatus == PersistentEntitySectionManager.ChunkLoadStatus.LOADED) {
             this.permanentStorage.storeEntities(new ChunkEntities<>(ChunkPos.unpack(chunkPos), ImmutableList.of()));
@@ -214,10 +207,6 @@ public class PersistentEntitySectionManager<T extends EntityAccess> implements A
       ChunkPos pos = ChunkPos.unpack(chunkKey);
       this.permanentStorage.loadEntities(pos).thenAccept(this.loadingInbox::add).exceptionally(t -> {
          LOGGER.error("Failed to read chunk {}", pos, t);
-         // Advance past PENDING so world entry cannot hang, but keep a distinct FAILED state.
-         // Treating this as a successfully-loaded empty chunk made the next autosave delete the
-         // original valid entity blob, turning a transient TeaVM decode failure into data loss.
-         this.failedLoadInbox.add(chunkKey);
          return null;
       });
    }
@@ -246,10 +235,6 @@ public class PersistentEntitySectionManager<T extends EntityAccess> implements A
       while ((loadedChunk = this.loadingInbox.poll()) != null) {
          loadedChunk.getEntities().forEach(e -> this.addEntity((T)e, true));
          this.chunkLoadStatuses.put(loadedChunk.getPos().pack(), PersistentEntitySectionManager.ChunkLoadStatus.LOADED);
-      }
-      Long failedChunk;
-      while ((failedChunk = this.failedLoadInbox.poll()) != null) {
-         this.chunkLoadStatuses.put(failedChunk.longValue(), PersistentEntitySectionManager.ChunkLoadStatus.FAILED);
       }
    }
 
@@ -321,9 +306,7 @@ public class PersistentEntitySectionManager<T extends EntityAccess> implements A
    }
 
    public boolean areEntitiesLoaded(final long chunkKey) {
-      PersistentEntitySectionManager.ChunkLoadStatus status = this.chunkLoadStatuses.get(chunkKey);
-      return status == PersistentEntitySectionManager.ChunkLoadStatus.LOADED
-         || status == PersistentEntitySectionManager.ChunkLoadStatus.FAILED;
+      return this.chunkLoadStatuses.get(chunkKey) == PersistentEntitySectionManager.ChunkLoadStatus.LOADED;
    }
 
    public void dumpSections(final Writer output) throws IOException {
@@ -472,7 +455,6 @@ public class PersistentEntitySectionManager<T extends EntityAccess> implements A
    private enum ChunkLoadStatus {
       FRESH,
       PENDING,
-      LOADED,
-      FAILED;
+      LOADED;
    }
 }

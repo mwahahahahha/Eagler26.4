@@ -1,23 +1,24 @@
 package net.minecraft.server.commands;
 
-import com.google.common.collect.Maps;
-import com.google.common.collect.Sets;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.exceptions.Dynamic4CommandExceptionType;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.coordinates.Vec2Argument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -47,25 +48,26 @@ public class SpreadPlayersCommand {
 
    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
-         (LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("spreadplayers").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
+         (LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("spreadplayers")
+               .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
             .then(
                Commands.argument("center", Vec2Argument.vec2())
                   .then(
-                     Commands.argument("spreadDistance", FloatArgumentType.floatArg(0.0F))
+                     Commands.argument("spreadDistance", FloatArgument.floatArg(0.0F))
                         .then(
-                           ((RequiredArgumentBuilder)Commands.argument("maxRange", FloatArgumentType.floatArg(1.0F))
+                           ((RequiredArgumentBuilder)Commands.argument("maxRange", FloatArgument.floatArg(1.0F))
                                  .then(
-                                    Commands.argument("respectTeams", BoolArgumentType.bool())
+                                    Commands.argument("respectTeams", BooleanArgument.bool())
                                        .then(
                                           Commands.argument("targets", EntityArgument.entities())
                                              .executes(
                                                 c -> spreadPlayers(
                                                    (CommandSourceStack)c.getSource(),
                                                    Vec2Argument.getVec2(c, "center"),
-                                                   FloatArgumentType.getFloat(c, "spreadDistance"),
-                                                   FloatArgumentType.getFloat(c, "maxRange"),
+                                                   FloatArgument.getFloat(c, "spreadDistance"),
+                                                   FloatArgument.getFloat(c, "maxRange"),
                                                    ((CommandSourceStack)c.getSource()).getLevel().getMaxY() + 1,
-                                                   BoolArgumentType.getBool(c, "respectTeams"),
+                                                   BooleanArgument.getBool(c, "respectTeams"),
                                                    EntityArgument.getEntities(c, "targets")
                                                 )
                                              )
@@ -74,19 +76,19 @@ public class SpreadPlayersCommand {
                               .then(
                                  Commands.literal("under")
                                     .then(
-                                       Commands.argument("maxHeight", IntegerArgumentType.integer())
+                                       Commands.argument("maxHeight", IntegerArgument.integer())
                                           .then(
-                                             Commands.argument("respectTeams", BoolArgumentType.bool())
+                                             Commands.argument("respectTeams", BooleanArgument.bool())
                                                 .then(
                                                    Commands.argument("targets", EntityArgument.entities())
                                                       .executes(
                                                          c -> spreadPlayers(
                                                             (CommandSourceStack)c.getSource(),
                                                             Vec2Argument.getVec2(c, "center"),
-                                                            FloatArgumentType.getFloat(c, "spreadDistance"),
-                                                            FloatArgumentType.getFloat(c, "maxRange"),
-                                                            IntegerArgumentType.getInteger(c, "maxHeight"),
-                                                            BoolArgumentType.getBool(c, "respectTeams"),
+                                                            FloatArgument.getFloat(c, "spreadDistance"),
+                                                            FloatArgument.getFloat(c, "maxRange"),
+                                                            IntegerArgument.getInteger(c, "maxHeight"),
+                                                            BooleanArgument.getBool(c, "respectTeams"),
                                                             EntityArgument.getEntities(c, "targets")
                                                          )
                                                       )
@@ -139,7 +141,7 @@ public class SpreadPlayersCommand {
    }
 
    private static int getNumberOfTeams(final Collection<? extends Entity> players) {
-      Set<Team> teams = Sets.newHashSet();
+      Set<Team> teams = new HashSet<>();
 
       for (Entity player : players) {
          if (player instanceof Player) {
@@ -242,7 +244,7 @@ public class SpreadPlayersCommand {
    ) {
       double avgDistance = 0.0;
       int positionIndex = 0;
-      Map<Team, SpreadPlayersCommand.Position> teamPositions = Maps.newHashMap();
+      Map<Team, SpreadPlayersCommand.Position> teamPositions = new HashMap<>();
 
       for (Entity entity : entities) {
          SpreadPlayersCommand.Position position;
@@ -365,7 +367,7 @@ public class SpreadPlayersCommand {
       public boolean isSafe(final BlockGetter level, final int maxHeight) {
          BlockPos pos = BlockPos.containing(this.x, this.getSpawnY(level, maxHeight) - 1, this.z);
          BlockState state = level.getBlockState(pos);
-         return pos.getY() < maxHeight && !state.liquid() && !state.is(BlockTags.FIRE);
+         return pos.getY() < maxHeight && !state.liquid() && state.is(BlockTags.ENTITIES_CAN_TELEPORT_TO);
       }
 
       public void randomize(final RandomSource random, final double minX, final double minZ, final double maxX, final double maxZ) {

@@ -6,15 +6,21 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Set;
 import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 
-public record EnchantmentActiveCheck(boolean active) implements LootItemCondition {
+public record EnchantmentActiveCheck(boolean active) implements LootItemCondition, LootItemCondition.ContextUser {
    public static final MapCodec<EnchantmentActiveCheck> MAP_CODEC = RecordCodecBuilder.mapCodec(
       i -> i.group(Codec.BOOL.fieldOf("active").forGetter(EnchantmentActiveCheck::active)).apply(i, EnchantmentActiveCheck::new)
    );
 
    public boolean test(final LootContext lootContext) {
-      return lootContext.getParameter(LootContextParams.ENCHANTMENT_ACTIVE) == this.active;
+      Boolean value = lootContext.getOptional(LootContextParams.ENCHANTMENT_ACTIVE);
+      return value != null && value == this.active;
+   }
+
+   @Override
+   public void validate(final ValidationContext context) {
    }
 
    @Override
@@ -23,7 +29,7 @@ public record EnchantmentActiveCheck(boolean active) implements LootItemConditio
    }
 
    @Override
-   public Set<ContextKey<?>> getReferencedContextParams() {
+   public Set<ContextKey<?>> requiredContextParams() {
       return Set.of(LootContextParams.ENCHANTMENT_ACTIVE);
    }
 

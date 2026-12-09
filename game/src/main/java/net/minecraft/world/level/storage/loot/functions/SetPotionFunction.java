@@ -2,13 +2,14 @@ package net.minecraft.world.level.storage.loot.functions;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public class SetPotionFunction extends LootItemConditionalFunction {
@@ -17,14 +18,18 @@ public class SetPotionFunction extends LootItemConditionalFunction {
    );
    private final Holder<Potion> potion;
 
-   private SetPotionFunction(final List<LootItemCondition> predicates, final Holder<Potion> potion) {
-      super(predicates);
+   private SetPotionFunction(final Optional<Holder<LootItemCondition>> condition, final Holder<Potion> potion) {
+      super(condition);
       this.potion = potion;
    }
 
    @Override
    public MapCodec<SetPotionFunction> codec() {
       return MAP_CODEC;
+   }
+
+   @Override
+   protected void validateCustom(final ValidationContext context) {
    }
 
    @Override

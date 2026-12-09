@@ -6,9 +6,11 @@ import com.mojang.blaze3d.font.GlyphProvider;
 import com.mojang.blaze3d.font.UnbakedGlyph;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.datafixers.util.Either;
 import com.mojang.logging.LogUtils;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
@@ -131,7 +133,7 @@ public class BitmapProvider implements GlyphProvider {
          Identifier texture = this.file.withPrefix("textures/");
 
          try (InputStream resource = resourceManager.open(texture)) {
-            NativeImage image = NativeImage.read(NativeImage.Format.RGBA, resource);
+            NativeImage image = NativeImage.read(resource);
             int w = image.getWidth();
             int h = image.getHeight();
             int glyphWidth = w / this.codepointGrid[0].length;

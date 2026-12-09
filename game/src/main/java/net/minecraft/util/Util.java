@@ -4,14 +4,12 @@ import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Iterators;
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.ImmutableList.Builder;
 import com.google.common.escape.Escaper;
 import com.google.common.escape.Escapers;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.mojang.datafixers.DataFixUtils;
-import com.mojang.datafixers.Typed;
 import com.mojang.datafixers.DSL.TypeReference;
 import com.mojang.datafixers.types.Type;
 import com.mojang.datafixers.util.Pair;
@@ -19,7 +17,6 @@ import com.mojang.jtracy.TracyClient;
 import com.mojang.jtracy.Zone;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.Dynamic;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -29,7 +26,6 @@ import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceImmutableList;
 import it.unimi.dsi.fastutil.objects.ReferenceList;
-import java.io.File;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
@@ -40,12 +36,13 @@ import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.spi.FileSystemProvider;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HexFormat;
@@ -76,7 +73,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
-import java.util.function.UnaryOperator;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -110,6 +106,7 @@ public class Util {
    public static final int LINEAR_LOOKUP_THRESHOLD = 8;
    private static final Set<String> ALLOWED_UNTRUSTED_LINK_PROTOCOLS = Set.of("http", "https");
    public static final long NANOS_PER_MILLI = 1000000L;
+   public static final long MILLIS_PER_SECOND = 1000L;
    private static TimeSource.NanoTimeSource timeSource = System::nanoTime;
    private static final TimeSource.NanoTimeSource INDIRECT_TIME_SOURCE = () -> timeSource.getAsLong();
    public static final Ticker TICKER = new Ticker() {
@@ -147,14 +144,13 @@ public class Util {
 
       escaper.addEscape('\\', "\\\\");
    }).build();
-   private static Consumer<String> thePauser = msg -> {};
 
    public static <K, V> Collector<Entry<? extends K, ? extends V>, ?, Map<K, V>> toMap() {
       return Collectors.toMap(Entry::getKey, Entry::getValue);
    }
 
    public static <T> Collector<T, ?, List<T>> toMutableList() {
-      return Collectors.toCollection(Lists::newArrayList);
+      return Collectors.toCollection(ArrayList::new);
    }
 
    public static <T extends Comparable<T>> String getPropertyName(final Property<T> key, final Object value) {
@@ -188,6 +184,10 @@ public class Util {
 
    public static long getEpochMillis() {
       return Instant.now().toEpochMilli();
+   }
+
+   public static long toMillis(final double seconds) {
+      return Mth.floor(seconds * 1000.0);
    }
 
    public static String getFilenameFormattedDateTime() {
@@ -230,7 +230,7 @@ public class Util {
    }
 
    public static int maxAllowedExecutorThreads() {
-      return Mth.clamp(Runtime.getRuntime().availableProcessors() - 1, 1, getMaxThreads());
+      return Math.clamp(Runtime.getRuntime().availableProcessors() - 1, 1, getMaxThreads());
    }
 
    private static int getMaxThreads() {
@@ -287,7 +287,7 @@ public class Util {
    }
 
    private static void onThreadException(final Thread thread, Throwable throwable) {
-      pauseInIde(throwable);
+      DevUtil.pauseInIde(throwable);
       if (throwable instanceof CompletionException) {
          throwable = throwable.getCause();
       }
@@ -318,7 +318,7 @@ public class Util {
             .getChoiceType(reference, name);
       } catch (IllegalArgumentException e) {
          LOGGER.error("No data fixer registered for {}", name);
-         if (SharedConstants.IS_RUNNING_IN_IDE) {
+         if (DevUtil.IS_RUNNING_IN_IDE) {
             throw e;
          }
       }
@@ -327,13 +327,13 @@ public class Util {
    }
 
    public static void runNamed(final Runnable runnable, final String name) {
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
+      if (DevUtil.IS_RUNNING_IN_IDE) {
          Thread thread = Thread.currentThread();
          String oldName = thread.getName();
          thread.setName(name);
 
          try {
-            Zone ignored = TracyClient.beginZone(name, SharedConstants.IS_RUNNING_IN_IDE);
+            Zone ignored = TracyClient.beginZone(name, DevUtil.IS_RUNNING_IN_IDE);
 
             try {
                runnable.run();
@@ -356,7 +356,7 @@ public class Util {
             thread.setName(oldName);
          }
       } else {
-         Zone ignored = TracyClient.beginZone(name, SharedConstants.IS_RUNNING_IN_IDE);
+         Zone ignored = TracyClient.beginZone(name, DevUtil.IS_RUNNING_IN_IDE);
 
          try {
             runnable.run();
@@ -591,11 +591,6 @@ public class Util {
       }
    }
 
-   public static boolean isAarch64() {
-      String arch = System.getProperty("os.arch").toLowerCase(Locale.ROOT);
-      return arch.equals("aarch64");
-   }
-
    public static URI parseAndValidateUntrustedUri(final String uri) throws URISyntaxException {
       URI parsedUri = new URI(uri);
       String scheme = parsedUri.getScheme();
@@ -687,7 +682,7 @@ public class Util {
       }
 
       if (futures.size() == 1) {
-         return ((CompletableFuture)futures.getFirst()).thenApply(ObjectLists::singleton);
+         return futures.getFirst().thenApply(ObjectLists::singleton);
       }
 
       CompletableFuture<Void> all = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
@@ -776,42 +771,6 @@ public class Util {
          };
       } else {
          return task;
-      }
-   }
-
-   public static void logAndPauseIfInIde(final String message) {
-      LOGGER.error(message);
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
-         doPause(message);
-      }
-   }
-
-   public static void logAndPauseIfInIde(final String message, final Throwable throwable) {
-      LOGGER.error(message, throwable);
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
-         doPause(message);
-      }
-   }
-
-   public static <T extends Throwable> T pauseInIde(final T t) {
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
-         LOGGER.error("Trying to throw a fatal exception, pausing in IDE", t);
-         doPause(t.getMessage());
-      }
-
-      return t;
-   }
-
-   public static void setPause(final Consumer<String> pauseFunction) {
-      thePauser = pauseFunction;
-   }
-
-   private static void doPause(final String message) {
-      Instant preLog = Instant.now();
-      LOGGER.warn("Did you remember to set a breakpoint here?");
-      boolean dontBotherWithPause = Duration.between(preLog, Instant.now()).toMillis() > 500L;
-      if (!dontBotherWithPause) {
-         thePauser.accept(message);
       }
    }
 
@@ -1177,29 +1136,6 @@ public class Util {
       return lookup;
    }
 
-   public static <A, B> Typed<B> writeAndReadTypedOrThrow(final Typed<A> typed, final Type<B> newType, final UnaryOperator<Dynamic<?>> function) {
-      Dynamic<?> dynamic = (Dynamic<?>)typed.write().getOrThrow();
-      return readTypedOrThrow(newType, function.apply(dynamic), true);
-   }
-
-   public static <T> Typed<T> readTypedOrThrow(final Type<T> type, final Dynamic<?> dynamic) {
-      return readTypedOrThrow(type, dynamic, false);
-   }
-
-   public static <T> Typed<T> readTypedOrThrow(final Type<T> type, final Dynamic<?> dynamic, final boolean acceptPartial) {
-      DataResult<Typed<T>> result = type.readTyped(dynamic).map(Pair::getFirst);
-
-      try {
-         return acceptPartial ? (Typed)result.getPartialOrThrow(IllegalStateException::new) : (Typed)result.getOrThrow(IllegalStateException::new);
-      } catch (IllegalStateException e) {
-         CrashReport report = CrashReport.forThrowable(e, "Reading type");
-         CrashReportCategory category = report.addCategory("Info");
-         category.setDetail("Data", dynamic);
-         category.setDetail("Type", type);
-         throw new ReportedException(report);
-      }
-   }
-
    public static <T> List<T> copyAndAdd(final List<T> list, final T element) {
       return ImmutableList.<T>builderWithExpectedSize(list.size() + 1).addAll(list).add(element).build();
    }
@@ -1212,24 +1148,24 @@ public class Util {
       return ImmutableList.<T>builderWithExpectedSize(list.size() + 1).add(element).addAll(list).build();
    }
 
-   public static <T> List<T> join(final List<T> first, final List<T> second) {
+   public static <T> List<T> join(final Collection<T> first, final Collection<T> second) {
       Builder<T> builder = ImmutableList.builderWithExpectedSize(first.size() + second.size());
       builder.addAll(first);
       builder.addAll(second);
       return builder.build();
    }
 
-   public static <T> List<T> join(final List<T>... lists) {
+   public static <T> List<T> join(final Collection<T>... collections) {
       int size = 0;
 
-      for (List<T> list : lists) {
-         size += list.size();
+      for (Collection<T> collection : collections) {
+         size += collection.size();
       }
 
       Builder<T> builder = ImmutableList.builderWithExpectedSize(size);
 
-      for (List<T> list : lists) {
-         builder.addAll(list);
+      for (Collection<T> collection : collections) {
+         builder.addAll(collection);
       }
 
       return builder.build();
@@ -1242,60 +1178,14 @@ public class Util {
    public enum OS {
       LINUX("linux"),
       SOLARIS("solaris"),
-      WINDOWS("windows") {
-         @Override
-         protected String[] getOpenUriArguments(final URI uri) {
-            return new String[]{"rundll32", "url.dll,FileProtocolHandler", uri.toString()};
-         }
-      },
-      OSX("mac") {
-         @Override
-         protected String[] getOpenUriArguments(final URI uri) {
-            return new String[]{"open", uri.toString()};
-         }
-      },
+      WINDOWS("windows"),
+      OSX("mac"),
       UNKNOWN("unknown");
 
       private final String telemetryName;
 
       OS(final String telemetryName) {
          this.telemetryName = telemetryName;
-      }
-
-      public void openUri(final URI uri) {
-         try {
-            Process process = Runtime.getRuntime().exec(this.getOpenUriArguments(uri));
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            process.getOutputStream().close();
-         } catch (IOException e) {
-            Util.LOGGER.error("Couldn't open location '{}'", uri, e);
-         }
-      }
-
-      public void openFile(final File file) {
-         this.openUri(file.toURI());
-      }
-
-      public void openPath(final Path path) {
-         this.openUri(path.toUri());
-      }
-
-      protected String[] getOpenUriArguments(final URI uri) {
-         String string = uri.toString();
-         if ("file".equals(uri.getScheme())) {
-            string = string.replace("file:", "file://");
-         }
-
-         return new String[]{"xdg-open", string};
-      }
-
-      public void openUri(final String uri) {
-         try {
-            this.openUri(new URI(uri));
-         } catch (URISyntaxException | IllegalArgumentException e) {
-            Util.LOGGER.error("Couldn't open uri '{}'", uri, e);
-         }
       }
 
       public String telemetryName() {

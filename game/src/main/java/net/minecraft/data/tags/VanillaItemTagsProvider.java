@@ -11,8 +11,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.ColorCollection;
-import net.minecraft.world.level.block.WeatheringCopperCollection;
 
 public class VanillaItemTagsProvider extends TagsProvider<Item> {
    public VanillaItemTagsProvider(final PackOutput output, final CompletableFuture<HolderLookup.Provider> lookupProvider) {
@@ -31,7 +29,7 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
    @Override
    protected void addTags(final HolderLookup.Provider registries) {
       new VanillaBlockItemTagsProvider(tagId -> BlockItemTagsProvider.wrapForItems(this.tag(tagId.item()))).run();
-      this.tag(ItemTags.BANNERS).addAll(toIds(BlockItemIds.BANNER));
+      this.tag(ItemTags.BANNERS).addAllBlockItems(BlockItemIds.BANNER);
       this.tag(ItemTags.BOATS)
          .add(
             ItemIds.OAK_BOAT,
@@ -43,7 +41,8 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
             ItemIds.PALE_OAK_BOAT,
             ItemIds.MANGROVE_BOAT,
             ItemIds.BAMBOO_RAFT,
-            ItemIds.CHERRY_BOAT
+            ItemIds.CHERRY_BOAT,
+            ItemIds.POPLAR_BOAT
          )
          .addTag(ItemTags.CHEST_BOATS);
       this.tag(ItemTags.BUNDLES).add(ItemIds.BUNDLE).addAll(ItemIds.DYED_BUNDLE);
@@ -58,7 +57,8 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
             ItemIds.PALE_OAK_CHEST_BOAT,
             ItemIds.MANGROVE_CHEST_BOAT,
             ItemIds.BAMBOO_CHEST_RAFT,
-            ItemIds.CHERRY_CHEST_BOAT
+            ItemIds.CHERRY_CHEST_BOAT,
+            ItemIds.POPLAR_CHEST_BOAT
          );
       this.tag(ItemTags.EGGS).add(ItemIds.EGG, ItemIds.BLUE_EGG, ItemIds.BROWN_EGG);
       this.tag(ItemTags.FISHES).add(ItemIds.COD, ItemIds.COOKED_COD, ItemIds.SALMON, ItemIds.COOKED_SALMON, ItemIds.PUFFERFISH, ItemIds.TROPICAL_FISH);
@@ -116,7 +116,7 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
       this.tag(ItemTags.PIGLIN_SAFE_ARMOR).add(ItemIds.GOLDEN_HELMET, ItemIds.GOLDEN_CHESTPLATE, ItemIds.GOLDEN_LEGGINGS, ItemIds.GOLDEN_BOOTS);
       this.tag(ItemTags.FOX_FOOD).add(BlockItemIds.SWEET_BERRY_CROP, BlockItemIds.GLOW_BERRY_CROP);
       this.tag(ItemTags.DUPLICATES_ALLAYS).add(ItemIds.AMETHYST_SHARD);
-      this.tag(ItemTags.BREWING_FUEL).add(ItemIds.BLAZE_POWDER);
+      this.tag(ItemTags.CUSHIONS).addAll(ItemIds.CUSHION);
       this.tag(ItemTags.NON_FLAMMABLE_WOOD)
          .add(
             BlockItemIds.WARPED_STEM,
@@ -183,6 +183,27 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
             ItemIds.COPPER_PICKAXE
          );
       this.tag(ItemTags.COMPASSES).add(ItemIds.COMPASS).add(ItemIds.RECOVERY_COMPASS);
+      this.tag(ItemTags.CLONABLE_MAPS)
+         .add(
+            ItemIds.FILLED_MAP,
+            ItemIds.OCEAN_MONUMENT_MAP,
+            ItemIds.WOODLAND_MANSION_MAP,
+            ItemIds.BURIED_TRIAL_CHAMBERS_MAP,
+            ItemIds.JUNGLE_PYRAMID_MAP,
+            ItemIds.SWAMP_HUT_MAP,
+            ItemIds.DESERT_VILLAGE_MAP,
+            ItemIds.PLAINS_VILLAGE_MAP,
+            ItemIds.SAVANNA_VILLAGE_MAP,
+            ItemIds.SNOWY_VILLAGE_MAP,
+            ItemIds.TAIGA_VILLAGE_MAP,
+            ItemIds.BURIED_TREASURE_MAP,
+            ItemIds.BURIED_ANCIENT_CITY_MAP,
+            ItemIds.BURIED_MINESHAFT_MAP,
+            ItemIds.DESERT_PYRAMID_MAP,
+            ItemIds.ABANDONED_CAMP_MAP,
+            ItemIds.WARM_OCEAN_RUINS_MAP
+         );
+      this.tag(ItemTags.EXTENDABLE_MAPS).add(ItemIds.FILLED_MAP);
       this.tag(ItemTags.CREEPER_IGNITERS).add(ItemIds.FLINT_AND_STEEL).add(ItemIds.FIRE_CHARGE);
       this.tag(ItemTags.SWORDS)
          .add(ItemIds.DIAMOND_SWORD)
@@ -244,9 +265,11 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
          .add(ItemIds.MACE);
       this.tag(ItemTags.SKELETON_PREFERRED_WEAPONS).add(ItemIds.BOW);
       this.tag(ItemTags.DROWNED_PREFERRED_WEAPONS).add(ItemIds.TRIDENT);
+      this.tag(ItemTags.FROSTBITE_PREFERRED_WEAPONS).add(ItemIds.ICE_BALL);
       this.tag(ItemTags.PIGLIN_PREFERRED_WEAPONS).add(ItemIds.CROSSBOW, ItemIds.GOLDEN_SPEAR);
       this.tag(ItemTags.PILLAGER_PREFERRED_WEAPONS).add(ItemIds.CROSSBOW);
       this.tag(ItemTags.WITHER_SKELETON_DISLIKED_WEAPONS).add(ItemIds.BOW).add(ItemIds.CROSSBOW);
+      this.tag(ItemTags.KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE).add(ItemIds.SNOWBALL);
       this.tag(ItemTags.DECORATED_POT_SHERDS)
          .add(
             ItemIds.ANGLER_POTTERY_SHERD,
@@ -314,16 +337,6 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
             ItemIds.DIAMOND_HELMET,
             ItemIds.NETHERITE_HELMET,
             ItemIds.TURTLE_HELMET
-         );
-      this.tag(ItemTags.SKULLS)
-         .add(
-            BlockItemIds.PLAYER_HEAD,
-            BlockItemIds.CREEPER_HEAD,
-            BlockItemIds.ZOMBIE_HEAD,
-            BlockItemIds.SKELETON_SKULL,
-            BlockItemIds.WITHER_SKELETON_SKULL,
-            BlockItemIds.DRAGON_HEAD,
-            BlockItemIds.PIGLIN_HEAD
          );
       this.tag(ItemTags.TRIMMABLE_ARMOR).addTag(ItemTags.FOOT_ARMOR).addTag(ItemTags.LEG_ARMOR).addTag(ItemTags.CHEST_ARMOR).addTag(ItemTags.HEAD_ARMOR);
       this.tag(ItemTags.TRIM_MATERIALS)
@@ -499,13 +512,14 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
       this.tag(ItemTags.GAZE_DISGUISE_EQUIPMENT).add(new BlockItemId[]{BlockItemIds.CARVED_PUMPKIN});
       this.tag(ItemTags.SHEARABLE_FROM_COPPER_GOLEM).add(new BlockItemId[]{BlockItemIds.POPPY});
       this.tag(ItemTags.METAL_NUGGETS).add(ItemIds.COPPER_NUGGET, ItemIds.IRON_NUGGET, ItemIds.GOLD_NUGGET);
+      this.tag(ItemTags.MUSHROOMS).add(BlockItemIds.BROWN_MUSHROOM, BlockItemIds.RED_MUSHROOM, BlockItemIds.SHELF_MUSHROOM);
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_BOUNCY)
          .addTag(ItemTags.PLANKS)
          .add(new BlockItemId[]{BlockItemIds.BAMBOO_MOSAIC})
          .addTag(ItemTags.LOGS)
          .addTag(ItemTags.BAMBOO_BLOCKS);
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_SLOW_BOUNCY)
-         .add(BlockItemIds.AMETHYST_BLOCK, BlockItemIds.ANDESITE, BlockItemIds.BASALT, BlockItemIds.BLACKSTONE, BlockItemIds.BRICKS, BlockItemIds.CALCITE)
+         .add(BlockItemIds.AMETHYST_BLOCK, BlockItemIds.ANDESITE, BlockItemIds.BASALT, BlockItemIds.BLACKSTONE, BlockItemIds.BRICKS)
          .add(
             BlockItemIds.CHISELED_CINNABAR,
             BlockItemIds.CHISELED_DEEPSLATE,
@@ -594,7 +608,9 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
          .addTag(ItemTags.DIAMOND_ORES)
          .addTag(ItemTags.EMERALD_ORES)
          .addTag(ItemTags.TERRACOTTA)
-         .addTag(ItemTags.GLAZED_TERRACOTTA);
+         .addTag(ItemTags.GLAZED_TERRACOTTA)
+         .add(BlockItemIds.CALCITE, BlockItemIds.CALCITE_PILLAR, BlockItemIds.POLISHED_CALCITE, BlockItemIds.POLISHED_CALCITE_BRICKS)
+         .add(new BlockItemId[]{BlockItemIds.CHISELED_SOULSHALE});
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_REGULAR)
          .addTag(ItemTags.CONCRETE_POWDERS)
          .add(BlockItemIds.MUD, BlockItemIds.MUDDY_MANGROVE_ROOTS, BlockItemIds.PACKED_MUD)
@@ -607,10 +623,10 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
          .addTag(ItemTags.IRON_ORES)
          .addTag(ItemTags.COPPER_ORES)
          .add(BlockItemIds.NETHERITE_BLOCK, BlockItemIds.ANCIENT_DEBRIS)
-         .addAll(toIds(BlockItemIds.COPPER_BLOCK))
-         .addAll(toIds(BlockItemIds.COPPER_BULB))
-         .addAll(toIds(BlockItemIds.CUT_COPPER))
-         .addAll(toIds(BlockItemIds.CHISELED_COPPER));
+         .addAllBlockItems(BlockItemIds.COPPER_BLOCK)
+         .addAllBlockItems(BlockItemIds.COPPER_BULB)
+         .addAllBlockItems(BlockItemIds.CUT_COPPER)
+         .addAllBlockItems(BlockItemIds.CHISELED_COPPER);
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_FAST_FLAT)
          .add(
             BlockItemIds.TUBE_CORAL_BLOCK,
@@ -632,7 +648,8 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
          .add(BlockItemIds.MELON, BlockItemIds.HAY_BLOCK, BlockItemIds.PUMPKIN, BlockItemIds.CARVED_PUMPKIN, BlockItemIds.JACK_O_LANTERN)
          .add(BlockItemIds.OCHRE_FROGLIGHT, BlockItemIds.PEARLESCENT_FROGLIGHT, BlockItemIds.VERDANT_FROGLIGHT);
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_LIGHT).addTag(ItemTags.WOOL);
-      this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_FAST_SLIDING).add(BlockItemIds.BLUE_ICE, BlockItemIds.PACKED_ICE, BlockItemIds.SNOW_BLOCK);
+      this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_FAST_SLIDING)
+         .add(BlockItemIds.PACKED_ICE, BlockItemIds.PACKED_ICE_BRICKS, BlockItemIds.CHISELED_PACKED_ICE, BlockItemIds.SNOW_BLOCK, BlockItemIds.SNOW_BRICKS);
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_SLOW_SLIDING)
          .add(BlockItemIds.BROWN_MUSHROOM_BLOCK, BlockItemIds.RED_MUSHROOM_BLOCK, BlockItemIds.MUSHROOM_STEM, BlockItemIds.MYCELIUM)
          .addTag(ItemTags.WART_BLOCKS)
@@ -641,6 +658,7 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_HIGH_RESISTANCE).add(BlockItemIds.SOUL_SAND, BlockItemIds.SOUL_SOIL);
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_EXPLOSIVE).add(new BlockItemId[]{BlockItemIds.TNT});
       this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_HOT).add(new BlockItemId[]{BlockItemIds.MAGMA_BLOCK});
+      this.tag(ItemTags.SULFUR_CUBE_ARCHETYPE_COLD).add(new BlockItemId[]{BlockItemIds.BLUE_ICE});
       this.tag(ItemTags.SULFUR_CUBE_SWALLOWABLE)
          .addTag(ItemTags.SULFUR_CUBE_ARCHETYPE_BOUNCY)
          .addTag(ItemTags.SULFUR_CUBE_ARCHETYPE_REGULAR)
@@ -653,7 +671,8 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
          .addTag(ItemTags.SULFUR_CUBE_ARCHETYPE_HIGH_RESISTANCE)
          .addTag(ItemTags.SULFUR_CUBE_ARCHETYPE_EXPLOSIVE)
          .addTag(ItemTags.SULFUR_CUBE_ARCHETYPE_HOT)
-         .addTag(ItemTags.SULFUR_CUBE_ARCHETYPE_SLOW_BOUNCY);
+         .addTag(ItemTags.SULFUR_CUBE_ARCHETYPE_SLOW_BOUNCY)
+         .addTag(ItemTags.SULFUR_CUBE_ARCHETYPE_COLD);
       this.tag(ItemTags.LOOM_DYES).addTag(ItemTags.DYES);
       this.tag(ItemTags.LOOM_PATTERNS)
          .add(
@@ -670,13 +689,9 @@ public class VanillaItemTagsProvider extends TagsProvider<Item> {
          );
       this.tag(ItemTags.CAT_COLLAR_DYES).addTag(ItemTags.DYES);
       this.tag(ItemTags.WOLF_COLLAR_DYES).addTag(ItemTags.DYES);
-   }
-
-   private static ColorCollection<ResourceKey<Item>> toIds(final ColorCollection<BlockItemId> ids) {
-      return ids.map(BlockItemId::item);
-   }
-
-   private static WeatheringCopperCollection<ResourceKey<Item>> toIds(final WeatheringCopperCollection<BlockItemId> ids) {
-      return ids.map(BlockItemId::item);
+      this.tag(ItemTags.SHEEP_WOOL_DYES).addTag(ItemTags.DYES);
+      this.tag(ItemTags.DOUSES_CAMPFIRES).addTag(ItemTags.SHOVELS);
+      this.tag(ItemTags.BREWING_POTION_INPUTS).add(ItemIds.POTION).add(ItemIds.SPLASH_POTION).add(ItemIds.LINGERING_POTION).add(ItemIds.GLASS_BOTTLE);
+      this.tag(ItemTags.FURNACE_FUEL_BOTTOM_TAKEABLE).add(ItemIds.WATER_BUCKET).add(ItemIds.BUCKET);
    }
 }

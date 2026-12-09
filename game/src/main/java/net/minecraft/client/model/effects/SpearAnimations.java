@@ -9,20 +9,19 @@ import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Ease;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.KineticWeapon;
 
 public class SpearAnimations {
    private static float progress(final float time, final float start, final float end) {
-      return Mth.clamp(Mth.inverseLerp(time, start, end), 0.0F, 1.0F);
+      return Math.clamp(Mth.inverseLerp(time, start, end), 0.0F, 1.0F);
    }
 
    public static <T extends HumanoidRenderState> void thirdPersonHandUse(
-      final ModelPart arm, final ModelPart head, final boolean holdingInRightArm, final ItemStack item, final T state
+      final ModelPart arm, final ModelPart head, final HumanoidArm holdingArm, final ItemStack item, final T state
    ) {
-      int invert = holdingInRightArm ? 1 : -1;
+      int invert = holdingArm == HumanoidArm.RIGHT ? 1 : -1;
       arm.yRot = -0.1F * invert + head.yRot;
       arm.xRot = (float) (-Math.PI / 2) + head.xRot + 0.8F;
       if (state.isFallFlying || state.swimAmount > 0.0F) {
@@ -31,8 +30,7 @@ public class SpearAnimations {
 
       arm.yRot = (float) (Math.PI / 180.0) * Math.clamp((180.0F / (float)Math.PI) * arm.yRot, -60.0F, 60.0F);
       arm.xRot = (float) (Math.PI / 180.0) * Math.clamp((180.0F / (float)Math.PI) * arm.xRot, -120.0F, 30.0F);
-      if (!(state.ticksUsingItem <= 0.0F)
-         && (!state.isUsingItem || state.useItemHand == (holdingInRightArm ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND))) {
+      if (!(state.ticksUsingItem <= 0.0F) && (!state.isUsingItem || state.useItemHand.asArm(state.mainArm) == holdingArm)) {
          KineticWeapon kineticWeapon = item.get(DataComponents.KINETIC_WEAPON);
          if (kineticWeapon != null) {
             SpearAnimations.UseParams params = SpearAnimations.UseParams.fromKineticWeapon(kineticWeapon, state.ticksUsingItem);
@@ -57,8 +55,8 @@ public class SpearAnimations {
    ) {
       KineticWeapon kineticWeapon = actualItem.get(DataComponents.KINETIC_WEAPON);
       if (kineticWeapon != null && timeHeld != 0.0F) {
-         float attack = Ease.inQuad(progress(state.attackTime, 0.05F, 0.2F));
-         float retract = Ease.inOutExpo(progress(state.attackTime, 0.4F, 1.0F));
+         float attack = Ease.inQuad(progress(state.swingAnimation, 0.05F, 0.2F));
+         float retract = Ease.inOutExpo(progress(state.swingAnimation, 0.4F, 1.0F));
          SpearAnimations.UseParams params = SpearAnimations.UseParams.fromKineticWeapon(kineticWeapon, timeHeld);
          int invert = arm == HumanoidArm.RIGHT ? 1 : -1;
          float raiseProgressModified = 1.0F - Ease.outBack(1.0F - params.raiseProgress());
@@ -74,26 +72,24 @@ public class SpearAnimations {
       }
    }
 
-   public static <T extends HumanoidRenderState> void thirdPersonAttackHand(final HumanoidModel<T> model, final T state) {
-      float attackTime = state.attackTime;
-      HumanoidArm arm = state.attackArm;
+   public static <T extends HumanoidRenderState> void thirdPersonAttackHand(final HumanoidModel<T> model, final float animation, final HumanoidArm arm) {
       model.rightArm.yRot = model.rightArm.yRot - model.body.yRot;
       model.leftArm.yRot = model.leftArm.yRot - model.body.yRot;
       model.leftArm.xRot = model.leftArm.xRot - model.body.yRot;
-      float prepare = Ease.inOutSine(progress(attackTime, 0.0F, 0.05F));
-      float attack = Ease.inQuad(progress(attackTime, 0.05F, 0.2F));
-      float retract = Ease.inOutExpo(progress(attackTime, 0.4F, 1.0F));
+      float prepare = Ease.inOutSine(progress(animation, 0.0F, 0.05F));
+      float attack = Ease.inQuad(progress(animation, 0.05F, 0.2F));
+      float retract = Ease.inOutExpo(progress(animation, 0.4F, 1.0F));
       model.getArm(arm).xRot += (90.0F * prepare - 120.0F * attack + 30.0F * retract) * (float) (Math.PI / 180.0);
    }
 
    public static <S extends ArmedEntityRenderState> void thirdPersonAttackItem(final S state, final PoseStack poseStack) {
-      if (!(state.attackTime <= 0.0F)) {
+      float animation = state.swingAnimation;
+      if (!(animation <= 0.0F)) {
          KineticWeapon kineticWeapon = state.getMainHandItemStack().get(DataComponents.KINETIC_WEAPON);
          float jetForward = kineticWeapon != null ? kineticWeapon.forwardMovement() : 0.0F;
          float itemInHandDepth = 0.125F;
-         float attackTime = state.attackTime;
-         float attack = Ease.inQuad(progress(attackTime, 0.05F, 0.2F));
-         float retract = Ease.inOutExpo(progress(attackTime, 0.4F, 1.0F));
+         float attack = Ease.inQuad(progress(animation, 0.05F, 0.2F));
+         float retract = Ease.inOutExpo(progress(animation, 0.4F, 1.0F));
          poseStack.rotateAround(Axis.XN.rotationDegrees(70.0F * (attack - retract)), 0.0F, -0.125F, 0.125F);
          poseStack.translate(0.0F, jetForward * (attack - retract), 0.0F);
       }
@@ -140,13 +136,22 @@ public class SpearAnimations {
       }
    }
 
-   public static void firstPersonAttack(final float attack, final PoseStack poseStack, final int invert, final HumanoidArm arm) {
+   public static void firstPersonAttack(final float attack, final PoseStack poseStack, final int invert) {
+      firstPersonAttack(attack, poseStack, invert, 0.0, true);
+   }
+
+   public static void firstPersonAttack(final float attack, final PoseStack poseStack, final int invert, final double translation, final boolean rotate) {
       float startingAmount = Ease.inOutSine(progress(attack, 0.0F, 0.05F));
       float middleAmount = Ease.outBack(progress(attack, 0.05F, 0.2F));
       float endingAmount = Ease.inOutExpo(progress(attack, 0.4F, 1.0F));
-      poseStack.translate(invert * 0.1F * (startingAmount - middleAmount), -0.075F * (startingAmount - endingAmount), 0.65F * (startingAmount - middleAmount));
-      poseStack.mulPose(Axis.XP.rotationDegrees(-70.0F * (startingAmount - endingAmount)));
-      poseStack.translate(0.0, 0.0, -0.25 * (endingAmount - middleAmount));
+      poseStack.translate(
+         invert * 0.1F * (startingAmount - middleAmount), -0.075F * (startingAmount - endingAmount) + translation, 0.65F * (startingAmount - middleAmount)
+      );
+      if (rotate) {
+         poseStack.rotateDegrees(Axis.XP, -70.0F * (startingAmount - endingAmount));
+      }
+
+      poseStack.translate(0.0, -translation, -0.25 * (endingAmount - middleAmount));
    }
 
    private record UseParams(

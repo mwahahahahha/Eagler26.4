@@ -6,11 +6,11 @@ import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -27,7 +27,7 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
-public class SetNameFunction extends LootItemConditionalFunction {
+public class SetNameFunction extends LootItemConditionalFunction.ContextUser {
    private static final Logger LOGGER = LogUtils.getLogger();
    public static final MapCodec<SetNameFunction> MAP_CODEC = RecordCodecBuilder.mapCodec(
       i -> commonFields(i)
@@ -45,12 +45,12 @@ public class SetNameFunction extends LootItemConditionalFunction {
    private final SetNameFunction.Target target;
 
    private SetNameFunction(
-      final List<LootItemCondition> predicates,
+      final Optional<Holder<LootItemCondition>> condition,
       final Optional<Component> name,
       final Optional<LootContext.EntityTarget> resolutionContext,
       final SetNameFunction.Target target
    ) {
-      super(predicates);
+      super(condition);
       this.name = name;
       this.resolutionContext = resolutionContext;
       this.target = target;
@@ -62,13 +62,13 @@ public class SetNameFunction extends LootItemConditionalFunction {
    }
 
    @Override
-   public Set<ContextKey<?>> getReferencedContextParams() {
+   public Set<ContextKey<?>> getRequiredParams() {
       return (Set<ContextKey<?>>)DataFixUtils.orElse(this.resolutionContext.map(target -> Set.of(target.contextParam())), Set.of());
    }
 
    public static UnaryOperator<Component> createResolver(final LootContext context, final LootContext.@Nullable EntityTarget entityTarget) {
       if (entityTarget != null) {
-         Entity entity = context.getOptionalParameter(entityTarget.contextParam());
+         Entity entity = context.getOptional(entityTarget.contextParam());
          if (entity != null) {
             CommandSourceStack commandSourceStack = entity.createCommandSourceStackForNameResolution(context.getLevel())
                .withPermission(LevelBasedPermissionSet.GAMEMASTER);

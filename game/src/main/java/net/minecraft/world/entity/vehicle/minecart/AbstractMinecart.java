@@ -2,9 +2,9 @@ package net.minecraft.world.entity.vehicle.minecart;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
 import com.google.common.collect.UnmodifiableIterator;
 import com.mojang.datafixers.util.Pair;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -24,6 +24,7 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.InterpolationHandler;
+import net.minecraft.world.entity.LinearInterpolationHandler;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
@@ -35,6 +36,7 @@ import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Blocks;
@@ -61,8 +63,8 @@ public abstract class AbstractMinecart extends VehicleEntity {
    private boolean onRails;
    private boolean flipped = false;
    private final MinecartBehavior behavior;
-   private static final Map<RailShape, Pair<Vec3i, Vec3i>> EXITS = Maps.newEnumMap(
-      (Map)Util.make(
+   private static final Map<RailShape, Pair<Vec3i, Vec3i>> EXITS = new EnumMap<>(
+      Util.make(
          () -> {
             Vec3i xNeg = Direction.WEST.getUnitVec3i();
             Vec3i xPos = Direction.EAST.getUnitVec3i();
@@ -120,28 +122,33 @@ public abstract class AbstractMinecart extends VehicleEntity {
       this.zo = z;
    }
 
-   public static <T extends AbstractMinecart> @Nullable T createMinecart(
+   public static @Nullable AbstractMinecart createMinecart(
       final Level level,
       final double x,
       final double y,
       final double z,
-      final EntityType<T> type,
       final EntitySpawnReason reason,
       final ItemStack itemStack,
       final @Nullable Player player
    ) {
-      T entity = (T)type.create(level, reason);
-      if (entity != null) {
+      EntityType<?> type = TypedEntityData.getType(itemStack);
+      if (type == null) {
+         return null;
+      }
+
+      if (type.create(level, reason) instanceof AbstractMinecart entity) {
          entity.setInitialPos(x, y, z);
-         EntityType.createDefaultStackConfig(level, itemStack, player).apply(entity);
+         EntityType.<AbstractMinecart>createDefaultStackConfig(level, itemStack, player).apply(entity);
          if (entity.getBehavior() instanceof NewMinecartBehavior newMinecartBehavior) {
             BlockPos currentPos = entity.getCurrentBlockPosOrRailBelow();
             BlockState currentState = level.getBlockState(currentPos);
             newMinecartBehavior.adjustToRails(currentPos, currentState, true);
          }
-      }
 
-      return entity;
+         return entity;
+      } else {
+         return null;
+      }
    }
 
    public MinecartBehavior getBehavior() {
@@ -328,13 +335,6 @@ public abstract class AbstractMinecart extends VehicleEntity {
    }
 
    @Override
-   public void lerpPositionAndRotationStep(
-      final int stepsToTarget, final double targetX, final double targetY, final double targetZ, final double targetYRot, final double targetXRot
-   ) {
-      super.lerpPositionAndRotationStep(stepsToTarget, targetX, targetY, targetZ, targetYRot, targetXRot);
-   }
-
-   @Override
    public void applyGravity() {
       super.applyGravity();
    }
@@ -345,18 +345,18 @@ public abstract class AbstractMinecart extends VehicleEntity {
    }
 
    @Override
-   public boolean updateFluidInteraction() {
-      return super.updateFluidInteraction();
-   }
-
-   @Override
    public Vec3 getKnownMovement() {
       return this.behavior.getKnownMovement(super.getKnownMovement());
    }
 
    @Override
-   public InterpolationHandler getInterpolation() {
-      return this.behavior.getInterpolation();
+   protected InterpolationHandler createInterpolationHandler() {
+      return useExperimentalMovement(this.level()) ? InterpolationHandler.NO_OP : LinearInterpolationHandler.create(this);
+   }
+
+   @Override
+   public void onInterpolationStart(final InterpolationHandler interpolation) {
+      this.behavior.onInterpolationStart(interpolation);
    }
 
    @Override
@@ -377,7 +377,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
    protected void comeOffTrack(final ServerLevel level) {
       double maxSpeed = this.getMaxSpeed(level);
       Vec3 movement = this.getDeltaMovement();
-      this.setDeltaMovement(Mth.clamp(movement.x, -maxSpeed, maxSpeed), movement.y, Mth.clamp(movement.z, -maxSpeed, maxSpeed));
+      this.setDeltaMovement(Math.clamp(movement.x, -maxSpeed, maxSpeed), movement.y, Math.clamp(movement.z, -maxSpeed, maxSpeed));
       if (this.onGround()) {
          this.setDeltaMovement(this.getDeltaMovement().scale(0.5));
       }
@@ -411,8 +411,12 @@ public abstract class AbstractMinecart extends VehicleEntity {
             this.onRails = false;
          }
       } else {
+         Vec3 oldPosition = this.position();
          super.move(moverType, delta);
          this.applyEffectsFromBlocks();
+         BlockPos effectPos = this.getOnPosLegacy();
+         BlockState effectState = this.level().getBlockState(effectPos);
+         this.updateFallDistanceAndCheckFallDamage(this.position().y - oldPosition.y, this.onGround(), effectState, effectPos);
       }
    }
 

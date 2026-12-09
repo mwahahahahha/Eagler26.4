@@ -16,6 +16,7 @@ public abstract class Biomes {
    public static final ResourceKey<Biome> FOREST = register("forest");
    public static final ResourceKey<Biome> FLOWER_FOREST = register("flower_forest");
    public static final ResourceKey<Biome> BIRCH_FOREST = register("birch_forest");
+   public static final ResourceKey<Biome> DAPPLED_FOREST = register("dappled_forest");
    public static final ResourceKey<Biome> DARK_FOREST = register("dark_forest");
    public static final ResourceKey<Biome> PALE_GARDEN = register("pale_garden");
    public static final ResourceKey<Biome> OLD_GROWTH_BIRCH_FOREST = register("old_growth_birch_forest");
@@ -61,6 +62,7 @@ public abstract class Biomes {
    public static final ResourceKey<Biome> LUSH_CAVES = register("lush_caves");
    public static final ResourceKey<Biome> DEEP_DARK = register("deep_dark");
    public static final ResourceKey<Biome> SULFUR_CAVES = register("sulfur_caves");
+   public static final ResourceKey<Biome> ICE_CAVES = register("ice_caves");
    public static final ResourceKey<Biome> NETHER_WASTES = register("nether_wastes");
    public static final ResourceKey<Biome> WARPED_FOREST = register("warped_forest");
    public static final ResourceKey<Biome> CRIMSON_FOREST = register("crimson_forest");

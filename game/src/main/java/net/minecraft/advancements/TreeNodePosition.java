@@ -1,6 +1,6 @@
 package net.minecraft.advancements;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -9,7 +9,7 @@ public class TreeNodePosition {
    private final @Nullable TreeNodePosition parent;
    private final @Nullable TreeNodePosition previousSibling;
    private final int childIndex;
-   private final List<TreeNodePosition> children = Lists.newArrayList();
+   private final List<TreeNodePosition> children = new ArrayList<>();
    private TreeNodePosition ancestor;
    private @Nullable TreeNodePosition thread;
    private int x;
@@ -198,7 +198,7 @@ public class TreeNodePosition {
    }
 
    private void finalizePosition() {
-      this.node.advancement().display().ifPresent(display -> display.setLocation(this.x, this.y));
+      this.node.setLocation(this.x, this.y);
       if (!this.children.isEmpty()) {
          for (TreeNodePosition child : this.children) {
             child.finalizePosition();

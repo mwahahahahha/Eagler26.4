@@ -5,54 +5,55 @@ import com.mojang.datafixers.Products.P1;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder.Instance;
 import com.mojang.serialization.codecs.RecordCodecBuilder.Mu;
-import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.Predicate;
-import net.minecraft.util.Util;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootContextUser;
 import net.minecraft.world.level.storage.loot.Validatable;
 import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.predicates.ConditionUserBuilder;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public abstract class LootItemConditionalFunction implements LootItemFunction {
-   protected final List<LootItemCondition> predicates;
-   private final Predicate<LootContext> compositePredicates;
+   protected final Optional<Holder<LootItemCondition>> condition;
 
-   protected LootItemConditionalFunction(final List<LootItemCondition> predicates) {
-      this.predicates = predicates;
-      this.compositePredicates = Util.allOf(predicates);
+   protected LootItemConditionalFunction(final Optional<Holder<LootItemCondition>> condition) {
+      this.condition = condition;
    }
 
    @Override
    public abstract MapCodec<? extends LootItemConditionalFunction> codec();
 
-   protected static <T extends LootItemConditionalFunction> P1<Mu<T>, List<LootItemCondition>> commonFields(final Instance<T> i) {
-      return i.group(LootItemCondition.DIRECT_CODEC.listOf().optionalFieldOf("conditions", List.of()).forGetter(f -> f.predicates));
+   protected static <T extends LootItemConditionalFunction> P1<Mu<T>, Optional<Holder<LootItemCondition>>> commonFields(final Instance<T> i) {
+      return i.group(LootItemCondition.CODEC.optionalFieldOf("condition").forGetter(f -> f.condition));
    }
 
    public final ItemStack apply(final ItemStack itemStack, final LootContext context) {
-      return this.compositePredicates.test(context) ? this.run(itemStack, context) : itemStack;
+      return !this.condition.isEmpty() && !this.condition.get().value().test(context) ? itemStack : this.run(itemStack, context);
    }
 
    protected abstract ItemStack run(final ItemStack itemStack, final LootContext context);
 
    @Override
-   public void validate(final ValidationContext context) {
-      LootItemFunction.super.validate(context);
-      Validatable.validate(context, "conditions", this.predicates);
+   public final void validate(final ValidationContext context) {
+      if (Validatable.validateIfConditionCanPass(context, "condition", this.condition)) {
+         this.validateCustom(context);
+      }
    }
 
-   protected static LootItemConditionalFunction.Builder<?> simpleBuilder(final Function<List<LootItemCondition>, LootItemFunction> constructor) {
+   protected abstract void validateCustom(final ValidationContext context);
+
+   protected static LootItemConditionalFunction.Builder<?> simpleBuilder(final Function<Optional<Holder<LootItemCondition>>, LootItemFunction> constructor) {
       return new LootItemConditionalFunction.DummyBuilder(constructor);
    }
 
    public abstract static class Builder<T extends LootItemConditionalFunction.Builder<T>> implements LootItemFunction.Builder, ConditionUserBuilder<T> {
-      private final com.google.common.collect.ImmutableList.Builder<LootItemCondition> conditions = ImmutableList.builder();
+      private final com.google.common.collect.ImmutableList.Builder<Holder<LootItemCondition>> conditions = ImmutableList.builder();
 
-      public T when(final LootItemCondition.Builder condition) {
-         this.conditions.add(condition.build());
+      public T when(final Holder<LootItemCondition> condition) {
+         this.conditions.add(condition);
          return this.getThis();
       }
 
@@ -62,15 +63,29 @@ public abstract class LootItemConditionalFunction implements LootItemFunction {
 
       protected abstract T getThis();
 
-      protected List<LootItemCondition> getConditions() {
-         return this.conditions.build();
+      protected Optional<Holder<LootItemCondition>> getCondition() {
+         return ConditionUserBuilder.buildCondition(this.conditions.build());
+      }
+   }
+
+   public abstract static class ContextUser extends LootItemConditionalFunction implements LootContextUser {
+      protected ContextUser(final Optional<Holder<LootItemCondition>> condition) {
+         super(condition);
+      }
+
+      @Override
+      public abstract MapCodec<? extends LootItemConditionalFunction.ContextUser> codec();
+
+      @Override
+      protected void validateCustom(final ValidationContext context) {
+         this.validateContextUsage(context);
       }
    }
 
    private static final class DummyBuilder extends LootItemConditionalFunction.Builder<LootItemConditionalFunction.DummyBuilder> {
-      private final Function<List<LootItemCondition>, LootItemFunction> constructor;
+      private final Function<Optional<Holder<LootItemCondition>>, LootItemFunction> constructor;
 
-      public DummyBuilder(final Function<List<LootItemCondition>, LootItemFunction> constructor) {
+      public DummyBuilder(final Function<Optional<Holder<LootItemCondition>>, LootItemFunction> constructor) {
          this.constructor = constructor;
       }
 
@@ -80,7 +95,7 @@ public abstract class LootItemConditionalFunction implements LootItemFunction {
 
       @Override
       public LootItemFunction build() {
-         return this.constructor.apply(this.getConditions());
+         return this.constructor.apply(this.getCondition());
       }
    }
 }

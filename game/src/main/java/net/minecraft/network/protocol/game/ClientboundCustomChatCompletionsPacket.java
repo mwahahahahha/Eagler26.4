@@ -1,25 +1,21 @@
 package net.minecraft.network.protocol.game;
 
+import io.netty.buffer.ByteBuf;
 import java.util.List;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketType;
 
 public record ClientboundCustomChatCompletionsPacket(ClientboundCustomChatCompletionsPacket.Action action, List<String> entries)
    implements Packet<ClientGamePacketListener> {
-   public static final StreamCodec<FriendlyByteBuf, ClientboundCustomChatCompletionsPacket> STREAM_CODEC = Packet.codec(
-      ClientboundCustomChatCompletionsPacket::write, ClientboundCustomChatCompletionsPacket::new
+   public static final StreamCodec<ByteBuf, ClientboundCustomChatCompletionsPacket> STREAM_CODEC = StreamCodec.composite(
+      ClientboundCustomChatCompletionsPacket.Action.STREAM_CODEC,
+      ClientboundCustomChatCompletionsPacket::action,
+      ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
+      ClientboundCustomChatCompletionsPacket::entries,
+      ClientboundCustomChatCompletionsPacket::new
    );
-
-   private ClientboundCustomChatCompletionsPacket(final FriendlyByteBuf input) {
-      this(input.readEnum(ClientboundCustomChatCompletionsPacket.Action.class), input.readList(FriendlyByteBuf::readUtf));
-   }
-
-   private void write(final FriendlyByteBuf output) {
-      output.writeEnum(this.action);
-      output.writeCollection(this.entries, FriendlyByteBuf::writeUtf);
-   }
 
    @Override
    public PacketType<ClientboundCustomChatCompletionsPacket> type() {
@@ -31,8 +27,17 @@ public record ClientboundCustomChatCompletionsPacket(ClientboundCustomChatComple
    }
 
    public enum Action {
-      ADD,
-      REMOVE,
-      SET;
+      ADD(0),
+      REMOVE(1),
+      SET(2);
+
+      public static final StreamCodec<ByteBuf, ClientboundCustomChatCompletionsPacket.Action> STREAM_CODEC = ByteBufCodecs.enumCodec(
+         ClientboundCustomChatCompletionsPacket.Action.class, a -> a.id
+      );
+      private final int id;
+
+      Action(final int id) {
+         this.id = id;
+      }
    }
 }

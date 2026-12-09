@@ -1,7 +1,7 @@
 package net.minecraft.world.entity;
 
-import com.google.common.collect.Maps;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.component.DataComponentGetter;
@@ -48,7 +48,7 @@ public class AreaEffectCloud extends Entity implements TraceableEntity {
    private @Nullable ParticleOptions customParticle;
    private PotionContents potionContents = PotionContents.EMPTY;
    private float potionDurationScale = 1.0F;
-   private final Map<Entity, Integer> victims = Maps.newHashMap();
+   private final Map<Entity, Integer> victims = new HashMap<>();
    private int duration = -1;
    private int waitTime = 20;
    private int reapplicationDelay = 20;
@@ -76,7 +76,7 @@ public class AreaEffectCloud extends Entity implements TraceableEntity {
 
    public void setRadius(final float radius) {
       if (!this.level().isClientSide()) {
-         this.getEntityData().set(DATA_RADIUS, Mth.clamp(radius, 0.0F, 32.0F));
+         this.getEntityData().set(DATA_RADIUS, Math.clamp(radius, 0.0F, 32.0F));
       }
    }
 
@@ -114,6 +114,10 @@ public class AreaEffectCloud extends Entity implements TraceableEntity {
          int color = ARGB.opaque(this.potionContents.getColor());
          this.entityData.set(DATA_PARTICLE, ColorParticleOption.create(DEFAULT_PARTICLE.getType(), color));
       }
+   }
+
+   @Override
+   protected void doWaterSplashEffect() {
    }
 
    public void addEffect(final MobEffectInstance effect) {
@@ -349,7 +353,7 @@ public class AreaEffectCloud extends Entity implements TraceableEntity {
 
    @Override
    public PushReaction getPistonPushReaction() {
-      return PushReaction.IGNORE;
+      return PushReaction.IGNORE_ENTITY;
    }
 
    @Override

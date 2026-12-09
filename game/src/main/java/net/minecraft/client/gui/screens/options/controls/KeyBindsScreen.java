@@ -3,7 +3,6 @@ package net.minecraft.client.gui.screens.options.controls;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
@@ -47,12 +46,30 @@ public class KeyBindsScreen extends OptionsSubScreen {
       LinearLayout bottomButtons = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
       bottomButtons.addChild(this.resetButton);
       bottomButtons.addChild(Button.builder(CommonComponents.GUI_DONE, button -> this.onClose()).build());
+      this.updateResetAllButton();
    }
 
    @Override
    protected void repositionElements() {
       this.layout.arrangeElements();
       this.keyBindsList.updateSize(this.width, this.layout);
+   }
+
+   public void refreshKeybindLabels() {
+      this.keyBindsList.refreshEntries();
+   }
+
+   public void updateResetAllButton() {
+      boolean canReset = false;
+
+      for (KeyMapping key : this.options.keyMappings) {
+         if (!key.isDefault()) {
+            canReset = true;
+            break;
+         }
+      }
+
+      this.resetButton.active = canReset;
    }
 
    @Override
@@ -73,7 +90,12 @@ public class KeyBindsScreen extends OptionsSubScreen {
          if (event.isEscape()) {
             this.selectedKey.setKey(InputConstants.UNKNOWN);
          } else {
-            this.selectedKey.setKey(InputConstants.getKey(event));
+            InputConstants.Key key = InputConstants.getKey(event);
+            if (key.equals(InputConstants.UNKNOWN)) {
+               return true;
+            }
+
+            this.selectedKey.setKey(key);
          }
 
          this.selectedKey = null;
@@ -83,20 +105,5 @@ public class KeyBindsScreen extends OptionsSubScreen {
       } else {
          return super.keyPressed(event);
       }
-   }
-
-   @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
-      boolean canReset = false;
-
-      for (KeyMapping key : this.options.keyMappings) {
-         if (!key.isDefault()) {
-            canReset = true;
-            break;
-         }
-      }
-
-      this.resetButton.active = canReset;
    }
 }

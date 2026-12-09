@@ -33,7 +33,7 @@ public class RopesLayer<M extends HappyGhastModel> extends RenderLayer<HappyGhas
    ) {
       if (state.isLeashHolder && state.bodyItem.is(ItemTags.HARNESSES)) {
          HappyGhastModel model = state.isBaby ? this.babyModel : this.adultModel;
-         submitNodeCollector.submitModel(model, state, poseStack, this.ropesTexture, lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
+         submitNodeCollector.submitModel(model, state, poseStack, this.ropesTexture, lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
       }
    }
 }

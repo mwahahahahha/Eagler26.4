@@ -18,9 +18,8 @@ public record ClientboundExplodePacket(
    Vec3 center,
    float radius,
    int blockCount,
-   Optional<Vec3> playerKnockback,
-   ParticleOptions explosionParticle,
-   Holder<SoundEvent> explosionSound,
+   Optional<ParticleOptions> explosionParticle,
+   Optional<Holder<SoundEvent>> explosionSound,
    WeightedList<ExplosionParticleInfo> blockParticles
 ) implements Packet<ClientGamePacketListener> {
    public static final StreamCodec<RegistryFriendlyByteBuf, ClientboundExplodePacket> STREAM_CODEC = StreamCodec.composite(
@@ -30,11 +29,9 @@ public record ClientboundExplodePacket(
       ClientboundExplodePacket::radius,
       ByteBufCodecs.INT,
       ClientboundExplodePacket::blockCount,
-      Vec3.STREAM_CODEC.apply(ByteBufCodecs::optional),
-      ClientboundExplodePacket::playerKnockback,
-      ParticleTypes.STREAM_CODEC,
+      ParticleTypes.STREAM_CODEC.apply(ByteBufCodecs::optional),
       ClientboundExplodePacket::explosionParticle,
-      SoundEvent.STREAM_CODEC,
+      SoundEvent.STREAM_CODEC.apply(ByteBufCodecs::optional),
       ClientboundExplodePacket::explosionSound,
       WeightedList.streamCodec(ExplosionParticleInfo.STREAM_CODEC),
       ClientboundExplodePacket::blockParticles,

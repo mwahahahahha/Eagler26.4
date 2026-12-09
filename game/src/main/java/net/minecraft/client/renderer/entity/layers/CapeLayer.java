@@ -58,14 +58,7 @@ public class CapeLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
                }
 
                submitNodeCollector.submitModel(
-                  this.model,
-                  state,
-                  poseStack,
-                  RenderTypes.entitySolid(skin.cape().texturePath()),
-                  lightCoords,
-                  OverlayTexture.NO_OVERLAY,
-                  state.outlineColor,
-                  null
+                  this.model, state, poseStack, RenderTypes.entitySolid(skin.cape().texturePath()), lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor
                );
                poseStack.popPose();
             }

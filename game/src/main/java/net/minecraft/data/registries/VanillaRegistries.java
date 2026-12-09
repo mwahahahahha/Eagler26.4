@@ -1,14 +1,19 @@
 package net.minecraft.data.registries;
 
+import com.mojang.logging.LogUtils;
 import java.util.List;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.data.DispenseBehaviors;
+import net.minecraft.data.advancements.packs.VanillaAdvancementProvider;
+import net.minecraft.data.loot.packs.VanillaLootTableProvider;
+import net.minecraft.data.recipes.packs.VanillaRecipeProvider;
+import net.minecraft.data.worldgen.BlockStateProviders;
 import net.minecraft.data.worldgen.Carvers;
 import net.minecraft.data.worldgen.DimensionTypes;
 import net.minecraft.data.worldgen.NoiseData;
@@ -18,13 +23,16 @@ import net.minecraft.data.worldgen.StructureSets;
 import net.minecraft.data.worldgen.Structures;
 import net.minecraft.data.worldgen.biome.BiomeData;
 import net.minecraft.data.worldgen.features.FeatureUtils;
+import net.minecraft.data.worldgen.material.VanillaMaterialConditions;
+import net.minecraft.data.worldgen.material.VanillaMaterialRules;
 import net.minecraft.data.worldgen.placement.PlacementUtils;
 import net.minecraft.gametest.framework.GameTestEnvironments;
 import net.minecraft.gametest.framework.GameTestInstances;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.dialog.Dialogs;
-import net.minecraft.util.Util;
+import net.minecraft.util.DevUtil;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.SulfurCubeArchetypes;
@@ -43,6 +51,7 @@ import net.minecraft.world.entity.animal.wolf.WolfVariants;
 import net.minecraft.world.entity.decoration.painting.PaintingVariants;
 import net.minecraft.world.item.Instruments;
 import net.minecraft.world.item.JukeboxSongs;
+import net.minecraft.world.item.component.BlockTransformers;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.providers.VanillaEnchantmentProviders;
 import net.minecraft.world.item.equipment.trim.TrimMaterials;
@@ -52,20 +61,29 @@ import net.minecraft.world.item.trading.VillagerTrades;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
 import net.minecraft.world.level.block.entity.BannerPatterns;
+import net.minecraft.world.level.block.entity.DecoratedPotPatterns;
 import net.minecraft.world.level.block.entity.trialspawner.TrialSpawnerConfigs;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.NoiseRouterData;
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorPresets;
 import net.minecraft.world.level.levelgen.placement.BiomeFilter;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.storage.loot.LootDataType;
+import net.minecraft.world.level.storage.loot.ValidationContextSource;
+import net.minecraft.world.level.storage.loot.predicates.LootPredicates;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProviders;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
 import net.minecraft.world.timeline.Timelines;
+import org.slf4j.Logger;
 
 public class VanillaRegistries {
-   private static final RegistrySetBuilder BUILDER = new RegistrySetBuilder()
+   private static final Logger LOGGER = LogUtils.getLogger();
+   private static final RegistrySetBuilder WORLD_BUILDER = new RegistrySetBuilder()
       .add(Registries.DIMENSION_TYPE, DimensionTypes::bootstrap)
-      .add(Registries.CONFIGURED_CARVER, Carvers::bootstrap)
-      .add(Registries.CONFIGURED_FEATURE, FeatureUtils::bootstrap)
+      .add(Registries.CARVER, Carvers::bootstrap)
+      .add(Registries.FEATURE, FeatureUtils::bootstrap)
       .add(Registries.PLACED_FEATURE, PlacementUtils::bootstrap)
       .add(Registries.STRUCTURE, Structures::bootstrap)
       .add(Registries.STRUCTURE_SET, StructureSets::bootstrap)
@@ -75,6 +93,8 @@ public class VanillaRegistries {
       .add(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST, MultiNoiseBiomeSourceParameterLists::bootstrap)
       .add(Registries.NOISE, NoiseData::bootstrap)
       .add(Registries.DENSITY_FUNCTION, NoiseRouterData::bootstrap)
+      .add(Registries.MATERIAL_RULE, VanillaMaterialRules::bootstrap)
+      .add(Registries.MATERIAL_CONDITION, VanillaMaterialConditions::bootstrap)
       .add(Registries.NOISE_SETTINGS, NoiseGeneratorSettings::bootstrap)
       .add(Registries.WORLD_PRESET, WorldPresets::bootstrap)
       .add(Registries.FLAT_LEVEL_GENERATOR_PRESET, FlatLevelGeneratorPresets::bootstrap)
@@ -108,24 +128,34 @@ public class VanillaRegistries {
       .add(Registries.WORLD_CLOCK, WorldClocks::bootstrap)
       .add(Registries.TIMELINE, Timelines::bootstrap)
       .add(Registries.VILLAGER_TRADE, VillagerTrades::bootstrap)
-      .add(Registries.TRADE_SET, TradeSets::bootstrap);
+      .add(Registries.TRADE_SET, TradeSets::bootstrap)
+      .add(Registries.DECORATED_POT_PATTERN, DecoratedPotPatterns::bootstrap)
+      .add(Registries.BLOCK_TRANSFORMER, BlockTransformers::bootstrap)
+      .add(Registries.BLOCK_STATE_PROVIDER, BlockStateProviders::bootstrap)
+      .add(Registries.BLOCK_SOUND_SET, BlockSoundSets::bootstrap)
+      .add(Registries.DISPENSE_BEHAVIOR, DispenseBehaviors::bootstrap);
+   private static final RegistrySetBuilder RELOADABLE_BUILDER = new RegistrySetBuilder()
+      .add(Registries.LOOT_TABLE, VanillaLootTableProvider.create())
+      .add(Registries.PREDICATE, LootPredicates::bootstrap)
+      .add(Registries.ADVANCEMENT, VanillaAdvancementProvider.create())
+      .add(Registries.CONTEXT_INT_PROVIDER, ContextIntProviders::bootstrap)
+      .add(Registries.CONTEXT_FLOAT_PROVIDER, ContextFloatProviders::bootstrap)
+      .add(VanillaRecipeProvider.create());
 
-   private static void validateThatAllBiomeFeaturesHaveBiomeFilter(final HolderLookup.Provider provider) {
-      validateThatAllBiomeFeaturesHaveBiomeFilter(provider.lookupOrThrow(Registries.PLACED_FEATURE), provider.lookupOrThrow(Registries.BIOME));
-   }
-
-   public static void validateThatAllBiomeFeaturesHaveBiomeFilter(final HolderGetter<PlacedFeature> placedFeatures, final HolderLookup<Biome> biomes) {
+   public static void validateThatAllBiomeFeaturesHaveBiomeFilter(final HolderLookup.Provider registries) {
+      HolderLookup.RegistryLookup<Biome> biomes = registries.lookupOrThrow(Registries.BIOME);
+      HolderLookup.RegistryLookup<PlacedFeature> placedFeatures = registries.lookupOrThrow(Registries.PLACED_FEATURE);
       biomes.listElements().forEach(biome -> {
          Identifier biomeKey = biome.key().identifier();
          List<HolderSet<PlacedFeature>> biomeFeatures = biome.value().getGenerationSettings().features();
          biomeFeatures.stream().flatMap(HolderSet::stream).forEach(feature -> feature.unwrap().ifLeft(key -> {
             Holder.Reference<PlacedFeature> value = placedFeatures.getOrThrow(key);
             if (!validatePlacedFeature(value.value())) {
-               Util.logAndPauseIfInIde("Placed feature " + key.identifier() + " in biome " + biomeKey + " is missing BiomeFilter.biome()");
+               DevUtil.logAndPauseIfInIde("Placed feature " + key.identifier() + " in biome " + biomeKey + " is missing BiomeFilter.biome()");
             }
          }).ifRight(value -> {
             if (!validatePlacedFeature(value)) {
-               Util.logAndPauseIfInIde("Placed inline feature in biome " + biome + " is missing BiomeFilter.biome()");
+               DevUtil.logAndPauseIfInIde("Placed inline feature in biome " + biome + " is missing BiomeFilter.biome()");
             }
          }));
       });
@@ -135,10 +165,28 @@ public class VanillaRegistries {
       return value.placement().contains(BiomeFilter.biome());
    }
 
-   public static HolderLookup.Provider createLookup() {
+   public static void validateLootData(final HolderLookup.Provider newRegistries) {
+      ProblemReporter.Collector problems = new ProblemReporter.Collector();
+      ValidationContextSource validationContext = new ValidationContextSource(problems);
+      LootDataType.values().forEach(lootDataType -> lootDataType.runValidationIfPresent(validationContext, newRegistries));
+      if (problems.hasAnyProblems()) {
+         LOGGER.warn("Found validation problems in loot data: {}", problems.getTreeReport());
+         if (problems.hasErrors()) {
+            throw new IllegalStateException("Failed to validate loot data, see logs");
+         }
+      }
+   }
+
+   public static HolderLookup.Provider createWorldLookup() {
       RegistryAccess.Frozen staticRegistries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
-      HolderLookup.Provider newRegistries = BUILDER.build(staticRegistries);
+      HolderLookup.Provider newRegistries = WORLD_BUILDER.build(staticRegistries);
       validateThatAllBiomeFeaturesHaveBiomeFilter(newRegistries);
+      return newRegistries;
+   }
+
+   public static HolderLookup.Provider createReloadableLookup(final HolderLookup.Provider context) {
+      HolderLookup.Provider newRegistries = RELOADABLE_BUILDER.build(context);
+      validateLootData(newRegistries);
       return newRegistries;
    }
 }

@@ -1,14 +1,13 @@
 package net.minecraft.world.level.levelgen.structure.pools;
 
-import com.google.common.collect.Lists;
 import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.worldgen.Pools;
@@ -26,11 +25,12 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
-import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.pools.alias.PoolAliasLookup;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
@@ -60,15 +60,16 @@ public class JigsawPlacement {
       final DimensionPadding dimensionPadding,
       final LiquidSettings liquidSettings
    ) {
-      RegistryAccess registryAccess = context.registryAccess();
+      HolderGetter.Provider registryAccess = context.registryAccess();
       ChunkGenerator chunkGenerator = context.chunkGenerator();
       StructureTemplateManager structureTemplateManager = context.structureTemplateManager();
       LevelHeightAccessor heightAccessor = context.heightAccessor();
       WorldgenRandom random = context.random();
-      Registry<StructureTemplatePool> pools = registryAccess.lookupOrThrow(Registries.TEMPLATE_POOL);
+      HolderGetter<StructureTemplatePool> pools = registryAccess.lookupOrThrow(Registries.TEMPLATE_POOL);
       Rotation centerRotation = Rotation.getRandom(random);
       StructureTemplatePool centerPool = startPool.unwrapKey()
-         .flatMap(key -> pools.getOptional(poolAliasLookup.lookup((ResourceKey<StructureTemplatePool>)key)))
+         .flatMap(key -> pools.get(poolAliasLookup.lookup((ResourceKey<StructureTemplatePool>)key)))
+         .map(Holder::value)
          .orElse(startPool.value());
       StructurePoolElement centerElement = centerPool.getRandomTemplate(random);
       if (centerElement == EmptyPoolElement.INSTANCE) {
@@ -107,9 +108,17 @@ public class JigsawPlacement {
       BoundingBox box = centerPiece.getBoundingBox();
       int centerX = (box.maxX() + box.minX()) / 2;
       int centerZ = (box.maxZ() + box.minZ()) / 2;
-      int bottomY = projectStartToHeightmap.isEmpty()
-         ? adjustedPosition.getY()
-         : position.getY() + chunkGenerator.getFirstFreeHeight(centerX, centerZ, projectStartToHeightmap.get(), heightAccessor, context.randomState());
+      int bottomY;
+      if (projectStartToHeightmap.isEmpty()) {
+         bottomY = adjustedPosition.getY();
+      } else {
+         if (!context.couldStructureExistInColumn(centerX, centerZ, heightAccessor.getMinY(), heightAccessor.getMaxY())) {
+            return Optional.empty();
+         }
+
+         bottomY = position.getY() + chunkGenerator.getFirstFreeHeight(centerX, centerZ, projectStartToHeightmap.get(), heightAccessor, context.randomState());
+      }
+
       int oldAbsoluteGroundY = box.minY() + centerPiece.getGroundLevelDelta();
       centerPiece.move(0, bottomY - oldAbsoluteGroundY, 0);
       if (isStartTooCloseToWorldHeightLimits(heightAccessor, dimensionPadding, centerPiece.getBoundingBox())) {
@@ -120,42 +129,45 @@ public class JigsawPlacement {
          return Optional.empty();
       } else {
          int centerY = bottomY + localAnchorPosition.getY();
-         return Optional.of(
-            new Structure.GenerationStub(
-               new BlockPos(centerX, centerY, centerZ),
-               builder -> {
-                  List<PoolElementStructurePiece> pieces = Lists.newArrayList();
-                  pieces.add(centerPiece);
-                  if (maxDepth > 0) {
-                     AABB aabb = new AABB(
-                        centerX - maxDistanceFromCenter.horizontal(),
-                        Math.max(centerY - maxDistanceFromCenter.vertical(), heightAccessor.getMinY() + dimensionPadding.bottom()),
-                        centerZ - maxDistanceFromCenter.horizontal(),
-                        centerX + maxDistanceFromCenter.horizontal() + 1,
-                        Math.min(centerY + maxDistanceFromCenter.vertical() + 1, heightAccessor.getMaxY() + 1 - dimensionPadding.top()),
-                        centerZ + maxDistanceFromCenter.horizontal() + 1
-                     );
-                     VoxelShape shape = Shapes.join(Shapes.create(aabb), Shapes.create(AABB.of(box)), BooleanOp.ONLY_FIRST);
-                     addPieces(
-                        context.randomState(),
-                        maxDepth,
-                        doExpansionHack,
-                        chunkGenerator,
-                        structureTemplateManager,
-                        heightAccessor,
-                        random,
-                        pools,
-                        centerPiece,
-                        pieces,
-                        shape,
-                        poolAliasLookup,
-                        liquidSettings
-                     );
-                     pieces.forEach(builder::addPiece);
+         return centerElement.getCornerConstraint().isPresent()
+               && !centerElement.getCornerConstraint().get().test(centerPiece.getBoundingBox(), context.randomState())
+            ? Optional.empty()
+            : Optional.of(
+               new Structure.GenerationStub(
+                  new BlockPos(centerX, centerY, centerZ),
+                  builder -> {
+                     List<PoolElementStructurePiece> pieces = new ArrayList<>();
+                     pieces.add(centerPiece);
+                     if (maxDepth > 0) {
+                        AABB aabb = new AABB(
+                           centerX - maxDistanceFromCenter.horizontal(),
+                           Math.max(centerY - maxDistanceFromCenter.vertical(), heightAccessor.getMinY() + dimensionPadding.bottom()),
+                           centerZ - maxDistanceFromCenter.horizontal(),
+                           centerX + maxDistanceFromCenter.horizontal() + 1,
+                           Math.min(centerY + maxDistanceFromCenter.vertical() + 1, heightAccessor.getMaxY() + 1 - dimensionPadding.top()),
+                           centerZ + maxDistanceFromCenter.horizontal() + 1
+                        );
+                        VoxelShape shape = Shapes.join(Shapes.create(aabb), Shapes.create(AABB.of(box)), BooleanOp.ONLY_FIRST);
+                        addPieces(
+                           context.randomState(),
+                           maxDepth,
+                           doExpansionHack,
+                           chunkGenerator,
+                           structureTemplateManager,
+                           heightAccessor,
+                           random,
+                           pools,
+                           centerPiece,
+                           pieces,
+                           shape,
+                           poolAliasLookup,
+                           liquidSettings
+                        );
+                        pieces.forEach(builder::addPiece);
+                     }
                   }
-               }
-            )
-         );
+               )
+            );
       }
    }
 
@@ -181,7 +193,7 @@ public class JigsawPlacement {
    ) {
       for (StructureTemplate.JigsawBlockInfo jigsaw : element.getShuffledJigsawBlocks(structureTemplateManager, position, rotation, random)) {
          if (targetJigsawId.equals(jigsaw.name())) {
-            return Optional.of(jigsaw.info().pos());
+            return Optional.of(jigsaw.pos());
          }
       }
 
@@ -196,7 +208,7 @@ public class JigsawPlacement {
       final StructureTemplateManager structureTemplateManager,
       final LevelHeightAccessor heightAccessor,
       final RandomSource random,
-      final Registry<StructureTemplatePool> pools,
+      final HolderGetter<StructureTemplatePool> pools,
       final PoolElementStructurePiece centerPiece,
       final List<PoolElementStructurePiece> pieces,
       final VoxelShape shape,
@@ -221,14 +233,16 @@ public class JigsawPlacement {
       final boolean keepJigsaws
    ) {
       ChunkGenerator generator = level.getChunkSource().getGenerator();
-      StructureTemplateManager structureTemplateManager = level.getStructureManager();
+      StructureTemplateManager structureTemplateManager = level.getStructureTemplateManager();
       StructureManager structureManager = level.structureManager();
       RandomSource random = level.getRandom();
+      RandomState randomState = level.getChunkSource().randomState();
       Structure.GenerationContext generationContext = new Structure.GenerationContext(
          level.registryAccess(),
          generator,
          generator.getBiomeSource(),
-         level.getChunkSource().randomState(),
+         randomState.createClimateSampler(SamplerContext.EMPTY_UNCACHED),
+         randomState,
          structureTemplateManager,
          level.getSeed(),
          ChunkPos.containing(position),
@@ -249,9 +263,12 @@ public class JigsawPlacement {
          JigsawStructure.DEFAULT_LIQUID_SETTINGS
       );
       if (stub.isPresent()) {
-         StructurePiecesBuilder builder = stub.get().getPiecesBuilder();
+         PiecesContainer pieces = stub.get().getPiecesBuilder().build();
+         if (pieces == null) {
+            return true;
+         }
 
-         for (StructurePiece piece : builder.build().pieces()) {
+         for (StructurePiece piece : pieces.pieces()) {
             if (piece instanceof PoolElementStructurePiece poolPiece) {
                poolPiece.place(level, structureManager, generator, random, BoundingBox.infinite(), position, keepJigsaws);
             }
@@ -267,7 +284,7 @@ public class JigsawPlacement {
    }
 
    private static final class Placer {
-      private final Registry<StructureTemplatePool> pools;
+      private final HolderGetter<StructureTemplatePool> pools;
       private final int maxDepth;
       private final ChunkGenerator chunkGenerator;
       private final StructureTemplateManager structureTemplateManager;
@@ -276,7 +293,7 @@ public class JigsawPlacement {
       private final SequencedPriorityIterator<JigsawPlacement.PieceState> placing = new SequencedPriorityIterator<>();
 
       private Placer(
-         final Registry<StructureTemplatePool> pools,
+         final HolderGetter<StructureTemplatePool> pools,
          final int maxDepth,
          final ChunkGenerator chunkGenerator,
          final StructureTemplateManager structureTemplateManager,
@@ -310,13 +327,12 @@ public class JigsawPlacement {
          BoundingBox sourceBB = sourcePiece.getBoundingBox();
          int sourceBoxY = sourceBB.minY();
 
-         label129:
+         label136:
          for (StructureTemplate.JigsawBlockInfo sourceJigsaw : sourceElement.getShuffledJigsawBlocks(
             this.structureTemplateManager, sourceBoxPosition, sourceRotation, this.random
          )) {
-            StructureTemplate.StructureBlockInfo sourceJigsawInfo = sourceJigsaw.info();
-            Direction sourceDirection = JigsawBlock.getFrontFacing(sourceJigsawInfo.state());
-            BlockPos sourceJigsawPos = sourceJigsawInfo.pos();
+            Direction sourceDirection = JigsawBlock.getFrontFacing(sourceJigsaw.state());
+            BlockPos sourceJigsawPos = sourceJigsaw.pos();
             BlockPos targetJigsawPos = sourceJigsawPos.relative(sourceDirection);
             int sourceJigsawLocalY = sourceJigsawPos.getY() - sourceBoxY;
             int sourceJigsawBaseHeight = Integer.MIN_VALUE;
@@ -345,7 +361,7 @@ public class JigsawPlacement {
                         childrenFree = contextFree;
                      }
 
-                     List<StructurePoolElement> targetPieces = Lists.newArrayList();
+                     List<StructurePoolElement> targetPieces = new ArrayList<>();
                      if (depth != this.maxDepth) {
                         targetPieces.addAll(targetPool.value().getShuffledTemplates(this.random));
                      }
@@ -366,8 +382,7 @@ public class JigsawPlacement {
                            int expandTo;
                            if (doExpansionHack && hackBox.getYSpan() <= 16) {
                               expandTo = targetJigsaws.stream().mapToInt(targetJigsawx -> {
-                                 StructureTemplate.StructureBlockInfo targetJigsawInfo = targetJigsawx.info();
-                                 if (!hackBox.isInside(targetJigsawInfo.pos().relative(JigsawBlock.getFrontFacing(targetJigsawInfo.state())))) {
+                                 if (!hackBox.isInside(targetJigsawx.pos().relative(JigsawBlock.getFrontFacing(targetJigsawx.state())))) {
                                     return 0;
                                  }
 
@@ -384,14 +399,14 @@ public class JigsawPlacement {
 
                            for (StructureTemplate.JigsawBlockInfo targetJigsaw : targetJigsaws) {
                               if (JigsawBlock.canAttach(sourceJigsaw, targetJigsaw)) {
-                                 BlockPos targetJigsawLocalPos = targetJigsaw.info().pos();
+                                 BlockPos targetJigsawLocalPos = targetJigsaw.pos();
                                  BlockPos rawTargetBoxPos = targetJigsawPos.subtract(targetJigsawLocalPos);
                                  BoundingBox rawTargetBB = targetElement.getBoundingBox(this.structureTemplateManager, rawTargetBoxPos, targetRotation);
                                  int rawTargetY = rawTargetBB.minY();
                                  StructureTemplatePool.Projection targetProjection = targetElement.getProjection();
                                  boolean targetRigid = targetProjection == StructureTemplatePool.Projection.RIGID;
                                  int targetJigsawLocalY = targetJigsawLocalPos.getY();
-                                 int deltaY = sourceJigsawLocalY - targetJigsawLocalY + JigsawBlock.getFrontFacing(sourceJigsawInfo.state()).getStepY();
+                                 int deltaY = sourceJigsawLocalY - targetJigsawLocalY + JigsawBlock.getFrontFacing(sourceJigsaw.state()).getStepY();
                                  int targetBoxY;
                                  if (sourceRigid && targetRigid) {
                                     targetBoxY = sourceBoxY + deltaY;
@@ -417,9 +432,6 @@ public class JigsawPlacement {
                                  if (!Shapes.joinIsNotEmpty(
                                     (VoxelShape)childrenFree.get(), Shapes.create(AABB.of(targetBB).deflate(0.25)), BooleanOp.ONLY_SECOND
                                  )) {
-                                    childrenFree.setValue(
-                                       Shapes.joinUnoptimized((VoxelShape)childrenFree.get(), Shapes.create(AABB.of(targetBB)), BooleanOp.ONLY_FIRST)
-                                    );
                                     int sourceGroundLevelDelta = sourcePiece.getGroundLevelDelta();
                                     int targetGroundLevelDelta;
                                     if (targetRigid) {
@@ -428,55 +440,65 @@ public class JigsawPlacement {
                                        targetGroundLevelDelta = targetElement.getGroundLevelDelta();
                                     }
 
-                                    PoolElementStructurePiece targetPiece = new PoolElementStructurePiece(
-                                       this.structureTemplateManager,
-                                       targetElement,
-                                       targetBoxPosition,
-                                       targetGroundLevelDelta,
-                                       targetRotation,
-                                       targetBB,
-                                       liquidSettings
-                                    );
-                                    int junctionY;
-                                    if (sourceRigid) {
-                                       junctionY = sourceBoxY + sourceJigsawLocalY;
-                                    } else if (targetRigid) {
-                                       junctionY = targetBoxY + targetJigsawLocalY;
-                                    } else {
-                                       if (sourceJigsawBaseHeight == Integer.MIN_VALUE) {
-                                          sourceJigsawBaseHeight = this.chunkGenerator
-                                             .getFirstFreeHeight(
-                                                sourceJigsawPos.getX(), sourceJigsawPos.getZ(), Heightmap.Types.WORLD_SURFACE_WG, heightAccessor, randomState
-                                             );
+                                    if (!targetElement.getCornerConstraint().isPresent()
+                                       || targetElement.getCornerConstraint().get().test(targetBB, randomState)) {
+                                       childrenFree.setValue(
+                                          Shapes.joinUnoptimized((VoxelShape)childrenFree.get(), Shapes.create(AABB.of(targetBB)), BooleanOp.ONLY_FIRST)
+                                       );
+                                       PoolElementStructurePiece targetPiece = new PoolElementStructurePiece(
+                                          this.structureTemplateManager,
+                                          targetElement,
+                                          targetBoxPosition,
+                                          targetGroundLevelDelta,
+                                          targetRotation,
+                                          targetBB,
+                                          liquidSettings
+                                       );
+                                       int junctionY;
+                                       if (sourceRigid) {
+                                          junctionY = sourceBoxY + sourceJigsawLocalY;
+                                       } else if (targetRigid) {
+                                          junctionY = targetBoxY + targetJigsawLocalY;
+                                       } else {
+                                          if (sourceJigsawBaseHeight == Integer.MIN_VALUE) {
+                                             sourceJigsawBaseHeight = this.chunkGenerator
+                                                .getFirstFreeHeight(
+                                                   sourceJigsawPos.getX(),
+                                                   sourceJigsawPos.getZ(),
+                                                   Heightmap.Types.WORLD_SURFACE_WG,
+                                                   heightAccessor,
+                                                   randomState
+                                                );
+                                          }
+
+                                          junctionY = sourceJigsawBaseHeight + deltaY / 2;
                                        }
 
-                                       junctionY = sourceJigsawBaseHeight + deltaY / 2;
+                                       sourcePiece.addJunction(
+                                          new JigsawJunction(
+                                             targetJigsawPos.getX(),
+                                             junctionY - sourceJigsawLocalY + sourceGroundLevelDelta,
+                                             targetJigsawPos.getZ(),
+                                             deltaY,
+                                             targetProjection
+                                          )
+                                       );
+                                       targetPiece.addJunction(
+                                          new JigsawJunction(
+                                             sourceJigsawPos.getX(),
+                                             junctionY - targetJigsawLocalY + targetGroundLevelDelta,
+                                             sourceJigsawPos.getZ(),
+                                             -deltaY,
+                                             sourceProjection
+                                          )
+                                       );
+                                       this.pieces.add(targetPiece);
+                                       if (depth + 1 <= this.maxDepth) {
+                                          JigsawPlacement.PieceState state = new JigsawPlacement.PieceState(targetPiece, childrenFree, depth + 1);
+                                          this.placing.add(state, placementPriority);
+                                       }
+                                       continue label136;
                                     }
-
-                                    sourcePiece.addJunction(
-                                       new JigsawJunction(
-                                          targetJigsawPos.getX(),
-                                          junctionY - sourceJigsawLocalY + sourceGroundLevelDelta,
-                                          targetJigsawPos.getZ(),
-                                          deltaY,
-                                          targetProjection
-                                       )
-                                    );
-                                    targetPiece.addJunction(
-                                       new JigsawJunction(
-                                          sourceJigsawPos.getX(),
-                                          junctionY - targetJigsawLocalY + targetGroundLevelDelta,
-                                          sourceJigsawPos.getZ(),
-                                          -deltaY,
-                                          sourceProjection
-                                       )
-                                    );
-                                    this.pieces.add(targetPiece);
-                                    if (depth + 1 <= this.maxDepth) {
-                                       JigsawPlacement.PieceState state = new JigsawPlacement.PieceState(targetPiece, childrenFree, depth + 1);
-                                       this.placing.add(state, placementPriority);
-                                    }
-                                    continue label129;
                                  }
                               }
                            }

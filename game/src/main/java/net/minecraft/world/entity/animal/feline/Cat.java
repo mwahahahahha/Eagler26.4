@@ -14,6 +14,8 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
@@ -39,7 +41,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
 import net.minecraft.world.entity.ai.goal.BreedGoal;
-import net.minecraft.world.entity.ai.goal.CatLieOnBedGoal;
+import net.minecraft.world.entity.ai.goal.CatLieOnBlockGoal;
 import net.minecraft.world.entity.ai.goal.CatSitOnBlockGoal;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.FollowOwnerGoal;
@@ -109,7 +111,7 @@ public class Cat extends TamableAnimal {
       this.goalSelector.addGoal(2, new SitWhenOrderedToGoal(this));
       this.goalSelector.addGoal(3, new Cat.CatRelaxOnOwnerGoal(this));
       this.goalSelector.addGoal(4, this.temptGoal);
-      this.goalSelector.addGoal(5, new CatLieOnBedGoal(this, 1.1, 8));
+      this.goalSelector.addGoal(5, new CatLieOnBlockGoal(this, 1.1, 8));
       this.goalSelector.addGoal(6, new FollowOwnerGoal(this, 1.0, 10.0F, 5.0F));
       this.goalSelector.addGoal(7, new CatSitOnBlockGoal(this, 0.8));
       this.goalSelector.addGoal(8, new LeapAtTargetGoal(this, 0.3F));
@@ -255,12 +257,14 @@ public class Cat extends TamableAnimal {
    protected @Nullable SoundEvent getAmbientSound() {
       if (this.isTame()) {
          if (this.isInLove()) {
-            return this.getSoundSet().purrSound().value();
+            return this.getSoundSet().purrSound().map(Holder::value).orElse(null);
          } else {
-            return this.random.nextInt(4) == 0 ? this.getSoundSet().purreowSound().value() : this.getSoundSet().ambientSound().value();
+            return this.random.nextInt(4) == 0
+               ? this.getSoundSet().purreowSound().map(Holder::value).orElse(null)
+               : this.getSoundSet().ambientSound().map(Holder::value).orElse(null);
          }
       } else {
-         return this.getSoundSet().strayAmbientSound().value();
+         return this.getSoundSet().strayAmbientSound().map(Holder::value).orElse(null);
       }
    }
 
@@ -270,17 +274,17 @@ public class Cat extends TamableAnimal {
    }
 
    public void hiss() {
-      this.makeSound(this.getSoundSet().hissSound().value());
+      this.getSoundSet().hissSound().ifPresent(this::makeSound);
    }
 
    @Override
-   protected SoundEvent getHurtSound(final DamageSource source) {
-      return this.getSoundSet().hurtSound().value();
+   protected @Nullable SoundEvent getHurtSound(final DamageSource source) {
+      return this.getSoundSet().hurtSound().map(Holder::value).orElse(null);
    }
 
    @Override
-   protected SoundEvent getDeathSound() {
-      return this.getSoundSet().deathSound().value();
+   protected @Nullable SoundEvent getDeathSound() {
+      return this.getSoundSet().deathSound().map(Holder::value).orElse(null);
    }
 
    public static AttributeSupplier.Builder createAttributes() {
@@ -294,14 +298,14 @@ public class Cat extends TamableAnimal {
 
    @Override
    protected void playEatingSound() {
-      this.playSound(this.getSoundSet().eatSound().value(), 1.0F, 1.0F);
+      this.getSoundSet().eatSound().ifPresent(this::playSound);
    }
 
    @Override
    public void tick() {
       super.tick();
       if (this.temptGoal != null && this.temptGoal.isRunning() && !this.isTame() && this.tickCount % 100 == 0) {
-         this.playSound(this.getSoundSet().begForFoodSound().value(), 1.0F, 1.0F);
+         this.getSoundSet().begForFoodSound().ifPresent(this::playSound);
       }
 
       this.handleLieDown();
@@ -309,7 +313,9 @@ public class Cat extends TamableAnimal {
 
    private void handleLieDown() {
       if ((this.isLying() || this.isRelaxStateOne()) && this.tickCount % 5 == 0) {
-         this.playSound(this.getSoundSet().purrSound().value(), 0.6F + 0.4F * (this.random.nextFloat() - this.random.nextFloat()), 1.0F);
+         this.getSoundSet()
+            .purrSound()
+            .ifPresent(s -> this.playSound((Holder<SoundEvent>)s, 0.6F + 0.4F * (this.random.nextFloat() - this.random.nextFloat()), 1.0F));
       }
 
       this.updateLieDownAmount();
@@ -413,6 +419,7 @@ public class Cat extends TamableAnimal {
                DyeColor color = itemStack.get(DataComponents.DYE);
                if (color != null && color != this.getCollarColor()) {
                   if (!this.level().isClientSide()) {
+                     this.level().playSound(null, this, SoundEvents.DYE_USE, SoundSource.PLAYERS);
                      this.setCollarColor(color);
                      itemStack.consume(1, player);
                      this.setPersistenceRequired();
@@ -420,7 +427,7 @@ public class Cat extends TamableAnimal {
 
                   return InteractionResult.SUCCESS;
                }
-            } else if (this.isFood(itemStack) && this.getHealth() < this.getMaxHealth()) {
+            } else if (this.isFood(itemStack) && this.canHealNaturally()) {
                if (!this.level().isClientSide()) {
                   this.feed(player, hand, itemStack, 1.0F, 1.0F);
                }
@@ -549,10 +556,10 @@ public class Cat extends TamableAnimal {
 
             BlockPos ownerPos = this.ownerPlayer.blockPosition();
             BlockState ownerPosState = this.cat.level().getBlockState(ownerPos);
-            if (ownerPosState.is(BlockTags.BEDS)) {
+            if (ownerPosState.is(BlockTags.CATS_CAN_LIE_ON)) {
                this.goalPos = ownerPosState.getOptionalValue(BedBlock.FACING)
                   .map(bedDir -> ownerPos.relative(bedDir.getOpposite()))
-                  .orElseGet(() -> new BlockPos(ownerPos));
+                  .orElseGet(ownerPos::immutable);
                return !this.spaceIsOccupied();
             }
          }
@@ -606,7 +613,14 @@ public class Cat extends TamableAnimal {
          RandomSource random = this.cat.getRandom();
          BlockPos.MutableBlockPos catPos = new BlockPos.MutableBlockPos();
          catPos.set(this.cat.isLeashed() ? this.cat.getLeashHolder().blockPosition() : this.cat.blockPosition());
-         this.cat.randomTeleport(catPos.getX() + random.nextInt(11) - 5, catPos.getY() + random.nextInt(5) - 2, catPos.getZ() + random.nextInt(11) - 5, false);
+         this.cat
+            .randomTeleport(
+               catPos.getX() + random.nextInt(11) - 5,
+               catPos.getY() + random.nextInt(5) - 2,
+               catPos.getZ() + random.nextInt(11) - 5,
+               false,
+               BlockTags.CAT_DOES_NOT_TELEPORT_TO
+            );
          catPos.set(this.cat.blockPosition());
          this.cat
             .dropFromGiftLootTable(

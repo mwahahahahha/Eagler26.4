@@ -64,7 +64,7 @@ public record StringTemplate(List<String> segments, List<String> variables) {
       }
 
       if (this.segments.size() > this.variables.size()) {
-         builder.append((String)this.segments.getLast());
+         builder.append(this.segments.getLast());
       }
 
       CommandFunction.checkCommandLineLength(builder);

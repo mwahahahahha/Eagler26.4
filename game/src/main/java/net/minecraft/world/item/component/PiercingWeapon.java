@@ -68,13 +68,14 @@ public record PiercingWeapon(boolean dealsKnockback, boolean dismounts, Optional
       } else {
          return target instanceof Player targetPlayer && jabber instanceof Player jabbingPlayer && !jabbingPlayer.canHarmPlayer(targetPlayer)
             ? false
-            : !jabber.isPassengerOfSameVehicle(target);
+            : !jabber.isPartOfSameEntityGraph(target);
       }
    }
 
    public void attack(final LivingEntity attacker, final EquipmentSlot hand) {
       float damage = (float)attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
       ItemStack weaponItem = attacker.getItemBySlot(hand);
+      SwingAnimation swingAnimation = weaponItem.getAttackAnimation();
       AttackRange attackRange = attacker.getAttackRangeWith(weaponItem);
       boolean hitSomething = false;
 
@@ -92,6 +93,6 @@ public record PiercingWeapon(boolean dealsKnockback, boolean dismounts, Optional
       }
 
       this.makeSound(attacker);
-      attacker.swing(InteractionHand.MAIN_HAND, false);
+      attacker.swingAndResetAttackStrength(InteractionHand.MAIN_HAND, swingAnimation, false);
    }
 }

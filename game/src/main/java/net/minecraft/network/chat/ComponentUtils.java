@@ -1,17 +1,17 @@
 package net.minecraft.network.chat;
 
-import com.google.common.collect.Lists;
 import com.mojang.brigadier.Message;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.datafixers.DataFixUtils;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
-import javax.annotation.CheckReturnValue;
 import net.minecraft.ChatFormatting;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import org.jetbrains.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
 
 public class ComponentUtils {
@@ -94,7 +94,7 @@ public class ComponentUtils {
          return formatter.apply(values.iterator().next());
       }
 
-      List<T> sorted = Lists.newArrayList(values);
+      List<T> sorted = new ArrayList<>(values);
       sorted.sort(Comparable::compareTo);
       return formatList(sorted, formatter);
    }

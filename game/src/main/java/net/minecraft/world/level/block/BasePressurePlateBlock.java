@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -25,16 +24,13 @@ import org.jspecify.annotations.Nullable;
 public abstract class BasePressurePlateBlock extends Block {
    private static final VoxelShape SHAPE_PRESSED = Block.column(14.0, 0.0, 0.5);
    private static final VoxelShape SHAPE = Block.column(14.0, 0.0, 1.0);
-   protected static final AABB TOUCH_AABB = (AABB)Block.column(14.0, 0.0, 4.0).toAabbs().getFirst();
+   protected static final AABB TOUCH_AABB = Block.column(14.0, 0.0, 4.0).toAabbs().getFirst();
    protected final BlockSetType type;
 
    protected BasePressurePlateBlock(final BlockBehaviour.Properties properties, final BlockSetType type) {
-      super(properties.sound(type.soundType()));
+      super(properties.sound(type.blockSoundSet()));
       this.type = type;
    }
-
-   @Override
-   protected abstract MapCodec<? extends BasePressurePlateBlock> codec();
 
    @Override
    protected VoxelShape getShape(final BlockState state, final BlockGetter level, final BlockPos pos, final CollisionContext context) {
@@ -112,7 +108,7 @@ public abstract class BasePressurePlateBlock extends Block {
       }
 
       if (isPressed) {
-         level.scheduleTick(new BlockPos(pos), this, this.getPressedTime());
+         level.scheduleTick(pos, this, this.getPressedTime());
       }
    }
 

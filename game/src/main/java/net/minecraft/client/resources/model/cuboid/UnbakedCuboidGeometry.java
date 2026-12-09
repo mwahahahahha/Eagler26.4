@@ -58,7 +58,7 @@ public record UnbakedCuboidGeometry(List<CuboidModelElement> elements) implement
                if (shouldDrawFace) {
                   Material.Baked material = modelBaker.materials().resolveSlot(textures, face.texture(), name);
                   BakedQuad quad = FaceBakery.bakeQuad(
-                     modelBaker, from, to, face, material, facing, modelState, element.rotation(), element.shade(), element.lightEmission()
+                     modelBaker, from, to, face, material, facing, modelState, element.rotation(), element.shadeDirectionOverride(), element.lightEmission()
                   );
                   if (face.cullForDirection() == null) {
                      builder.addUnculledFace(quad);

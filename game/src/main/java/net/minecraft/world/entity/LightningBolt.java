@@ -1,6 +1,6 @@
 package net.minecraft.world.entity;
 
-import com.google.common.collect.Sets;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,7 +37,7 @@ public class LightningBolt extends Entity {
    private int flashes;
    private boolean visualOnly;
    private @Nullable ServerPlayer cause;
-   private final Set<Entity> hitEntities = Sets.newHashSet();
+   private final Set<Entity> hitEntities = new HashSet<>();
    private int blocksSetOnFire;
 
    public LightningBolt(final EntityType<? extends LightningBolt> type, final Level level) {
@@ -77,28 +77,30 @@ public class LightningBolt extends Entity {
       super.tick();
       if (this.life == 2) {
          if (this.level().isClientSide()) {
-            this.level()
-               .playLocalSound(
-                  this.getX(),
-                  this.getY(),
-                  this.getZ(),
-                  SoundEvents.LIGHTNING_BOLT_THUNDER,
-                  SoundSource.WEATHER,
-                  10000.0F,
-                  0.8F + this.random.nextFloat() * 0.2F,
-                  false
-               );
-            this.level()
-               .playLocalSound(
-                  this.getX(),
-                  this.getY(),
-                  this.getZ(),
-                  SoundEvents.LIGHTNING_BOLT_IMPACT,
-                  SoundSource.WEATHER,
-                  2.0F,
-                  0.5F + this.random.nextFloat() * 0.2F,
-                  false
-               );
+            if (!this.isSilent()) {
+               this.level()
+                  .playLocalSound(
+                     this.getX(),
+                     this.getY(),
+                     this.getZ(),
+                     SoundEvents.LIGHTNING_BOLT_THUNDER,
+                     SoundSource.WEATHER,
+                     10000.0F,
+                     0.8F + this.random.nextFloat() * 0.2F,
+                     false
+                  );
+               this.level()
+                  .playLocalSound(
+                     this.getX(),
+                     this.getY(),
+                     this.getZ(),
+                     SoundEvents.LIGHTNING_BOLT_IMPACT,
+                     SoundSource.WEATHER,
+                     2.0F,
+                     0.5F + this.random.nextFloat() * 0.2F,
+                     false
+                  );
+            }
          } else {
             Difficulty difficulty = this.level().getDifficulty();
             if (difficulty == Difficulty.NORMAL || difficulty == Difficulty.HARD) {

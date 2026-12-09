@@ -5,7 +5,10 @@ import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Objects;
+import java.util.Optional;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -19,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 public class RegionFileStorage implements AutoCloseable { // 26.2 eagler: un-finaled for EaglerVFSChunkStorage
    public static final String ANVIL_EXTENSION = ".mca";
    private static final int MAX_CACHE_SIZE = 256;
-   private final Long2ObjectLinkedOpenHashMap<RegionFile> regionCache = new Long2ObjectLinkedOpenHashMap();
+   private final Long2ObjectLinkedOpenHashMap<Optional<RegionFile>> regionCache = new Long2ObjectLinkedOpenHashMap();
    private final RegionStorageInfo info;
    private final Path folder;
    private final boolean sync;
@@ -30,26 +33,54 @@ public class RegionFileStorage implements AutoCloseable { // 26.2 eagler: un-fin
       this.info = info;
    }
 
-   private RegionFile getRegionFile(final ChunkPos pos) throws IOException {
+   private Path regionPath(final ChunkPos pos) {
+      return this.folder.resolve("r." + pos.getRegionX() + "." + pos.getRegionZ() + ".mca");
+   }
+
+   private @Nullable RegionFile getRegionFile(final ChunkPos pos, final boolean create) throws IOException {
       long key = ChunkPos.pack(pos.getRegionX(), pos.getRegionZ());
-      RegionFile region = (RegionFile)this.regionCache.getAndMoveToFirst(key);
-      if (region != null) {
-         return region;
+      Optional<RegionFile> cached = (Optional<RegionFile>)this.regionCache.getAndMoveToFirst(key);
+      if (cached != null) {
+         if (cached.isPresent()) {
+            return cached.get();
+         }
+
+         if (!create) {
+            return null;
+         }
       }
 
-      if (this.regionCache.size() >= 256) {
-         ((RegionFile)this.regionCache.removeLast()).close();
+      Path path = this.regionPath(pos);
+      if (!create && !Files.isRegularFile(path)) {
+         this.cache(key, Optional.empty());
+         return null;
+      } else {
+         FileUtil.createDirectoriesSafe(this.folder);
+         RegionFile newRegion = new RegionFile(this.info, path, this.folder, this.sync);
+         this.cache(key, Optional.of(newRegion));
+         return newRegion;
       }
+   }
 
-      FileUtil.createDirectoriesSafe(this.folder);
-      Path file = this.folder.resolve("r." + pos.getRegionX() + "." + pos.getRegionZ() + ".mca");
-      RegionFile newRegion = new RegionFile(this.info, file, this.folder, this.sync);
-      this.regionCache.putAndMoveToFirst(key, newRegion);
-      return newRegion;
+   private RegionFile getOrCreateRegionFile(final ChunkPos pos) throws IOException {
+      return Objects.requireNonNull(this.getRegionFile(pos, true));
+   }
+
+   private void cache(final long key, final Optional<RegionFile> entry) throws IOException {
+      this.regionCache.putAndMoveToFirst(key, entry);
+      if (this.regionCache.size() > 256) {
+         Optional<RegionFile> evicted = (Optional<RegionFile>)this.regionCache.removeLast();
+         if (evicted.isPresent()) {
+            evicted.get().close();
+         }
+      }
    }
 
    public @Nullable CompoundTag read(final ChunkPos pos) throws IOException {
-      RegionFile region = this.getRegionFile(pos);
+      RegionFile region = this.getRegionFile(pos, false);
+      if (region == null) {
+         return null;
+      }
 
       try (DataInputStream regionChunkInputStream = region.getChunkDataInputStream(pos)) {
          return regionChunkInputStream == null ? null : NbtIo.read(regionChunkInputStream);
@@ -57,18 +88,19 @@ public class RegionFileStorage implements AutoCloseable { // 26.2 eagler: un-fin
    }
 
    public void scanChunk(final ChunkPos pos, final StreamTagVisitor scanner) throws IOException {
-      RegionFile region = this.getRegionFile(pos);
-
-      try (DataInputStream regionChunkInputStream = region.getChunkDataInputStream(pos)) {
-         if (regionChunkInputStream != null) {
-            NbtIo.parse(regionChunkInputStream, scanner, NbtAccounter.unlimitedHeap());
+      RegionFile region = this.getRegionFile(pos, false);
+      if (region != null) {
+         try (DataInputStream regionChunkInputStream = region.getChunkDataInputStream(pos)) {
+            if (regionChunkInputStream != null) {
+               NbtIo.parse(regionChunkInputStream, scanner, NbtAccounter.unlimitedHeap());
+            }
          }
       }
    }
 
    public void write(final ChunkPos pos, final @Nullable CompoundTag value) throws IOException {
       if (!SharedConstants.DEBUG_DONT_SAVE_WORLD) {
-         RegionFile region = this.getRegionFile(pos);
+         RegionFile region = this.getOrCreateRegionFile(pos);
          if (value == null) {
             region.clear(pos);
          } else {
@@ -85,12 +117,13 @@ public class RegionFileStorage implements AutoCloseable { // 26.2 eagler: un-fin
       ObjectIterator var2 = this.regionCache.values().iterator();
 
       while (var2.hasNext()) {
-         RegionFile regionFile = (RegionFile)var2.next();
-
-         try {
-            regionFile.close();
-         } catch (IOException e) {
-            exception.add(e);
+         Optional<RegionFile> entry = (Optional<RegionFile>)var2.next();
+         if (!entry.isEmpty()) {
+            try {
+               entry.get().close();
+            } catch (IOException e) {
+               exception.add(e);
+            }
          }
       }
 
@@ -101,8 +134,10 @@ public class RegionFileStorage implements AutoCloseable { // 26.2 eagler: un-fin
       ObjectIterator var1 = this.regionCache.values().iterator();
 
       while (var1.hasNext()) {
-         RegionFile regionFile = (RegionFile)var1.next();
-         regionFile.flush();
+         Optional<RegionFile> entry = (Optional<RegionFile>)var1.next();
+         if (entry.isPresent()) {
+            entry.get().flush();
+         }
       }
    }
 

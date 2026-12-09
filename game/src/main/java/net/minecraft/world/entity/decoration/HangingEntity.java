@@ -4,9 +4,13 @@ import java.util.Objects;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
@@ -79,16 +83,34 @@ public abstract class HangingEntity extends BlockAttachedEntity {
    protected abstract AABB calculateBoundingBox(BlockPos pos, Direction direction);
 
    @Override
+   public Vec3 trackingPosition() {
+      return Vec3.atLowerCornerOf(this.pos);
+   }
+
+   @Override
+   public Packet<ClientGamePacketListener> getAddEntityPacket(final ServerEntity serverEntity) {
+      return new ClientboundAddEntityPacket(this, this.getDirection().get3DDataValue(), this.getPos());
+   }
+
+   @Override
+   public void recreateFromPacket(final ClientboundAddEntityPacket packet) {
+      super.recreateFromPacket(packet);
+      this.setDirection(Direction.from3DDataValue(packet.getData()));
+      this.setOldPosAndRot();
+   }
+
+   @Override
    public boolean survives() {
-      if (this.hasLevelCollision(this.getPopBox())) {
+      if (this.collidesWithBlocks(this.getPopBox())) {
          return false;
       }
 
-      boolean isSupported = BlockPos.betweenClosedStream(this.calculateSupportBox()).allMatch(pos -> {
-         BlockState state = this.level().getBlockState(pos);
-         return state.isSolid() || DiodeBlock.isDiode(state);
-      });
+      boolean isSupported = this.level().findBlocksIn(this.calculateSupportBox()).filterState(HangingEntity::isSupportingBlock).allMatched();
       return isSupported && this.canCoexist(false);
+   }
+
+   private static boolean isSupportingBlock(final BlockState state) {
+      return state.isSolid() || DiodeBlock.isDiode(state);
    }
 
    protected AABB calculateSupportBox() {
@@ -104,9 +126,12 @@ public abstract class HangingEntity extends BlockAttachedEntity {
       return !this.level().hasEntities(EntityTypeTest.forClass(HangingEntity.class), this.getPopBox(), nonIntersectable);
    }
 
-   protected boolean hasLevelCollision(final AABB popBox) {
-      Level level = this.level();
-      return !level.noBlockCollision(this, popBox) || !level.noBorderCollision(this, popBox);
+   public boolean canBePlaced() {
+      return this.level().noBorderCollision(this, this.getPopBox()) && this.survives();
+   }
+
+   protected boolean collidesWithBlocks(final AABB popBox) {
+      return !this.level().noBlockCollision(this, popBox);
    }
 
    protected AABB getPopBox() {

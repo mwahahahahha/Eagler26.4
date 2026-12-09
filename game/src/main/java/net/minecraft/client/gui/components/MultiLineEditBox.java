@@ -23,7 +23,7 @@ public class MultiLineEditBox extends AbstractTextAreaWidget {
    private final Font font;
    private final Component placeholder;
    private final MultilineTextField textField;
-   private final int textColor;
+   private int textColor;
    private final boolean textShadow;
    private final int cursorColor;
    private @Nullable IMEPreeditOverlay preeditOverlay;
@@ -106,12 +106,17 @@ public class MultiLineEditBox extends AbstractTextAreaWidget {
 
    @Override
    public boolean charTyped(final CharacterEvent event) {
-      if (this.visible && this.isFocused() && event.isAllowedChatCharacter()) {
+      if (this.isVisible() && this.isFocused() && event.isAllowedChatCharacter()) {
          this.textField.insertText(event.codepointAsString());
          return true;
       } else {
          return false;
       }
+   }
+
+   @Override
+   public boolean capturesInput() {
+      return this.visible && this.isFocused();
    }
 
    @Override
@@ -121,7 +126,7 @@ public class MultiLineEditBox extends AbstractTextAreaWidget {
    }
 
    @Override
-   protected void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   protected void extractContents(final GuiGraphicsExtractor graphics) {
       String value = this.textField.value();
       if (value.isEmpty() && !this.isFocused()) {
          graphics.textWithWordWrap(
@@ -130,7 +135,7 @@ public class MultiLineEditBox extends AbstractTextAreaWidget {
       } else {
          int cursor = this.textField.cursor();
          boolean showCursor = this.isFocused() && TextCursorUtils.isCursorVisible(Util.getMillis() - this.focusedTime);
-         boolean needsValidCursorPos = this.preeditOverlay != null;
+         boolean needsValidCursorPos = this.capturesInput();
          boolean insertCursor = cursor < value.length();
          int cursorX = 0;
          int cursorY = 0;
@@ -141,23 +146,26 @@ public class MultiLineEditBox extends AbstractTextAreaWidget {
          for (MultilineTextField.StringView lineView : this.textField.iterateLines()) {
             boolean lineWithinVisibleBounds = this.withinContentAreaTopBottom(drawTop, drawTop + 9);
             if (!hasDrawnCursor && (needsValidCursorPos || showCursor) && insertCursor && cursor >= lineView.beginIndex() && cursor <= lineView.endIndex()) {
+               String textBeforeCursor = value.substring(lineView.beginIndex(), cursor);
+               int textBeforeCursorPosRight = innerLeft + this.font.width(textBeforeCursor);
+               cursorX = textBeforeCursorPosRight;
+               cursorY = drawTop;
                if (lineWithinVisibleBounds) {
-                  String textBeforeCursor = value.substring(lineView.beginIndex(), cursor);
-                  int textBeforeCursorPosRight = innerLeft + this.font.width(textBeforeCursor);
                   String textAfterCursor = value.substring(cursor, lineView.endIndex());
                   graphics.text(this.font, textBeforeCursor, innerLeft, drawTop, this.textColor, this.textShadow);
                   graphics.text(this.font, textAfterCursor, textBeforeCursorPosRight, drawTop, this.textColor, this.textShadow);
-                  cursorX = textBeforeCursorPosRight;
-                  cursorY = drawTop;
                   if (showCursor) {
                      TextCursorUtils.extractInsertCursor(graphics, cursorX, cursorY, this.cursorColor, 9 + 1);
                   }
-
-                  hasDrawnCursor = true;
                }
-            } else if (lineWithinVisibleBounds) {
+
+               hasDrawnCursor = true;
+            } else {
                String substring = value.substring(lineView.beginIndex(), lineView.endIndex());
-               graphics.text(this.font, substring, innerLeft, drawTop, this.textColor, this.textShadow);
+               if (lineWithinVisibleBounds) {
+                  graphics.text(this.font, substring, innerLeft, drawTop, this.textColor, this.textShadow);
+               }
+
                if ((needsValidCursorPos || showCursor) && !insertCursor) {
                   cursorX = innerLeft + this.font.width(substring);
                   cursorY = drawTop;
@@ -205,7 +213,11 @@ public class MultiLineEditBox extends AbstractTextAreaWidget {
             graphics.requestCursor(CursorTypes.IBEAM);
          }
 
-         if (this.preeditOverlay != null) {
+         if (this.preeditOverlay == null) {
+            if (this.capturesInput()) {
+               Minecraft.getInstance().textInputManager().setTextInputArea(cursorX, cursorY, cursorX + 1, cursorY + 9 + 1);
+            }
+         } else {
             this.preeditOverlay.updateInputPosition(cursorX, cursorY);
             graphics.setPreeditOverlay(this.preeditOverlay);
          }
@@ -260,6 +272,10 @@ public class MultiLineEditBox extends AbstractTextAreaWidget {
 
    public static MultiLineEditBox.Builder builder() {
       return new MultiLineEditBox.Builder();
+   }
+
+   public void setTextColor(final int color) {
+      this.textColor = color;
    }
 
    public static class Builder {

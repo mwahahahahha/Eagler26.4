@@ -13,25 +13,25 @@ public class SharedConstants {
    @Deprecated
    public static final boolean SNAPSHOT = false;
    @Deprecated
-   public static final int WORLD_VERSION = 4903;
+   public static final int WORLD_VERSION = 5136;
    @Deprecated
    public static final String SERIES = "main";
    @Deprecated
-   public static final int RELEASE_NETWORK_PROTOCOL_VERSION = 776;
+   public static final int RELEASE_NETWORK_PROTOCOL_VERSION = 778;
    @Deprecated
-   public static final int SNAPSHOT_NETWORK_PROTOCOL_VERSION = 322;
-   public static final int SNBT_NAG_VERSION = 4882;
+   public static final int SNAPSHOT_NETWORK_PROTOCOL_VERSION = 353;
+   public static final int SNBT_NAG_VERSION = 5116;
    private static final int SNAPSHOT_PROTOCOL_BIT = 30;
    public static final boolean CRASH_EAGERLY = false;
    @Deprecated
-   public static final int RESOURCE_PACK_FORMAT_MAJOR = 88;
+   public static final int RESOURCE_PACK_FORMAT_MAJOR = 104;
    @Deprecated
    public static final int RESOURCE_PACK_FORMAT_MINOR = 0;
    @Deprecated
-   public static final int DATA_PACK_FORMAT_MAJOR = 107;
+   public static final int DATA_PACK_FORMAT_MAJOR = 129;
    @Deprecated
-   public static final int DATA_PACK_FORMAT_MINOR = 1;
-   public static final String RPC_MANAGEMENT_SERVER_API_VERSION = "3.0.0";
+   public static final int DATA_PACK_FORMAT_MINOR = 0;
+   public static final String RPC_MANAGEMENT_SERVER_API_VERSION = "3.1.0";
    @Deprecated
    public static final int LANGUAGE_FORMAT = 1;
    public static final int REPORT_FORMAT_VERSION = 1;
@@ -71,9 +71,7 @@ public class SharedConstants {
    public static final boolean DEBUG_MONITOR_TICK_TIMES = debugFlag("MONITOR_TICK_TIMES");
    public static final boolean DEBUG_KEEP_JIGSAW_BLOCKS_DURING_STRUCTURE_GEN = debugFlag("KEEP_JIGSAW_BLOCKS_DURING_STRUCTURE_GEN");
    public static final boolean DEBUG_DONT_SAVE_WORLD = debugFlag("DONT_SAVE_WORLD");
-   public static final boolean DEBUG_LARGE_DRIPSTONE = debugFlag("LARGE_DRIPSTONE");
-   public static final boolean DEBUG_CARVERS = debugFlag("CARVERS");
-   public static final boolean DEBUG_ORE_VEINS = debugFlag("ORE_VEINS");
+   public static final boolean DEBUG_LARGE_SPELEOTHEM = debugFlag("LARGE_SPELEOTHEM");
    public static final boolean DEBUG_SCULK_CATALYST = debugFlag("SCULK_CATALYST");
    public static final boolean DEBUG_BYPASS_REALMS_VERSION_CHECK = debugFlag("BYPASS_REALMS_VERSION_CHECK");
    public static final boolean DEBUG_SOCIAL_INTERACTIONS = debugFlag("SOCIAL_INTERACTIONS");
@@ -92,11 +90,9 @@ public class SharedConstants {
    public static final boolean DEBUG_VERBOSE_COMMAND_ERRORS = debugFlag("VERBOSE_COMMAND_ERRORS");
    public static final boolean DEBUG_DEV_COMMANDS = debugFlag("DEV_COMMANDS");
    public static final boolean DEBUG_ACTIVE_TEXT_AREAS = debugFlag("ACTIVE_TEXT_AREAS");
-   public static final boolean DEBUG_PREFER_WAYLAND = debugFlag("PREFER_WAYLAND");
    public static final boolean DEBUG_SIMULATE_LIBRARY_LOAD_FAILURE = debugFlag("SIMULATE_LIBRARY_LOAD_FAILURE");
    public static final boolean DEBUG_IGNORE_LOCAL_MOB_CAP = debugFlag("IGNORE_LOCAL_MOB_CAP");
    public static final boolean DEBUG_DISABLE_LIQUID_SPREADING = debugFlag("DISABLE_LIQUID_SPREADING");
-   public static final boolean DEBUG_AQUIFERS = debugFlag("AQUIFERS");
    public static final boolean DEBUG_JFR_PROFILING_ENABLE_LEVEL_LOADING = debugFlag("JFR_PROFILING_ENABLE_LEVEL_LOADING");
    public static final boolean DEBUG_ENTITY_BLOCK_INTERSECTION = debugFlag("ENTITY_BLOCK_INTERSECTION");
    public static boolean debugGenerateSquareTerrainWithoutNoise = debugFlag("GENERATE_SQUARE_TERRAIN_WITHOUT_NOISE");
@@ -107,11 +103,8 @@ public class SharedConstants {
    public static final boolean DEBUG_DISABLE_CARVERS = debugFlag("DISABLE_CARVERS");
    public static final boolean DEBUG_DISABLE_STRUCTURES = debugFlag("DISABLE_STRUCTURES");
    public static final boolean DEBUG_DISABLE_FEATURES = debugFlag("DISABLE_FEATURES");
-   public static final boolean DEBUG_DISABLE_ORE_VEINS = debugFlag("DISABLE_ORE_VEINS");
    public static final boolean DEBUG_DISABLE_BLENDING = debugFlag("DISABLE_BLENDING");
-   public static final boolean DEBUG_DISABLE_BELOW_ZERO_RETROGENERATION = debugFlag("DISABLE_BELOW_ZERO_RETROGENERATION");
    public static final int DEFAULT_MINECRAFT_PORT = 25565;
-   public static final boolean DEBUG_SUBTITLES = debugFlag("SUBTITLES");
    public static final int DEBUG_FAKE_LATENCY_MS = debugIntValue("FAKE_LATENCY_MS");
    public static final int DEBUG_FAKE_JITTER_MS = debugIntValue("FAKE_JITTER_MS");
    public static final Level NETTY_LEAK_DETECTION = Level.DISABLED;
@@ -119,13 +112,17 @@ public class SharedConstants {
    public static final boolean DEBUG_WORLD_RECREATE = debugFlag("WORLD_RECREATE");
    public static final boolean DEBUG_SHOW_SERVER_DEBUG_VALUES = debugFlag("SHOW_SERVER_DEBUG_VALUES");
    public static final boolean DEBUG_FEATURE_COUNT = debugFlag("FEATURE_COUNT");
+   public static final boolean DEBUG_CALCULATE_SOLID = debugFlag("CALCULATE_SOLID");
    public static final boolean DEBUG_FORCE_TELEMETRY = debugFlag("FORCE_TELEMETRY");
    public static final boolean DEBUG_DONT_SEND_TELEMETRY_TO_BACKEND = debugFlag("DONT_SEND_TELEMETRY_TO_BACKEND");
+   public static final boolean DEBUG_ENABLE_FARLANDS = debugFlag("ENABLE_FARLANDS");
+   public static final boolean DEBUG_DISABLE_RUNTIME_MONOMORPHIZATION = debugFlag("DISABLE_RUNTIME_MONOMORPHIZATION");
+   public static final boolean DEBUG_DUMP_RUNTIME_MONOMORPHIC_CLASSES = debugFlag("DUMP_RUNTIME_MONOMORPHIC_CLASSES");
    public static final long MAXIMUM_TICK_TIME_NANOS = Duration.ofMillis(300L).toNanos();
    public static final float MAXIMUM_BLOCK_EXPLOSION_RESISTANCE = 3600000.0F;
    public static final boolean USE_DEVONLY = false;
    public static boolean CHECK_DATA_FIXER_SCHEMA = true;
-   public static boolean IS_RUNNING_IN_IDE;
+   public static boolean IS_RENDERDOC_ATTACHED = false;
    public static final int WORLD_RESOLUTION = 16;
    public static final int MAX_CHAT_LENGTH = 256;
    public static final int MAX_USER_INPUT_COMMAND_LENGTH = 32500;
@@ -134,7 +131,6 @@ public class SharedConstants {
    public static final int MAX_CHAINED_NEIGHBOR_UPDATES = 1000000;
    public static final int MAX_RENDER_DISTANCE = 32;
    public static final int MAX_CLOUD_DISTANCE = 128;
-   public static final char[] ILLEGAL_FILE_CHARACTERS = new char[]{'/', '\n', '\r', '\t', '\u0000', '\f', '`', '?', '*', '\\', '<', '>', '|', '"', ':'};
    public static final int TICKS_PER_SECOND = 20;
    public static final int MILLIS_PER_TICK = 50;
    public static final int TICKS_PER_MINUTE = 1200;
@@ -204,7 +200,7 @@ public class SharedConstants {
    }
 
    public static int getProtocolVersion() {
-      return 776;
+      return 778;
    }
 
    public static boolean debugVoidTerrain(final ChunkPos pos) {

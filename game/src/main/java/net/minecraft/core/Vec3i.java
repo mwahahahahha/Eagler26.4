@@ -5,14 +5,12 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import io.netty.buffer.ByteBuf;
 import java.util.stream.IntStream;
-import javax.annotation.concurrent.Immutable;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import org.joml.Vector3i;
 
-@Immutable
 public class Vec3i implements Comparable<Vec3i> {
    public static final Codec<Vec3i> CODEC = Codec.INT_STREAM
       .comapFlatMap(
@@ -28,7 +26,7 @@ public class Vec3i implements Comparable<Vec3i> {
 
    public static Codec<Vec3i> offsetCodec(final int maxOffsetPerAxis) {
       return CODEC.validate(
-         value -> Math.abs(value.getX()) < maxOffsetPerAxis && Math.abs(value.getY()) < maxOffsetPerAxis && Math.abs(value.getZ()) < maxOffsetPerAxis
+         value -> Math.abs(value.getX()) <= maxOffsetPerAxis && Math.abs(value.getY()) <= maxOffsetPerAxis && Math.abs(value.getZ()) <= maxOffsetPerAxis
             ? DataResult.success(value)
             : DataResult.error(() -> "Position out of range, expected at most " + maxOffsetPerAxis + ": " + value)
       );
@@ -232,6 +230,10 @@ public class Vec3i implements Comparable<Vec3i> {
       int yd = Math.abs(this.getY() - pos.getY());
       int zd = Math.abs(this.getZ() - pos.getZ());
       return Math.max(Math.max(xd, yd), zd);
+   }
+
+   public boolean differsHorizontally(final Vec3i pos) {
+      return this.x != pos.x || this.z != pos.z;
    }
 
    public int get(final Direction.Axis axis) {

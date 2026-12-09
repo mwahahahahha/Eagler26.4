@@ -2,11 +2,10 @@ package net.minecraft.client.gui.components;
 
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 public abstract class AbstractScrollArea extends AbstractWidget {
@@ -27,12 +26,12 @@ public abstract class AbstractScrollArea extends AbstractWidget {
 
    @Override
    public boolean mouseScrolled(final double mx, final double my, final double scrollX, final double scrollY) {
-      if (!this.visible) {
+      if (this.isVisible() && this.scrollable()) {
+         this.setScrollAmount(this.scrollAmount() - scrollY * this.scrollRate());
+         return true;
+      } else {
          return false;
       }
-
-      this.setScrollAmount(this.scrollAmount() - scrollY * this.scrollRate());
-      return true;
    }
 
    @Override
@@ -45,7 +44,7 @@ public abstract class AbstractScrollArea extends AbstractWidget {
          } else {
             double max = Math.max(1, this.maxScrollAmount());
             int barHeight = this.scrollerHeight();
-            double yDragScale = Math.max(1.0, max / (this.height - barHeight));
+            double yDragScale = max / Math.max(1, this.height - barHeight);
             this.setScrollAmount(this.scrollAmount() + dy * yDragScale);
          }
 
@@ -65,7 +64,7 @@ public abstract class AbstractScrollArea extends AbstractWidget {
    }
 
    public void setScrollAmount(final double scrollAmount) {
-      this.scrollAmount = Mth.clamp(scrollAmount, 0.0, this.maxScrollAmount());
+      this.scrollAmount = Math.clamp(scrollAmount, 0.0, this.maxScrollAmount());
    }
 
    public boolean updateScrolling(final MouseButtonEvent event) {
@@ -93,8 +92,14 @@ public abstract class AbstractScrollArea extends AbstractWidget {
       return this.scrollbarSettings.scrollbarWidth();
    }
 
+   private int scrollbarMinHeight() {
+      return this.scrollbarSettings.scrollbarMinHeight();
+   }
+
    protected int scrollerHeight() {
-      return Mth.clamp((int)((float)(this.height * this.height) / this.contentHeight()), 32, this.height - 8);
+      return this.scrollbarSettings.resizingScrollbar()
+         ? Math.clamp((int)((float)(this.height * this.height) / this.contentHeight()), this.scrollbarMinHeight(), Math.max(this.height - 8, 32))
+         : this.scrollbarMinHeight();
    }
 
    protected int scrollBarX() {
@@ -107,32 +112,32 @@ public abstract class AbstractScrollArea extends AbstractWidget {
          : Math.max(this.getY(), (int)this.scrollAmount * (this.height - this.scrollerHeight()) / this.maxScrollAmount() + this.getY());
    }
 
-   protected void extractScrollbar(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+   protected void extractScrollbar(final GuiGraphicsExtractor graphics) {
       int scrollbarX = this.scrollBarX();
       int scrollerHeight = this.scrollerHeight();
       int scrollerY = this.scrollBarY();
       if (!this.scrollable() && this.scrollbarSettings.disabledScrollerSprite() != null) {
+         this.extractBackground(graphics, scrollbarX);
          graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED, this.scrollbarSettings.backgroundSprite(), scrollbarX, this.getY(), this.scrollbarWidth(), this.getHeight()
+            GuiPipeline.TEXTURED, this.scrollbarSettings.disabledScrollerSprite(), scrollbarX, this.getY(), this.scrollbarWidth(), scrollerHeight
          );
-         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED, this.scrollbarSettings.disabledScrollerSprite(), scrollbarX, this.getY(), this.scrollbarWidth(), scrollerHeight
-         );
-         if (this.isOverScrollbar(mouseX, mouseY)) {
+         if (this.isOverScrollbar(graphics.mouseX(), graphics.mouseY())) {
             graphics.requestCursor(CursorTypes.NOT_ALLOWED);
          }
       }
 
       if (this.scrollable()) {
-         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED, this.scrollbarSettings.backgroundSprite(), scrollbarX, this.getY(), this.scrollbarWidth(), this.getHeight()
-         );
-         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED, this.scrollbarSettings.scrollerSprite(), scrollbarX, scrollerY, this.scrollbarWidth(), scrollerHeight
-         );
-         if (this.isOverScrollbar(mouseX, mouseY)) {
+         this.extractBackground(graphics, scrollbarX);
+         graphics.blitSprite(GuiPipeline.TEXTURED, this.scrollbarSettings.scrollerSprite(), scrollbarX, scrollerY, this.scrollbarWidth(), scrollerHeight);
+         if (this.isOverScrollbar(graphics.mouseX(), graphics.mouseY())) {
             graphics.requestCursor(this.scrolling ? CursorTypes.RESIZE_NS : CursorTypes.POINTING_HAND);
          }
+      }
+   }
+
+   private void extractBackground(final GuiGraphicsExtractor graphics, final int scrollbarX) {
+      if (this.scrollbarSettings.backgroundSprite() != null) {
+         graphics.blitSprite(GuiPipeline.TEXTURED, this.scrollbarSettings.backgroundSprite(), scrollbarX, this.getY(), this.scrollbarWidth(), this.getHeight());
       }
    }
 
@@ -149,7 +154,7 @@ public abstract class AbstractScrollArea extends AbstractWidget {
    public record ScrollbarSettings(
       Identifier scrollerSprite,
       @Nullable Identifier disabledScrollerSprite,
-      Identifier backgroundSprite,
+      @Nullable Identifier backgroundSprite,
       int scrollbarWidth,
       int scrollbarMinHeight,
       int scrollRate,

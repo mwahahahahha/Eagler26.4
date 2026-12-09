@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.ClipboardManager;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.platform.Window;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -17,8 +18,10 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.debug.DebugEnvironmentAttributeOptionsScreen;
 import net.minecraft.client.gui.screens.debug.DebugOptionsScreen;
 import net.minecraft.client.gui.screens.debug.GameModeSwitcherScreen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
@@ -74,8 +77,8 @@ public class KeyboardHandler {
    }
 
    private boolean handleChunkDebugKeys(final KeyEvent event) {
-      return switch (event.key()) {
-         case 69 -> {
+      return switch (event.shortcutKey()) {
+         case 101 -> {
             if (this.minecraft.player == null) {
                yield false;
             } else {
@@ -84,18 +87,23 @@ public class KeyboardHandler {
                yield true;
             }
          }
-         case 70 -> {
+         case 102 -> {
             boolean fogEnabled = FogRenderer.toggleFog();
             this.debugFeedbackEnabledStatus("Fog: ", fogEnabled);
             yield true;
          }
          default -> false;
-         case 76 -> {
+         case 108 -> {
             this.minecraft.smartCull = !this.minecraft.smartCull;
             this.debugFeedbackEnabledStatus("SmartCull: ", this.minecraft.smartCull);
             yield true;
          }
-         case 79 -> {
+         case 109 -> {
+            this.minecraft.multiDrawIndirect = !this.minecraft.multiDrawIndirect;
+            this.debugFeedbackEnabledStatus("MultiDrawIndirect: ", this.minecraft.multiDrawIndirect);
+            yield true;
+         }
+         case 111 -> {
             if (this.minecraft.player == null) {
                yield false;
             } else {
@@ -104,7 +112,7 @@ public class KeyboardHandler {
                yield true;
             }
          }
-         case 85 -> {
+         case 117 -> {
             if (event.hasShiftDown()) {
                this.minecraft.gameRenderer.mainCamera().killFrustum();
                this.debugFeedback("Killed frustum");
@@ -115,7 +123,7 @@ public class KeyboardHandler {
 
             yield true;
          }
-         case 86 -> {
+         case 118 -> {
             if (this.minecraft.player == null) {
                yield false;
             } else {
@@ -124,9 +132,15 @@ public class KeyboardHandler {
                yield true;
             }
          }
-         case 87 -> {
+         case 119 -> {
             this.minecraft.wireframe = !this.minecraft.wireframe;
-            this.debugFeedbackEnabledStatus("WireFrame: ", this.minecraft.wireframe);
+            if (this.minecraft.wireframe && !RenderSystem.isWireframeAvailable()) {
+               this.minecraft.wireframe = false;
+               this.debugFeedback("Unable to enable WireFrame");
+            } else {
+               this.debugFeedbackEnabledStatus("WireFrame: ", this.minecraft.wireframe);
+            }
+
             yield true;
          }
       };
@@ -169,11 +183,11 @@ public class KeyboardHandler {
       }
 
       if (SharedConstants.DEBUG_FEATURE_COUNT) {
-         switch (event.key()) {
-            case 76:
+         switch (event.shortcutKey()) {
+            case 108:
                FeatureCountTracker.logCounts();
                return true;
-            case 82:
+            case 114:
                FeatureCountTracker.clearCounts();
                return true;
          }
@@ -187,7 +201,7 @@ public class KeyboardHandler {
          debugAction = true;
       }
 
-      if (options.keyDebugShowHitboxes.matches(event) && this.minecraft.player != null && !this.minecraft.player.isReducedDebugInfo()) {
+      if (options.keyDebugShowHitboxes.matches(event) && this.minecraft.player != null && !this.minecraft.showOnlyReducedInfo()) {
          boolean renderHitBoxes = this.minecraft.debugEntries.toggleStatus(DebugScreenEntries.ENTITY_HITBOXES);
          this.debugFeedbackTranslated(renderHitBoxes ? "debug.show_hitboxes.on" : "debug.show_hitboxes.off");
          debugAction = true;
@@ -198,7 +212,7 @@ public class KeyboardHandler {
          debugAction = true;
       }
 
-      if (options.keyDebugShowChunkBorders.matches(event) && this.minecraft.player != null && !this.minecraft.player.isReducedDebugInfo()) {
+      if (options.keyDebugShowChunkBorders.matches(event) && this.minecraft.player != null && !this.minecraft.showOnlyReducedInfo()) {
          boolean displayChunkborder = this.minecraft.debugEntries.toggleStatus(DebugScreenEntries.CHUNK_BORDERS);
          this.debugFeedbackTranslated(displayChunkborder ? "debug.chunk_boundaries.on" : "debug.chunk_boundaries.off");
          debugAction = true;
@@ -212,7 +226,7 @@ public class KeyboardHandler {
       }
 
       if (options.keyDebugCopyRecreateCommand.matches(event)) {
-         if (this.minecraft.player != null && !this.minecraft.player.isReducedDebugInfo()) {
+         if (this.minecraft.player != null && !this.minecraft.showOnlyReducedInfo()) {
             this.copyRecreateCommand(this.minecraft.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER), !event.hasShiftDown());
          }
 
@@ -256,6 +270,18 @@ public class KeyboardHandler {
          debugAction = true;
       }
 
+      if (this.minecraft.canUseRestrictedDebugFeatures() && !this.minecraft.showOnlyReducedInfo() && options.keyDebugEnvironmentAttributeOptions.matches(event)
+         )
+       {
+         if (this.minecraft.gui.screen() instanceof DebugEnvironmentAttributeOptionsScreen) {
+            this.minecraft.gui.screen().onClose();
+         } else if (this.minecraft.canInterruptScreen()) {
+            this.minecraft.gui.setScreen(new DebugEnvironmentAttributeOptionsScreen(this.minecraft.gui.screen()));
+         }
+
+         debugAction = true;
+      }
+
       if (options.keyDebugFocusPause.matches(event)) {
          options.pauseOnLostFocus = !options.pauseOnLostFocus;
          options.save();
@@ -266,7 +292,8 @@ public class KeyboardHandler {
       if (options.keyDebugDumpDynamicTextures.matches(event)) {
          Path gameDirectory = this.minecraft.gameDirectory.toPath().toAbsolutePath();
          Path debugTexturePath = TextureUtil.getDebugTexturePath(gameDirectory);
-         this.minecraft.getTextureManager().dumpAllSheets(debugTexturePath);
+         this.minecraft.getTextureManager().dumpTextures(debugTexturePath);
+         this.minecraft.getAtlasManager().dumpAllSprites(debugTexturePath);
          Component pathComponent = Component.literal(gameDirectory.relativize(debugTexturePath).toString())
             .withStyle(ChatFormatting.UNDERLINE)
             .withStyle(s -> s.withClickEvent(new ClickEvent.OpenFile(debugTexturePath)));
@@ -292,7 +319,7 @@ public class KeyboardHandler {
          debugAction = true;
       }
 
-      if (options.keyDebugCopyLocation.matches(event) && this.minecraft.player != null && !this.minecraft.player.isReducedDebugInfo()) {
+      if (options.keyDebugCopyLocation.matches(event) && this.minecraft.player != null && !this.minecraft.showOnlyReducedInfo()) {
          this.debugFeedbackTranslated("debug.copy_location.message");
          this.setClipboard(
             String.format(
@@ -332,6 +359,13 @@ public class KeyboardHandler {
 
       if (options.keyDebugLightmapTexture.matches(event)) {
          this.minecraft.getDebugOverlay().toggleLightmapTexture();
+         debugAction = true;
+      }
+
+      if (options.keyDebugSwitchTranslucencyMode.matches(event)) {
+         options.improvedTransparency().set(!this.minecraft.options.improvedTransparency().get());
+         options.save();
+         this.debugFeedbackTranslated(options.improvedTransparency().get() ? "debug.improvedTransparency.on" : "debug.improvedTransparency.off");
          debugAction = true;
       }
 
@@ -413,14 +447,14 @@ public class KeyboardHandler {
       this.setClipboard(command);
    }
 
-   private void keyPress(final long handle, final @KeyEvent.Action int action, final KeyEvent event) {
+   public void keyPress(final long handle, final @KeyEvent.Action int action, final KeyEvent event) {
       Window window = this.minecraft.getWindow();
-      if (handle == window.handle()) {
+      if (handle != 0L && handle == window.handle()) {
          this.minecraft.getFramerateLimitTracker().onInputReceived();
          Options options = this.minecraft.options;
          boolean modifierAndOverlayIsSame = options.keyDebugModifier.key.getValue() == options.keyDebugOverlay.key.getValue();
          boolean debugModifierDown = options.keyDebugModifier.isDown();
-         boolean debugCrash = !options.keyDebugCrash.isUnbound() && InputConstants.isKeyDown(this.minecraft.getWindow(), options.keyDebugCrash.key.getValue());
+         boolean debugCrash = !options.keyDebugCrash.isUnbound() && InputConstants.isKeyDown(options.keyDebugCrash.key.getValue());
          if (this.debugCrashKeyTime > 0L) {
             if (!debugCrash || !debugModifierDown) {
                this.debugCrashKeyTime = -1L;
@@ -434,19 +468,14 @@ public class KeyboardHandler {
 
          Screen screen = this.minecraft.gui.screen();
          if (screen != null) {
-            switch (event.key()) {
-               case 258:
-                  this.minecraft.setLastInputType(InputType.KEYBOARD_TAB);
-               case 259:
-               case 260:
-               case 261:
-               default:
-                  break;
-               case 262:
-               case 263:
-               case 264:
-               case 265:
+            if (event.isCycleFocus()) {
+               this.minecraft.setLastInputType(InputType.KEYBOARD_TAB);
+            } else if (!screen.isInputCaptured() && !event.repeat()) {
+               if (event.isSelection()) {
+                  this.minecraft.setLastInputType(InputType.KEYBOARD_SELECTION);
+               } else if (event.isLeft() || event.isRight() || event.isUp() || event.isDown()) {
                   this.minecraft.setLastInputType(InputType.KEYBOARD_ARROW);
+               }
             }
          }
 
@@ -456,12 +485,14 @@ public class KeyboardHandler {
             if (action != 0) {
                boolean hasNoEditboxFocused = screen == null || !(screen.getFocused() instanceof EditBox) || !((EditBox)screen.getFocused()).canConsumeInput();
                if (hasNoEditboxFocused) {
-                  if (event.hasControlDownWithQuirk() && event.key() == 66 && this.minecraft.getNarrator().isActive() && options.narratorHotkey().get()) {
+                  if (event.hasControlDownWithQuirk() && event.shortcutKey() == 98 && this.minecraft.getNarrator().isActive() && options.narratorHotkey().get()
+                     )
+                   {
                      boolean wasDisabled = options.narrator().get() == NarratorStatus.OFF;
                      options.narrator().set(NarratorStatus.byId(options.narrator().get().getId() + 1));
                      options.save();
                      if (screen != null) {
-                        screen.updateNarratorStatus(wasDisabled);
+                        screen.updateNarratorStatus(wasDisabled, NarrationTrigger.KEYBOARD);
                      }
                   }
 
@@ -471,7 +502,7 @@ public class KeyboardHandler {
 
             if (screen != null) {
                try {
-                  if (action != 1 && action != 2) {
+                  if (action != 1 && action != -1) {
                      if (action == 0 && screen.keyReleased(event)) {
                         if (options.keyDebugModifier.matches(event)) {
                            this.usedDebugKeyAsModifier = false;
@@ -492,10 +523,9 @@ public class KeyboardHandler {
                   }
                } catch (Throwable t) {
                   CrashReport report = CrashReport.forThrowable(t, "keyPressed event handler");
-                  screen.fillCrashDetails(report);
                   CrashReportCategory keyDetails = report.addCategory("Key");
-                  keyDetails.setDetail("Key", event.key());
-                  keyDetails.setDetail("Scancode", event.scancode());
+                  keyDetails.setDetail("Scancode", event.key());
+                  keyDetails.setDetail("Keycode", event.keycode());
                   keyDetails.setDetail("Mods", event.modifiers());
                   throw new ReportedException(report);
                }
@@ -538,10 +568,9 @@ public class KeyboardHandler {
                }
 
                if (this.minecraft.getDebugOverlay().showProfilerChart() && !debugModifierDown) {
-                  int digit = event.getDigit();
-                  if (digit != -1) {
-                     this.minecraft.getDebugOverlay().getProfilerPieChart().profilerPieChartKeyPress(digit);
-                  }
+                  InputConstants.getKey(event)
+                     .getNumericKeyValue()
+                     .ifPresent(digit -> this.minecraft.getDebugOverlay().getProfilerPieChart().profilerPieChartKeyPress(digit));
                }
 
                if (handlesGameInput) {
@@ -559,15 +588,14 @@ public class KeyboardHandler {
       }
    }
 
-   private void charTyped(final long handle, final CharacterEvent event) {
-      if (handle == this.minecraft.getWindow().handle()) {
+   public void charTyped(final long handle, final CharacterEvent event) {
+      if (handle != 0L && handle == this.minecraft.getWindow().handle()) {
          Screen screen = this.minecraft.gui.screen();
          if (screen != null && this.minecraft.gui.overlay() == null) {
             try {
                screen.charTyped(event);
             } catch (Throwable t) {
                CrashReport report = CrashReport.forThrowable(t, "charTyped event handler");
-               screen.fillCrashDetails(report);
                CrashReportCategory keyDetails = report.addCategory("Key");
                keyDetails.setDetail("Codepoint", event.codepoint());
                throw new ReportedException(report);
@@ -576,8 +604,13 @@ public class KeyboardHandler {
       }
    }
 
-   private void preeditCallback(final long handle, final @Nullable PreeditEvent event) {
-      if (handle == this.minecraft.getWindow().handle()) {
+   public void textInput(final long handle, final String text) {
+      this.textEditing(handle, null);
+      text.codePoints().forEach(codepoint -> this.charTyped(handle, new CharacterEvent(codepoint)));
+   }
+
+   public void textEditing(final long handle, final @Nullable PreeditEvent event) {
+      if (handle != 0L && handle == this.minecraft.getWindow().handle()) {
          this.lastPreeditEvent = event;
          Screen screen = this.minecraft.gui.screen();
          if (screen != null && this.minecraft.gui.overlay() == null) {
@@ -595,83 +628,19 @@ public class KeyboardHandler {
          element.preeditUpdated(event);
       } catch (Throwable t) {
          CrashReport report = CrashReport.forThrowable(t, "IME pre-edit event handler");
-         if (element instanceof Screen screen) {
-            screen.fillCrashDetails(report);
-         }
-
          CrashReportCategory keyDetails = report.addCategory("Event");
          keyDetails.setDetail("Contents", () -> String.valueOf(event));
          throw new ReportedException(report);
       }
    }
 
-   /**
-    * Eagler input seam (hosted mode): drain the PlatformInput keyboard queue into the
-    * same handlers the vanilla GLFW callbacks would have called. Host (GLFW) key data
-    * rides on the queue events; synthetic char-only events (hostKey == 0, an IME/mobile
-    * affordance of the eagler queue) dispatch charTyped only.
-    */
-   public void eaglerPumpEvents() {
-      final long handle = this.minecraft.getWindow().handle();
-      while (net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.keyboardNext()) {
-         final boolean pressed = net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.keyboardGetEventKeyState();
-         final int hostKey = net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.keyboardGetEventHostKey();
-         if (hostKey != 0) {
-            final int action = pressed
-               ? (net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.keyboardIsRepeatEvent() ? 2 : 1)
-               : 0;
-            final KeyEvent event = new KeyEvent(
-               hostKey,
-               net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.keyboardGetEventHostScancode(),
-               net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.keyboardGetEventHostMods());
-            this.minecraft.execute(() -> this.keyPress(handle, action, event));
-         }
-         final char typed = net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.keyboardGetEventCharacter();
-         if (pressed && typed != '\0') {
-            final CharacterEvent event = new CharacterEvent(typed);
-            this.minecraft.execute(() -> this.charTyped(handle, event));
-         }
-      }
-   }
-
-   public void setup(final Window window) {
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler input seam: repeats always flow; screens gate them internally.
-         // Hosted losses vs vanilla: IME preedit overlay callbacks
-         net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.keyboardEnableRepeatEvents(true);
-         // Escape is special in browsers: when it closes a game screen, Pointer
-         // Lock must be requested synchronously from the trusted DOM keydown.
-         // Sending this one press through the ordinary frame queue would lose the
-         // browser's transient user activation before Gui.setScreen(null) calls
-         // MouseHandler.grabMouse(). Key-up remains on the normal queue.
-         net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.setTrustedEscapeHandler(hostMods ->
-            this.keyPress(window.handle(), 1,
-               new KeyEvent(InputConstants.KEY_ESCAPE, 0, hostMods)));
-         return;
-      }
-      InputConstants.setupKeyboardCallbacks(window, (window1, keysym, scancode, action, mods) -> {
-         KeyEvent event = new KeyEvent(keysym, scancode, mods);
-         this.minecraft.execute(() -> this.keyPress(window1, action, event));
-      }, (window1, codepoint) -> {
-         CharacterEvent event = new CharacterEvent(codepoint);
-         this.minecraft.execute(() -> this.charTyped(window1, event));
-      }, (window1, preeditSize, preeditPtr, blockCount, blockSizesPtr, focusedBlock, caret) -> {
-         PreeditEvent event = PreeditEvent.createFromCallback(preeditSize, preeditPtr, blockCount, blockSizesPtr, focusedBlock, caret);
-         this.minecraft.execute(() -> this.preeditCallback(window1, event));
-      }, window1 -> this.minecraft.textInputManager().notifyIMEChanged());
-   }
-
    public String getClipboard() {
-      return this.clipboardManager.getClipboard(this.minecraft.getWindow(), (error, description) -> {
-         if (error != 65545) {
-            this.minecraft.getWindow().defaultErrorCallback(error, description);
-         }
-      });
+      return this.clipboardManager.getClipboard();
    }
 
    public void setClipboard(final String clipboard) {
       if (!clipboard.isEmpty()) {
-         this.clipboardManager.setClipboard(this.minecraft.getWindow(), clipboard);
+         this.clipboardManager.setClipboard(clipboard);
       }
    }
 

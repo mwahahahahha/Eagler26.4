@@ -1,14 +1,20 @@
 package net.minecraft.client.renderer.rendertype;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.AddressMode;
-import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.blockentity.AbstractEndPortalRenderer;
 import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.BlockRenderPipelineVariant;
+import net.minecraft.client.renderer.pipeline.variant.DebugPrimitiveRenderPipelineVariant;
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
+import net.minecraft.client.renderer.pipeline.variant.ItemRenderPipelineVariant;
+import net.minecraft.client.renderer.pipeline.variant.LineRenderPipelineVariant;
+import net.minecraft.client.renderer.pipeline.variant.TextRenderPipelineVariant;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
@@ -17,21 +23,57 @@ public class RenderTypes {
    static final BiFunction<Identifier, Boolean, RenderType> OUTLINE = Util.memoize(
       (texture, cullState) -> RenderType.create(
          "outline",
-         RenderSetup.builder(cullState ? RenderPipelines.OUTLINE_CULL : RenderPipelines.OUTLINE_NO_CULL)
+         RenderSetup.nonOitBuilder(cullState ? RenderPipelines.OUTLINE_CULL : RenderPipelines.OUTLINE_NO_CULL)
             .withTexture("Sampler0", texture)
-            .setOutputTarget(OutputTarget.OUTLINE_TARGET)
             .setOutline(RenderSetup.OutlineProperty.IS_OUTLINE)
             .createRenderSetup()
       )
    );
-   private static final RenderType SOLID_MOVING_BLOCK = RenderType.create("solid_moving_block", createMovingBlockSetup(RenderPipelines.SOLID_BLOCK, false));
-   private static final RenderType CUTOUT_MOVING_BLOCK = RenderType.create("cutout_moving_block", createMovingBlockSetup(RenderPipelines.CUTOUT_BLOCK, false));
+   private static final RenderType SOLID_MOVING_BLOCK = RenderType.create(
+      "solid_moving_block",
+      RenderSetup.nonOitBuilder(RenderPipelines.block(new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.SOLID, null)))
+         .useLightmap()
+         .withTexture(
+            "Sampler0",
+            TextureAtlas.LOCATION_BLOCKS,
+            () -> RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.NEAREST, true)
+         )
+         .affectsCrumbling()
+         .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+         .createRenderSetup()
+   );
+   private static final RenderType CUTOUT_MOVING_BLOCK = RenderType.create(
+      "cutout_moving_block",
+      RenderSetup.nonOitBuilder(RenderPipelines.block(new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.CUTOUT, null)))
+         .useLightmap()
+         .withTexture(
+            "Sampler0",
+            TextureAtlas.LOCATION_BLOCKS,
+            () -> RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.NEAREST, true)
+         )
+         .affectsCrumbling()
+         .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+         .createRenderSetup()
+   );
    private static final RenderType TRANSLUCENT_MOVING_BLOCK = RenderType.create(
-      "translucent_moving_block", createMovingBlockSetup(RenderPipelines.TRANSLUCENT_BLOCK, true)
+      "translucent_moving_block",
+      RenderSetup.builder(stage -> RenderPipelines.block(new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.TRANSLUCENT, stage)))
+         .useLightmap()
+         .withTexture(
+            "Sampler0",
+            TextureAtlas.LOCATION_BLOCKS,
+            () -> RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.NEAREST, true)
+         )
+         .affectsCrumbling()
+         .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+         .sortOnUpload()
+         .createRenderSetup()
    );
    private static final Function<Identifier, RenderType> ARMOR_CUTOUT_NO_CULL = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ARMOR_CUTOUT_NO_CULL)
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.ARMOR_CUTOUT_NO_CULL, null))
+            )
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -42,9 +84,58 @@ public class RenderTypes {
          return RenderType.create("armor_cutout_no_cull", state);
       }
    );
-   private static final Function<Identifier, RenderType> ARMOR_TRANSLUCENT = Util.memoize(
+   private static final Function<Identifier, RenderType> ARMOR_CUTOUT_NO_CULL_GLINT = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ARMOR_TRANSLUCENT)
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.ARMOR_CUTOUT_NO_CULL_GLINT, null))
+            )
+            .withTexture("Sampler0", texture)
+            .withTexture("GlintSampler", ItemFeatureRenderer.ENCHANTED_GLINT_ARMOR)
+            .setTextureTransform(TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING)
+            .useLightmap()
+            .useOverlay()
+            .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+            .affectsCrumbling()
+            .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .createRenderSetup();
+         return RenderType.create("armor_cutout_no_cull_glint", state);
+      }
+   );
+   private static final Function<Identifier, RenderType> ARMOR_TRIM = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.ARMOR_CUTOUT_NO_CULL, null))
+            )
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .useOverlay()
+            .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+            .affectsCrumbling()
+            .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .createRenderSetup();
+         return RenderType.create("armor_trim", state);
+      }
+   );
+   private static final Function<Identifier, RenderType> ARMOR_TRIM_DECAL = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.ARMOR_DECAL_CUTOUT_NO_CULL, null))
+            )
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .useOverlay()
+            .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+            .affectsCrumbling()
+            .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .createRenderSetup();
+         return RenderType.create("armor_trim_decal", state);
+      }
+   );
+   private static final Function<Identifier, RenderType> WOLF_ARMOR_CRACKS = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.WOLF_ARMOR_CRACKS, null))
+            )
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -52,13 +143,14 @@ public class RenderTypes {
             .affectsCrumbling()
             .sortOnUpload()
             .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .withForcedSolidModelPhase()
             .createRenderSetup();
-         return RenderType.create("armor_translucent", state);
+         return RenderType.create("wolf_armor_cracks", state);
       }
    );
    private static final Function<Identifier, RenderType> ENTITY_SOLID = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_SOLID)
+         RenderSetup state = RenderSetup.nonOitBuilder(RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.SOLID, null)))
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -68,9 +160,25 @@ public class RenderTypes {
          return RenderType.create("entity_solid", state);
       }
    );
+   private static final Function<Identifier, RenderType> ENTITY_SOLID_GLINT = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.SOLID_GLINT, null))
+            )
+            .withTexture("Sampler0", texture)
+            .withTexture("GlintSampler", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
+            .setTextureTransform(TextureTransform.ENTITY_GLINT_TEXTURING)
+            .useLightmap()
+            .useOverlay()
+            .affectsCrumbling()
+            .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .createRenderSetup();
+         return RenderType.create("entity_solid_glint", state);
+      }
+   );
    private static final Function<Identifier, RenderType> ENTITY_SOLID_Z_OFFSET_FORWARD = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_SOLID_Z_OFFSET_FORWARD)
+         RenderSetup state = RenderSetup.nonOitBuilder(RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.SOLID, null)))
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -83,7 +191,9 @@ public class RenderTypes {
    );
    private static final Function<Identifier, RenderType> ENTITY_CUTOUT_CULL = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_CUTOUT_CULL)
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.CUTOUT_CULL, null))
+            )
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -95,7 +205,7 @@ public class RenderTypes {
    );
    private static final BiFunction<Identifier, Boolean, RenderType> ENTITY_CUTOUT = Util.memoize(
       (texture, affectsOutline) -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_CUTOUT)
+         RenderSetup state = RenderSetup.nonOitBuilder(RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.CUTOUT, null)))
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -107,7 +217,7 @@ public class RenderTypes {
    );
    private static final BiFunction<Identifier, Boolean, RenderType> ENTITY_CUTOUT_Z_OFFSET = Util.memoize(
       (texture, affectsOutline) -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_CUTOUT_Z_OFFSET)
+         RenderSetup state = RenderSetup.nonOitBuilder(RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.CUTOUT, null)))
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -120,7 +230,9 @@ public class RenderTypes {
    );
    private static final BiFunction<Identifier, Identifier, RenderType> ENTITY_CUTOUT_DISSOLVE = Util.memoize(
       (texture, maskTexture) -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_CUTOUT_DISSOLVE)
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.CUTOUT_DISSOLVE, null))
+            )
             .withTexture("Sampler0", texture)
             .withTexture("DissolveMaskSampler", maskTexture)
             .useLightmap()
@@ -131,11 +243,12 @@ public class RenderTypes {
          return RenderType.create("entity_cutout_dissolve", state);
       }
    );
-   private static final Function<Identifier, RenderType> ENTITY_TRANSLUCENT_CULL_ITEM_TARGET = Util.memoize(
+   private static final Function<Identifier, RenderType> ENTITY_TRANSLUCENT_CULL = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_TRANSLUCENT_CULL)
+         RenderSetup state = RenderSetup.builder(
+               stage -> RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.TRANSLUCENT_CULL, stage))
+            )
             .withTexture("Sampler0", texture)
-            .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
             .useLightmap()
             .useOverlay()
             .affectsCrumbling()
@@ -147,7 +260,7 @@ public class RenderTypes {
    );
    private static final Function<Identifier, RenderType> ITEM_CUTOUT = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ITEM_CUTOUT)
+         RenderSetup state = RenderSetup.nonOitBuilder(RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.CUTOUT, null)))
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -157,11 +270,42 @@ public class RenderTypes {
          return RenderType.create("item_cutout", state);
       }
    );
+   private static final Function<Identifier, RenderType> ITEM_CUTOUT_GLINT = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.nonOitBuilder(RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.CUTOUT_GLINT, null)))
+            .withTexture("Sampler0", texture)
+            .withTexture("GlintSampler", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
+            .setTextureTransform(TextureTransform.GLINT_TEXTURING)
+            .useLightmap()
+            .useOverlay()
+            .affectsCrumbling()
+            .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .createRenderSetup();
+         return RenderType.create("item_cutout_glint", state);
+      }
+   );
+   private static final Function<Identifier, RenderType> ITEM_CUTOUT_GLINT_SPECIAL = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.CUTOUT_GLINT_SPECIAL, null))
+            )
+            .withTexture("Sampler0", texture)
+            .withTexture("GlintSampler", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
+            .setTextureTransform(TextureTransform.GLINT_TEXTURING)
+            .useLightmap()
+            .useOverlay()
+            .affectsCrumbling()
+            .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .createRenderSetup();
+         return RenderType.create("item_cutout_glint_special", state);
+      }
+   );
    private static final Function<Identifier, RenderType> ITEM_TRANSLUCENT = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ITEM_TRANSLUCENT)
+         RenderSetup state = RenderSetup.builder(
+               stage -> RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.TRANSLUCENT, stage))
+            )
             .withTexture("Sampler0", texture)
-            .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
             .useLightmap()
             .useOverlay()
             .affectsCrumbling()
@@ -171,9 +315,45 @@ public class RenderTypes {
          return RenderType.create("item_translucent", state);
       }
    );
+   private static final Function<Identifier, RenderType> ITEM_TRANSLUCENT_GLINT = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.builder(
+               stage -> RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.TRANSLUCENT_GLINT, stage))
+            )
+            .withTexture("Sampler0", texture)
+            .withTexture("GlintSampler", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
+            .setTextureTransform(TextureTransform.GLINT_TEXTURING)
+            .useLightmap()
+            .useOverlay()
+            .affectsCrumbling()
+            .sortOnUpload()
+            .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .createRenderSetup();
+         return RenderType.create("item_translucent_glint", state);
+      }
+   );
+   private static final Function<Identifier, RenderType> ITEM_TRANSLUCENT_GLINT_SPECIAL = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.builder(
+               stage -> RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.TRANSLUCENT_GLINT_SPECIAL, stage))
+            )
+            .withTexture("Sampler0", texture)
+            .withTexture("GlintSampler", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
+            .setTextureTransform(TextureTransform.GLINT_TEXTURING)
+            .useLightmap()
+            .useOverlay()
+            .affectsCrumbling()
+            .sortOnUpload()
+            .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+            .createRenderSetup();
+         return RenderType.create("item_translucent_glint_special", state);
+      }
+   );
    private static final BiFunction<Identifier, Boolean, RenderType> ENTITY_TRANSLUCENT = Util.memoize(
       (texture, affectsOutline) -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_TRANSLUCENT)
+         RenderSetup state = RenderSetup.builder(
+               stage -> RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.TRANSLUCENT, stage))
+            )
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -186,7 +366,9 @@ public class RenderTypes {
    );
    private static final BiFunction<Identifier, Boolean, RenderType> ENTITY_TRANSLUCENT_EMISSIVE = Util.memoize(
       (texture, affectsOutline) -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_TRANSLUCENT_EMISSIVE)
+         RenderSetup state = RenderSetup.builder(
+               stage -> RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.TRANSLUCENT_EMISSIVE, stage))
+            )
             .withTexture("Sampler0", texture)
             .useOverlay()
             .affectsCrumbling()
@@ -198,7 +380,9 @@ public class RenderTypes {
    );
    private static final Function<Identifier, RenderType> END_CRYSTAL_BEAM = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.END_CRYSTAL_BEAM)
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.END_CRYSTAL_BEAM, null))
+            )
             .withTexture("Sampler0", texture)
             .useLightmap()
             .setOutline(RenderSetup.OutlineProperty.NONE)
@@ -208,20 +392,30 @@ public class RenderTypes {
    );
    private static final BiFunction<Identifier, Boolean, RenderType> BEACON_BEAM = Util.memoize(
       (texture, translucent) -> {
-         RenderSetup state = RenderSetup.builder(translucent ? RenderPipelines.BEACON_BEAM_TRANSLUCENT : RenderPipelines.BEACON_BEAM_OPAQUE)
+         RenderSetup.RenderSetupBuilder builder = RenderSetup.builder(
+               stage -> RenderPipelines.beaconBeam(new RenderPipelines.BeaconBeamParameters(translucent, stage))
+            )
             .withTexture("Sampler0", texture)
-            .sortOnUpload()
-            .createRenderSetup();
-         return RenderType.create("beacon_beam", state);
+            .sortOnUpload();
+         return RenderType.create("beacon_beam", builder.createRenderSetup());
       }
    );
-   private static final Function<Identifier, RenderType> BANNER_PATTERN = Util.memoize(texture -> {
-      RenderSetup state = RenderSetup.builder(RenderPipelines.BANNER_PATTERN).withTexture("Sampler0", texture).useLightmap().sortOnUpload().createRenderSetup();
-      return RenderType.create("banner_pattern", state);
-   });
+   private static final Function<Identifier, RenderType> BANNER_PATTERN = Util.memoize(
+      texture -> {
+         RenderSetup state = RenderSetup.nonOitBuilder(
+               RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.BANNER_PATTERN, null))
+            )
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .sortOnUpload()
+            .withForcedSolidModelPhase()
+            .createRenderSetup();
+         return RenderType.create("banner_pattern", state);
+      }
+   );
    private static final Function<Identifier, RenderType> ENTITY_SHADOW = Util.memoize(
       texture -> {
-         RenderSetup state = RenderSetup.builder(RenderPipelines.ENTITY_SHADOW)
+         RenderSetup state = RenderSetup.builder(RenderPipelines::entityShadow)
             .withTexture("Sampler0", texture)
             .useLightmap()
             .useOverlay()
@@ -231,160 +425,187 @@ public class RenderTypes {
       }
    );
    private static final Function<Identifier, RenderType> EYES = Util.memoize(
-      texture -> RenderType.create("eyes", RenderSetup.builder(RenderPipelines.EYES).withTexture("Sampler0", texture).sortOnUpload().createRenderSetup())
+      texture -> RenderType.create(
+         "eyes",
+         RenderSetup.builder(stage -> RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.EYES, stage)))
+            .withTexture("Sampler0", texture)
+            .sortOnUpload()
+            .createRenderSetup()
+      )
    );
-   private static final RenderType LEASH = RenderType.create("leash", RenderSetup.builder(RenderPipelines.LEASH).useLightmap().createRenderSetup());
-   private static final RenderType WATER_MASK = RenderType.create("water_mask", RenderSetup.builder(RenderPipelines.WATER_MASK).createRenderSetup());
-   private static final RenderType ARMOR_ENTITY_GLINT = RenderType.create(
-      "armor_entity_glint",
-      RenderSetup.builder(RenderPipelines.GLINT)
+   private static final RenderType LEASH = RenderType.create("leash", RenderSetup.nonOitBuilder(RenderPipelines.LEASH).useLightmap().createRenderSetup());
+   private static final RenderType WATER_MASK = RenderType.create("water_mask", RenderSetup.nonOitBuilder(RenderPipelines.WATER_MASK).createRenderSetup());
+   private static final RenderType PATTERNED_SHIELD_GLINT = RenderType.create(
+      "patterned_shield_glint",
+      RenderSetup.nonOitBuilder(RenderPipelines.GLINT)
+         .withTexture("Sampler0", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
+         .setTextureTransform(TextureTransform.ENTITY_GLINT_TEXTURING)
+         .withForcedSolidModelPhase()
+         .createRenderSetup()
+   );
+   private static final RenderType TRIMMED_ARMOR_GLINT = RenderType.create(
+      "trimmed_armor_glint",
+      RenderSetup.nonOitBuilder(RenderPipelines.GLINT)
          .withTexture("Sampler0", ItemFeatureRenderer.ENCHANTED_GLINT_ARMOR)
          .setTextureTransform(TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING)
          .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
-         .createRenderSetup()
-   );
-   private static final RenderType GLINT_TRANSLUCENT = RenderType.create(
-      "glint_translucent",
-      RenderSetup.builder(RenderPipelines.GLINT)
-         .withTexture("Sampler0", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
-         .setTextureTransform(TextureTransform.GLINT_TEXTURING)
-         .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
-         .createRenderSetup()
-   );
-   private static final RenderType GLINT = RenderType.create(
-      "glint",
-      RenderSetup.builder(RenderPipelines.GLINT)
-         .withTexture("Sampler0", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
-         .setTextureTransform(TextureTransform.GLINT_TEXTURING)
-         .createRenderSetup()
-   );
-   private static final RenderType ENTITY_GLINT = RenderType.create(
-      "entity_glint",
-      RenderSetup.builder(RenderPipelines.GLINT)
-         .withTexture("Sampler0", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
-         .setTextureTransform(TextureTransform.ENTITY_GLINT_TEXTURING)
+         .withForcedSolidModelPhase()
          .createRenderSetup()
    );
    private static final Function<Identifier, RenderType> CRUMBLING = Util.memoize(
       texture -> RenderType.create(
-         "crumbling", RenderSetup.builder(RenderPipelines.CRUMBLING).withTexture("Sampler0", texture).sortOnUpload().createRenderSetup()
+         "crumbling", RenderSetup.builder(RenderPipelines::crumbling).withTexture("Sampler0", texture).sortOnUpload().createRenderSetup()
       )
    );
    private static final Function<Identifier, RenderType> TEXT = Util.memoize(
-      texture -> RenderType.create("text", RenderSetup.builder(RenderPipelines.TEXT).withTexture("Sampler0", texture).useLightmap().createRenderSetup())
-   );
-   private static final RenderType TEXT_BACKGROUND = RenderType.create(
-      "text_background", RenderSetup.builder(RenderPipelines.TEXT_BACKGROUND).useLightmap().sortOnUpload().createRenderSetup()
+      texture -> RenderType.create(
+         "text",
+         RenderSetup.builder(stage -> RenderPipelines.text(new RenderPipelines.TextParameters(TextRenderPipelineVariant.WORLD, stage)))
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .createRenderSetup()
+      )
    );
    private static final Function<Identifier, RenderType> TEXT_GRAYSCALE = Util.memoize(
       texture -> RenderType.create(
-         "text_grayscale", RenderSetup.builder(RenderPipelines.TEXT_GRAYSCALE).withTexture("Sampler0", texture).useLightmap().createRenderSetup()
+         "text_grayscale",
+         RenderSetup.builder(stage -> RenderPipelines.text(new RenderPipelines.TextParameters(TextRenderPipelineVariant.WORLD_GRAYSCALE, stage)))
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .createRenderSetup()
       )
    );
    private static final Function<Identifier, RenderType> TEXT_POLYGON_OFFSET = Util.memoize(
       texture -> RenderType.create(
          "text_polygon_offset",
-         RenderSetup.builder(RenderPipelines.TEXT_POLYGON_OFFSET).withTexture("Sampler0", texture).useLightmap().sortOnUpload().createRenderSetup()
+         RenderSetup.builder(stage -> RenderPipelines.text(new RenderPipelines.TextParameters(TextRenderPipelineVariant.WORLD_POLYGON_OFFSET, stage)))
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .sortOnUpload()
+            .createRenderSetup()
       )
    );
    private static final Function<Identifier, RenderType> TEXT_GRAYSCALE_POLYGON_OFFSET = Util.memoize(
       texture -> RenderType.create(
          "text_grayscale_polygon_offset",
-         RenderSetup.builder(RenderPipelines.TEXT_GRAYSCALE_POLYGON_OFFSET).withTexture("Sampler0", texture).useLightmap().sortOnUpload().createRenderSetup()
+         RenderSetup.builder(stage -> RenderPipelines.text(new RenderPipelines.TextParameters(TextRenderPipelineVariant.WORLD_GRAYSCALE_POLYGON_OFFSET, stage)))
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .sortOnUpload()
+            .createRenderSetup()
       )
    );
    private static final Function<Identifier, RenderType> TEXT_SEE_THROUGH = Util.memoize(
       texture -> RenderType.create(
-         "text_see_through", RenderSetup.builder(RenderPipelines.TEXT_SEE_THROUGH).withTexture("Sampler0", texture).useLightmap().createRenderSetup()
+         "text_see_through",
+         RenderSetup.nonOitBuilder(RenderPipelines.text(new RenderPipelines.TextParameters(TextRenderPipelineVariant.WORLD_SEE_THROUGH, null)))
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .createRenderSetup()
       )
-   );
-   private static final RenderType TEXT_BACKGROUND_SEE_THROUGH = RenderType.create(
-      "text_background_see_through", RenderSetup.builder(RenderPipelines.TEXT_BACKGROUND_SEE_THROUGH).useLightmap().sortOnUpload().createRenderSetup()
    );
    private static final Function<Identifier, RenderType> TEXT_GRAYSCALE_SEE_THROUGH = Util.memoize(
       texture -> RenderType.create(
          "text_grayscale_see_through",
-         RenderSetup.builder(RenderPipelines.TEXT_GRAYSCALE_SEE_THROUGH).withTexture("Sampler0", texture).useLightmap().sortOnUpload().createRenderSetup()
+         RenderSetup.nonOitBuilder(RenderPipelines.text(new RenderPipelines.TextParameters(TextRenderPipelineVariant.WORLD_GRAYSCALE_SEE_THROUGH, null)))
+            .withTexture("Sampler0", texture)
+            .useLightmap()
+            .sortOnUpload()
+            .createRenderSetup()
       )
    );
    private static final RenderType LIGHTNING = RenderType.create(
-      "lightning", RenderSetup.builder(RenderPipelines.LIGHTNING).setOutputTarget(OutputTarget.WEATHER_TARGET).sortOnUpload().createRenderSetup()
+      "lightning",
+      RenderSetup.builder(stage -> RenderPipelines.additiveVisualEffect(new RenderPipelines.AdditiveVisualEffectParameters(PrimitiveTopology.QUADS, stage)))
+         .sortOnUpload()
+         .createRenderSetup()
    );
-   private static final RenderType DRAGON_RAYS = RenderType.create("dragon_rays", RenderSetup.builder(RenderPipelines.DRAGON_RAYS).createRenderSetup());
+   private static final RenderType DRAGON_RAYS = RenderType.create(
+      "dragon_rays",
+      RenderSetup.builder(stage -> RenderPipelines.additiveVisualEffect(new RenderPipelines.AdditiveVisualEffectParameters(PrimitiveTopology.TRIANGLES, stage)))
+         .createRenderSetup()
+   );
    private static final RenderType END_PORTAL = RenderType.create(
       "end_portal",
-      RenderSetup.builder(RenderPipelines.END_PORTAL)
+      RenderSetup.nonOitBuilder(RenderPipelines.endPortal(new RenderPipelines.EndPortalParameters(false, false)))
          .withTexture("Sampler0", AbstractEndPortalRenderer.END_SKY_LOCATION)
          .withTexture("Sampler1", AbstractEndPortalRenderer.END_PORTAL_LOCATION)
+         .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
          .createRenderSetup()
    );
    private static final RenderType END_GATEWAY = RenderType.create(
       "end_gateway",
-      RenderSetup.builder(RenderPipelines.END_GATEWAY)
+      RenderSetup.nonOitBuilder(RenderPipelines.endPortal(new RenderPipelines.EndPortalParameters(true, false)))
          .withTexture("Sampler0", AbstractEndPortalRenderer.END_SKY_LOCATION)
          .withTexture("Sampler1", AbstractEndPortalRenderer.END_PORTAL_LOCATION)
+         .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
          .createRenderSetup()
    );
    public static final RenderType LINES = RenderType.create(
       "lines",
-      RenderSetup.builder(RenderPipelines.LINES)
+      RenderSetup.nonOitBuilder(RenderPipelines.lines(new RenderPipelines.LinesParameters(LineRenderPipelineVariant.SOLID, null)))
          .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
-         .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
          .createRenderSetup()
    );
    public static final RenderType LINES_TRANSLUCENT = RenderType.create(
       "lines_translucent",
-      RenderSetup.builder(RenderPipelines.LINES_TRANSLUCENT)
+      RenderSetup.nonOitBuilder(RenderPipelines.lines(new RenderPipelines.LinesParameters(LineRenderPipelineVariant.TRANSLUCENT, null)))
          .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
-         .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
          .createRenderSetup()
    );
-   public static final RenderType SECONDARY_BLOCK_OUTLINE = RenderType.create(
-      "secondary_block_outline",
-      RenderSetup.builder(RenderPipelines.SECONDARY_BLOCK_OUTLINE)
+   public static final RenderType LINES_TRANSLUCENT_NO_DEPTH_WRITE = RenderType.create(
+      "lines_translucent_no_depth_write",
+      RenderSetup.builder(stage -> RenderPipelines.lines(new RenderPipelines.LinesParameters(LineRenderPipelineVariant.TRANSLUCENT_NO_DEPTH_WRITE, stage)))
          .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
-         .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
+         .createRenderSetup()
+   );
+   public static final RenderType LINES_DEPTH_BIAS = RenderType.create(
+      "lines_translucent_depth_bias",
+      RenderSetup.builder(stage -> RenderPipelines.lines(new RenderPipelines.LinesParameters(LineRenderPipelineVariant.SOLID_WITH_DEPTH_BIAS, stage)))
+         .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
          .createRenderSetup()
    );
    private static final RenderType DEBUG_FILLED_BOX = RenderType.create(
       "debug_filled_box",
-      RenderSetup.builder(RenderPipelines.DEBUG_FILLED_BOX).sortOnUpload().setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING).createRenderSetup()
+      RenderSetup.builder(
+            stage -> RenderPipelines.debugPrimitive(new RenderPipelines.DebugPrimitiveParameters(DebugPrimitiveRenderPipelineVariant.QUADS, stage))
+         )
+         .sortOnUpload()
+         .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+         .createRenderSetup()
    );
-   private static final RenderType DEBUG_POINT = RenderType.create("debug_point", RenderSetup.builder(RenderPipelines.DEBUG_POINTS).createRenderSetup());
+   private static final RenderType DEBUG_POINT = RenderType.create(
+      "debug_point",
+      RenderSetup.builder(
+            stage -> RenderPipelines.debugPrimitive(new RenderPipelines.DebugPrimitiveParameters(DebugPrimitiveRenderPipelineVariant.POINTS, stage))
+         )
+         .createRenderSetup()
+   );
    private static final RenderType DEBUG_QUADS = RenderType.create(
-      "debug_quads", RenderSetup.builder(RenderPipelines.DEBUG_QUADS).sortOnUpload().createRenderSetup()
+      "debug_quads",
+      RenderSetup.builder(
+            stage -> RenderPipelines.debugPrimitive(new RenderPipelines.DebugPrimitiveParameters(DebugPrimitiveRenderPipelineVariant.QUADS, stage))
+         )
+         .sortOnUpload()
+         .createRenderSetup()
    );
    private static final RenderType DEBUG_TRIANGLE_FAN = RenderType.create(
-      "debug_triangle_fan", RenderSetup.builder(RenderPipelines.DEBUG_TRIANGLE_FAN).createRenderSetup()
+      "debug_triangle_fan",
+      RenderSetup.builder(
+            stage -> RenderPipelines.debugPrimitive(new RenderPipelines.DebugPrimitiveParameters(DebugPrimitiveRenderPipelineVariant.TRIANGLE_FAN, stage))
+         )
+         .createRenderSetup()
    );
    private static final Function<Identifier, RenderType> BLOCK_SCREEN_EFFECT = Util.memoize(
       texture -> RenderType.create(
-         "block_screen_effect", RenderSetup.builder(RenderPipelines.BLOCK_SCREEN_EFFECT).withTexture("Sampler0", texture).createRenderSetup()
+         "block_screen_effect", RenderSetup.nonOitBuilder(RenderPipelines.SCREEN_EFFECT).withTexture("Sampler0", texture).createRenderSetup()
       )
    );
    private static final Function<Identifier, RenderType> FIRE_SCREEN_EFFECT = Util.memoize(
       texture -> RenderType.create(
-         "fire_screen_effect", RenderSetup.builder(RenderPipelines.FIRE_SCREEN_EFFECT).withTexture("Sampler0", texture).createRenderSetup()
+         "fire_screen_effect", RenderSetup.nonOitBuilder(RenderPipelines.SCREEN_EFFECT).withTexture("Sampler0", texture).createRenderSetup()
       )
    );
-
-   private static RenderSetup createMovingBlockSetup(final RenderPipeline pipeline, final boolean translucent) {
-      RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(pipeline)
-         .useLightmap()
-         .withTexture(
-            "Sampler0",
-            TextureAtlas.LOCATION_BLOCKS,
-            () -> RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.NEAREST, true)
-         )
-         .affectsCrumbling()
-         .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE);
-      if (translucent) {
-         setup.sortOnUpload();
-         setup.setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET);
-      }
-
-      return setup.createRenderSetup();
-   }
 
    public static RenderType solidMovingBlock() {
       return SOLID_MOVING_BLOCK;
@@ -402,24 +623,24 @@ public class RenderTypes {
       return ARMOR_CUTOUT_NO_CULL.apply(texture);
    }
 
-   public static RenderType createArmorDecalCutoutNoCull(final Identifier texture) {
-      RenderSetup state = RenderSetup.builder(RenderPipelines.ARMOR_DECAL_CUTOUT_NO_CULL)
-         .withTexture("Sampler0", texture)
-         .useLightmap()
-         .useOverlay()
-         .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
-         .affectsCrumbling()
-         .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
-         .createRenderSetup();
-      return RenderType.create("armor_decal_cutout_no_cull", state);
+   public static RenderType armorCutoutNoCullGlint(final Identifier texture) {
+      return ARMOR_CUTOUT_NO_CULL_GLINT.apply(texture);
    }
 
-   public static RenderType armorTranslucent(final Identifier texture) {
-      return ARMOR_TRANSLUCENT.apply(texture);
+   public static RenderType armorTrim(final Identifier texture, final boolean decal) {
+      return (decal ? ARMOR_TRIM_DECAL : ARMOR_TRIM).apply(texture);
+   }
+
+   public static RenderType wolfArmorCracks(final Identifier texture) {
+      return WOLF_ARMOR_CRACKS.apply(texture);
    }
 
    public static RenderType entitySolid(final Identifier texture) {
       return ENTITY_SOLID.apply(texture);
+   }
+
+   public static RenderType entitySolidGlint(final Identifier texture) {
+      return ENTITY_SOLID_GLINT.apply(texture);
    }
 
    public static RenderType entitySolidZOffsetForward(final Identifier texture) {
@@ -450,16 +671,32 @@ public class RenderTypes {
       return ENTITY_CUTOUT_DISSOLVE.apply(texture, maskTexture);
    }
 
-   public static RenderType entityTranslucentCullItemTarget(final Identifier texture) {
-      return ENTITY_TRANSLUCENT_CULL_ITEM_TARGET.apply(texture);
+   public static RenderType entityTranslucentCull(final Identifier texture) {
+      return ENTITY_TRANSLUCENT_CULL.apply(texture);
    }
 
    public static RenderType itemCutout(final Identifier texture) {
       return ITEM_CUTOUT.apply(texture);
    }
 
+   public static RenderType itemCutoutGlint(final Identifier texture) {
+      return ITEM_CUTOUT_GLINT.apply(texture);
+   }
+
+   public static RenderType itemCutoutGlintSpecial(final Identifier texture) {
+      return ITEM_CUTOUT_GLINT_SPECIAL.apply(texture);
+   }
+
    public static RenderType itemTranslucent(final Identifier texture) {
       return ITEM_TRANSLUCENT.apply(texture);
+   }
+
+   public static RenderType itemTranslucentGlint(final Identifier texture) {
+      return ITEM_TRANSLUCENT_GLINT.apply(texture);
+   }
+
+   public static RenderType itemTranslucentGlintSpecial(final Identifier texture) {
+      return ITEM_TRANSLUCENT_GLINT_SPECIAL.apply(texture);
    }
 
    public static RenderType entityTranslucent(final Identifier texture, final boolean affectsOutline) {
@@ -470,12 +707,8 @@ public class RenderTypes {
       return entityTranslucent(texture, true);
    }
 
-   public static RenderType entityTranslucentEmissive(final Identifier texture, final boolean affectsOutline) {
-      return ENTITY_TRANSLUCENT_EMISSIVE.apply(texture, affectsOutline);
-   }
-
    public static RenderType entityTranslucentEmissive(final Identifier texture) {
-      return entityTranslucentEmissive(texture, true);
+      return ENTITY_TRANSLUCENT_EMISSIVE.apply(texture, true);
    }
 
    public static RenderType endCrystalBeam(final Identifier texture) {
@@ -505,7 +738,7 @@ public class RenderTypes {
    public static RenderType breezeWind(final Identifier texture, final float uOffset, final float vOffset) {
       return RenderType.create(
          "breeze_wind",
-         RenderSetup.builder(RenderPipelines.BREEZE_WIND)
+         RenderSetup.builder(stage -> RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.BREEZE_WIND, stage)))
             .withTexture("Sampler0", texture)
             .setTextureTransform(new TextureTransform.OffsetTextureTransform(uOffset, vOffset))
             .useLightmap()
@@ -517,7 +750,7 @@ public class RenderTypes {
    public static RenderType energySwirl(final Identifier texture, final float uOffset, final float vOffset) {
       return RenderType.create(
          "energy_swirl",
-         RenderSetup.builder(RenderPipelines.ENERGY_SWIRL)
+         RenderSetup.builder(stage -> RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.ENERGY_SWIRL, stage)))
             .withTexture("Sampler0", texture)
             .setTextureTransform(new TextureTransform.OffsetTextureTransform(uOffset, vOffset))
             .useLightmap()
@@ -539,20 +772,12 @@ public class RenderTypes {
       return OUTLINE.apply(texture, false);
    }
 
-   public static RenderType armorEntityGlint() {
-      return ARMOR_ENTITY_GLINT;
+   public static RenderType patternedShieldGlint() {
+      return PATTERNED_SHIELD_GLINT;
    }
 
-   public static RenderType glintTranslucent() {
-      return GLINT_TRANSLUCENT;
-   }
-
-   public static RenderType glint() {
-      return GLINT;
-   }
-
-   public static RenderType entityGlint() {
-      return ENTITY_GLINT;
+   public static RenderType trimmedArmorGlint() {
+      return TRIMMED_ARMOR_GLINT;
    }
 
    public static RenderType crumbling(final Identifier texture) {
@@ -561,10 +786,6 @@ public class RenderTypes {
 
    public static RenderType text(final Identifier texture) {
       return TEXT.apply(texture);
-   }
-
-   public static RenderType textBackground() {
-      return TEXT_BACKGROUND;
    }
 
    public static RenderType textGrayscale(final Identifier texture) {
@@ -581,10 +802,6 @@ public class RenderTypes {
 
    public static RenderType textSeeThrough(final Identifier texture) {
       return TEXT_SEE_THROUGH.apply(texture);
-   }
-
-   public static RenderType textBackgroundSeeThrough() {
-      return TEXT_BACKGROUND_SEE_THROUGH;
    }
 
    public static RenderType textGrayscaleSeeThrough(final Identifier texture) {
@@ -615,8 +832,12 @@ public class RenderTypes {
       return LINES_TRANSLUCENT;
    }
 
-   public static RenderType secondaryBlockOutline() {
-      return SECONDARY_BLOCK_OUTLINE;
+   public static RenderType linesTranslucentNoDepthWrite() {
+      return LINES_TRANSLUCENT_NO_DEPTH_WRITE;
+   }
+
+   public static RenderType linesDepthBias() {
+      return LINES_DEPTH_BIAS;
    }
 
    public static RenderType debugFilledBox() {

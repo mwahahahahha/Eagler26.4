@@ -19,6 +19,18 @@ public class BlockItemIds {
    public static final BlockItemId COBBLED_DEEPSLATE = BlockItemId.create("cobbled_deepslate");
    public static final BlockItemId POLISHED_DEEPSLATE = BlockItemId.create("polished_deepslate");
    public static final BlockItemId CALCITE = BlockItemId.create("calcite");
+   public static final BlockItemId CALCITE_PILLAR = BlockItemId.create("calcite_pillar");
+   public static final BlockItemId CALCITE_SLAB = BlockItemId.create("calcite_slab");
+   public static final BlockItemId CALCITE_STAIRS = BlockItemId.create("calcite_stairs");
+   public static final BlockItemId CALCITE_WALL = BlockItemId.create("calcite_wall");
+   public static final BlockItemId POLISHED_CALCITE = BlockItemId.create("polished_calcite");
+   public static final BlockItemId POLISHED_CALCITE_SLAB = BlockItemId.create("polished_calcite_slab");
+   public static final BlockItemId POLISHED_CALCITE_STAIRS = BlockItemId.create("polished_calcite_stairs");
+   public static final BlockItemId POLISHED_CALCITE_WALL = BlockItemId.create("polished_calcite_wall");
+   public static final BlockItemId POLISHED_CALCITE_BRICKS = BlockItemId.create("polished_calcite_bricks");
+   public static final BlockItemId POLISHED_CALCITE_BRICK_SLAB = BlockItemId.create("polished_calcite_brick_slab");
+   public static final BlockItemId POLISHED_CALCITE_BRICK_STAIRS = BlockItemId.create("polished_calcite_brick_stairs");
+   public static final BlockItemId POLISHED_CALCITE_BRICK_WALL = BlockItemId.create("polished_calcite_brick_wall");
    public static final BlockItemId TUFF = BlockItemId.create("tuff");
    public static final BlockItemId TUFF_SLAB = BlockItemId.create("tuff_slab");
    public static final BlockItemId TUFF_STAIRS = BlockItemId.create("tuff_stairs");
@@ -78,6 +90,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_PLANKS = BlockItemId.create("dark_oak_planks");
    public static final BlockItemId PALE_OAK_PLANKS = BlockItemId.create("pale_oak_planks");
    public static final BlockItemId MANGROVE_PLANKS = BlockItemId.create("mangrove_planks");
+   public static final BlockItemId POPLAR_PLANKS = BlockItemId.create("poplar_planks");
    public static final BlockItemId BAMBOO_PLANKS = BlockItemId.create("bamboo_planks");
    public static final BlockItemId CRIMSON_PLANKS = BlockItemId.create("crimson_planks");
    public static final BlockItemId WARPED_PLANKS = BlockItemId.create("warped_planks");
@@ -91,6 +104,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_SAPLING = BlockItemId.create("dark_oak_sapling");
    public static final BlockItemId PALE_OAK_SAPLING = BlockItemId.create("pale_oak_sapling");
    public static final BlockItemId MANGROVE_PROPAGULE = BlockItemId.create("mangrove_propagule");
+   public static final BlockItemId POPLAR_SAPLING = BlockItemId.create("poplar_sapling");
    public static final BlockItemId BEDROCK = BlockItemId.create("bedrock");
    public static final BlockItemId SAND = BlockItemId.create("sand");
    public static final BlockItemId SUSPICIOUS_SAND = BlockItemId.create("suspicious_sand");
@@ -136,6 +150,7 @@ public class BlockItemIds {
    public static final BlockItemId PALE_OAK_LOG = BlockItemId.create("pale_oak_log");
    public static final BlockItemId DARK_OAK_LOG = BlockItemId.create("dark_oak_log");
    public static final BlockItemId MANGROVE_LOG = BlockItemId.create("mangrove_log");
+   public static final BlockItemId POPLAR_LOG = BlockItemId.create("poplar_log");
    public static final BlockItemId MANGROVE_ROOTS = BlockItemId.create("mangrove_roots");
    public static final BlockItemId MUDDY_MANGROVE_ROOTS = BlockItemId.create("muddy_mangrove_roots");
    public static final BlockItemId CRIMSON_STEM = BlockItemId.create("crimson_stem");
@@ -150,6 +165,7 @@ public class BlockItemIds {
    public static final BlockItemId STRIPPED_DARK_OAK_LOG = BlockItemId.create("stripped_dark_oak_log");
    public static final BlockItemId STRIPPED_PALE_OAK_LOG = BlockItemId.create("stripped_pale_oak_log");
    public static final BlockItemId STRIPPED_MANGROVE_LOG = BlockItemId.create("stripped_mangrove_log");
+   public static final BlockItemId STRIPPED_POPLAR_LOG = BlockItemId.create("stripped_poplar_log");
    public static final BlockItemId STRIPPED_CRIMSON_STEM = BlockItemId.create("stripped_crimson_stem");
    public static final BlockItemId STRIPPED_WARPED_STEM = BlockItemId.create("stripped_warped_stem");
    public static final BlockItemId STRIPPED_OAK_WOOD = BlockItemId.create("stripped_oak_wood");
@@ -161,6 +177,7 @@ public class BlockItemIds {
    public static final BlockItemId STRIPPED_DARK_OAK_WOOD = BlockItemId.create("stripped_dark_oak_wood");
    public static final BlockItemId STRIPPED_PALE_OAK_WOOD = BlockItemId.create("stripped_pale_oak_wood");
    public static final BlockItemId STRIPPED_MANGROVE_WOOD = BlockItemId.create("stripped_mangrove_wood");
+   public static final BlockItemId STRIPPED_POPLAR_WOOD = BlockItemId.create("stripped_poplar_wood");
    public static final BlockItemId STRIPPED_CRIMSON_HYPHAE = BlockItemId.create("stripped_crimson_hyphae");
    public static final BlockItemId STRIPPED_WARPED_HYPHAE = BlockItemId.create("stripped_warped_hyphae");
    public static final BlockItemId STRIPPED_BAMBOO_BLOCK = BlockItemId.create("stripped_bamboo_block");
@@ -173,6 +190,7 @@ public class BlockItemIds {
    public static final BlockItemId PALE_OAK_WOOD = BlockItemId.create("pale_oak_wood");
    public static final BlockItemId DARK_OAK_WOOD = BlockItemId.create("dark_oak_wood");
    public static final BlockItemId MANGROVE_WOOD = BlockItemId.create("mangrove_wood");
+   public static final BlockItemId POPLAR_WOOD = BlockItemId.create("poplar_wood");
    public static final BlockItemId CRIMSON_HYPHAE = BlockItemId.create("crimson_hyphae");
    public static final BlockItemId WARPED_HYPHAE = BlockItemId.create("warped_hyphae");
    public static final BlockItemId OAK_LEAVES = BlockItemId.create("oak_leaves");
@@ -184,6 +202,9 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_LEAVES = BlockItemId.create("dark_oak_leaves");
    public static final BlockItemId PALE_OAK_LEAVES = BlockItemId.create("pale_oak_leaves");
    public static final BlockItemId MANGROVE_LEAVES = BlockItemId.create("mangrove_leaves");
+   public static final BlockItemId RED_POPLAR_LEAVES = BlockItemId.create("red_poplar_leaves");
+   public static final BlockItemId ORANGE_POPLAR_LEAVES = BlockItemId.create("orange_poplar_leaves");
+   public static final BlockItemId YELLOW_POPLAR_LEAVES = BlockItemId.create("yellow_poplar_leaves");
    public static final BlockItemId AZALEA_LEAVES = BlockItemId.create("azalea_leaves");
    public static final BlockItemId FLOWERING_AZALEA_LEAVES = BlockItemId.create("flowering_azalea_leaves");
    public static final BlockItemId SPONGE = BlockItemId.create("sponge");
@@ -198,6 +219,7 @@ public class BlockItemIds {
    public static final BlockItemId SHORT_GRASS = BlockItemId.create("short_grass");
    public static final BlockItemId FERN = BlockItemId.create("fern");
    public static final BlockItemId BUSH = BlockItemId.create("bush");
+   public static final BlockItemId RED_SHRUB = BlockItemId.create("red_shrub");
    public static final BlockItemId AZALEA = BlockItemId.create("azalea");
    public static final BlockItemId FLOWERING_AZALEA = BlockItemId.create("flowering_azalea");
    public static final BlockItemId DEAD_BUSH = BlockItemId.create("dead_bush");
@@ -227,6 +249,7 @@ public class BlockItemIds {
    public static final BlockItemId SPORE_BLOSSOM = BlockItemId.create("spore_blossom");
    public static final BlockItemId BROWN_MUSHROOM = BlockItemId.create("brown_mushroom");
    public static final BlockItemId RED_MUSHROOM = BlockItemId.create("red_mushroom");
+   public static final BlockItemId SHELF_MUSHROOM = BlockItemId.create("shelf_mushroom");
    public static final BlockItemId CRIMSON_FUNGUS = BlockItemId.create("crimson_fungus");
    public static final BlockItemId WARPED_FUNGUS = BlockItemId.create("warped_fungus");
    public static final BlockItemId CRIMSON_ROOTS = BlockItemId.create("crimson_roots");
@@ -257,6 +280,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_SLAB = BlockItemId.create("dark_oak_slab");
    public static final BlockItemId PALE_OAK_SLAB = BlockItemId.create("pale_oak_slab");
    public static final BlockItemId MANGROVE_SLAB = BlockItemId.create("mangrove_slab");
+   public static final BlockItemId POPLAR_SLAB = BlockItemId.create("poplar_slab");
    public static final BlockItemId BAMBOO_SLAB = BlockItemId.create("bamboo_slab");
    public static final BlockItemId BAMBOO_MOSAIC_SLAB = BlockItemId.create("bamboo_mosaic_slab");
    public static final BlockItemId CRIMSON_SLAB = BlockItemId.create("crimson_slab");
@@ -291,6 +315,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_SHELF = BlockItemId.create("dark_oak_shelf");
    public static final BlockItemId JUNGLE_SHELF = BlockItemId.create("jungle_shelf");
    public static final BlockItemId MANGROVE_SHELF = BlockItemId.create("mangrove_shelf");
+   public static final BlockItemId POPLAR_SHELF = BlockItemId.create("poplar_shelf");
    public static final BlockItemId OAK_SHELF = BlockItemId.create("oak_shelf");
    public static final BlockItemId PALE_OAK_SHELF = BlockItemId.create("pale_oak_shelf");
    public static final BlockItemId SPRUCE_SHELF = BlockItemId.create("spruce_shelf");
@@ -318,6 +343,10 @@ public class BlockItemIds {
    public static final BlockItemId SNOW = BlockItemId.create("snow");
    public static final BlockItemId ICE = BlockItemId.create("ice");
    public static final BlockItemId SNOW_BLOCK = BlockItemId.create("snow_block");
+   public static final BlockItemId SNOW_BRICKS = BlockItemId.create("snow_bricks");
+   public static final BlockItemId SNOW_BRICK_SLAB = BlockItemId.create("snow_brick_slab");
+   public static final BlockItemId SNOW_BRICK_STAIRS = BlockItemId.create("snow_brick_stairs");
+   public static final BlockItemId SNOW_BRICK_WALL = BlockItemId.create("snow_brick_wall");
    public static final BlockItemId CACTUS = BlockItemId.create("cactus");
    public static final BlockItemId CACTUS_FLOWER = BlockItemId.create("cactus_flower");
    public static final BlockItemId CLAY = BlockItemId.create("clay");
@@ -331,6 +360,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_FENCE = BlockItemId.create("dark_oak_fence");
    public static final BlockItemId PALE_OAK_FENCE = BlockItemId.create("pale_oak_fence");
    public static final BlockItemId MANGROVE_FENCE = BlockItemId.create("mangrove_fence");
+   public static final BlockItemId POPLAR_FENCE = BlockItemId.create("poplar_fence");
    public static final BlockItemId BAMBOO_FENCE = BlockItemId.create("bamboo_fence");
    public static final BlockItemId CRIMSON_FENCE = BlockItemId.create("crimson_fence");
    public static final BlockItemId WARPED_FENCE = BlockItemId.create("warped_fence");
@@ -393,6 +423,7 @@ public class BlockItemIds {
    public static final BlockItemId SCULK_VEIN = BlockItemId.create("sculk_vein");
    public static final BlockItemId SCULK_CATALYST = BlockItemId.create("sculk_catalyst");
    public static final BlockItemId SCULK_SHRIEKER = BlockItemId.create("sculk_shrieker");
+   public static final BlockItemId CHISELED_SOULSHALE = BlockItemId.create("chiseled_soulshale");
    public static final BlockItemId ENCHANTING_TABLE = BlockItemId.create("enchanting_table");
    public static final BlockItemId END_PORTAL_FRAME = BlockItemId.create("end_portal_frame");
    public static final BlockItemId END_STONE = BlockItemId.create("end_stone");
@@ -410,6 +441,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_STAIRS = BlockItemId.create("dark_oak_stairs");
    public static final BlockItemId PALE_OAK_STAIRS = BlockItemId.create("pale_oak_stairs");
    public static final BlockItemId MANGROVE_STAIRS = BlockItemId.create("mangrove_stairs");
+   public static final BlockItemId POPLAR_STAIRS = BlockItemId.create("poplar_stairs");
    public static final BlockItemId BAMBOO_STAIRS = BlockItemId.create("bamboo_stairs");
    public static final BlockItemId BAMBOO_MOSAIC_STAIRS = BlockItemId.create("bamboo_mosaic_stairs");
    public static final BlockItemId CRIMSON_STAIRS = BlockItemId.create("crimson_stairs");
@@ -451,6 +483,11 @@ public class BlockItemIds {
    public static final BlockItemId HAY_BLOCK = BlockItemId.create("hay_block");
    public static final BlockItemId TERRACOTTA = BlockItemId.create("terracotta");
    public static final BlockItemId PACKED_ICE = BlockItemId.create("packed_ice");
+   public static final BlockItemId PACKED_ICE_BRICKS = BlockItemId.create("packed_ice_bricks");
+   public static final BlockItemId PACKED_ICE_BRICK_SLAB = BlockItemId.create("packed_ice_brick_slab");
+   public static final BlockItemId PACKED_ICE_BRICK_STAIRS = BlockItemId.create("packed_ice_brick_stairs");
+   public static final BlockItemId PACKED_ICE_BRICK_WALL = BlockItemId.create("packed_ice_brick_wall");
+   public static final BlockItemId CHISELED_PACKED_ICE = BlockItemId.create("chiseled_packed_ice");
    public static final BlockItemId DIRT_PATH = BlockItemId.create("dirt_path");
    public static final BlockItemId SUNFLOWER = BlockItemId.create("sunflower");
    public static final BlockItemId LILAC = BlockItemId.create("lilac");
@@ -512,6 +549,7 @@ public class BlockItemIds {
    public static final BlockItemId DEAD_FIRE_CORAL_FAN = BlockItemId.create("dead_fire_coral_fan");
    public static final BlockItemId DEAD_HORN_CORAL_FAN = BlockItemId.create("dead_horn_coral_fan");
    public static final BlockItemId BLUE_ICE = BlockItemId.create("blue_ice");
+   public static final BlockItemId BRITTLE_ICE = BlockItemId.create("brittle_ice");
    public static final BlockItemId CONDUIT = BlockItemId.create("conduit");
    public static final BlockItemId POLISHED_GRANITE_STAIRS = BlockItemId.create("polished_granite_stairs");
    public static final BlockItemId SMOOTH_RED_SANDSTONE_STAIRS = BlockItemId.create("smooth_red_sandstone_stairs");
@@ -583,6 +621,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_BUTTON = BlockItemId.create("dark_oak_button");
    public static final BlockItemId PALE_OAK_BUTTON = BlockItemId.create("pale_oak_button");
    public static final BlockItemId MANGROVE_BUTTON = BlockItemId.create("mangrove_button");
+   public static final BlockItemId POPLAR_BUTTON = BlockItemId.create("poplar_button");
    public static final BlockItemId BAMBOO_BUTTON = BlockItemId.create("bamboo_button");
    public static final BlockItemId CRIMSON_BUTTON = BlockItemId.create("crimson_button");
    public static final BlockItemId WARPED_BUTTON = BlockItemId.create("warped_button");
@@ -599,6 +638,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_PRESSURE_PLATE = BlockItemId.create("dark_oak_pressure_plate");
    public static final BlockItemId PALE_OAK_PRESSURE_PLATE = BlockItemId.create("pale_oak_pressure_plate");
    public static final BlockItemId MANGROVE_PRESSURE_PLATE = BlockItemId.create("mangrove_pressure_plate");
+   public static final BlockItemId POPLAR_PRESSURE_PLATE = BlockItemId.create("poplar_pressure_plate");
    public static final BlockItemId BAMBOO_PRESSURE_PLATE = BlockItemId.create("bamboo_pressure_plate");
    public static final BlockItemId CRIMSON_PRESSURE_PLATE = BlockItemId.create("crimson_pressure_plate");
    public static final BlockItemId WARPED_PRESSURE_PLATE = BlockItemId.create("warped_pressure_plate");
@@ -612,6 +652,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_DOOR = BlockItemId.create("dark_oak_door");
    public static final BlockItemId PALE_OAK_DOOR = BlockItemId.create("pale_oak_door");
    public static final BlockItemId MANGROVE_DOOR = BlockItemId.create("mangrove_door");
+   public static final BlockItemId POPLAR_DOOR = BlockItemId.create("poplar_door");
    public static final BlockItemId BAMBOO_DOOR = BlockItemId.create("bamboo_door");
    public static final BlockItemId CRIMSON_DOOR = BlockItemId.create("crimson_door");
    public static final BlockItemId WARPED_DOOR = BlockItemId.create("warped_door");
@@ -625,6 +666,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_TRAPDOOR = BlockItemId.create("dark_oak_trapdoor");
    public static final BlockItemId PALE_OAK_TRAPDOOR = BlockItemId.create("pale_oak_trapdoor");
    public static final BlockItemId MANGROVE_TRAPDOOR = BlockItemId.create("mangrove_trapdoor");
+   public static final BlockItemId POPLAR_TRAPDOOR = BlockItemId.create("poplar_trapdoor");
    public static final BlockItemId BAMBOO_TRAPDOOR = BlockItemId.create("bamboo_trapdoor");
    public static final BlockItemId CRIMSON_TRAPDOOR = BlockItemId.create("crimson_trapdoor");
    public static final BlockItemId WARPED_TRAPDOOR = BlockItemId.create("warped_trapdoor");
@@ -637,6 +679,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_FENCE_GATE = BlockItemId.create("dark_oak_fence_gate");
    public static final BlockItemId PALE_OAK_FENCE_GATE = BlockItemId.create("pale_oak_fence_gate");
    public static final BlockItemId MANGROVE_FENCE_GATE = BlockItemId.create("mangrove_fence_gate");
+   public static final BlockItemId POPLAR_FENCE_GATE = BlockItemId.create("poplar_fence_gate");
    public static final BlockItemId BAMBOO_FENCE_GATE = BlockItemId.create("bamboo_fence_gate");
    public static final BlockItemId CRIMSON_FENCE_GATE = BlockItemId.create("crimson_fence_gate");
    public static final BlockItemId WARPED_FENCE_GATE = BlockItemId.create("warped_fence_gate");
@@ -657,6 +700,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_SIGN = BlockItemId.create("dark_oak_sign");
    public static final BlockItemId PALE_OAK_SIGN = BlockItemId.create("pale_oak_sign");
    public static final BlockItemId MANGROVE_SIGN = BlockItemId.create("mangrove_sign");
+   public static final BlockItemId POPLAR_SIGN = BlockItemId.create("poplar_sign");
    public static final BlockItemId BAMBOO_SIGN = BlockItemId.create("bamboo_sign");
    public static final BlockItemId CRIMSON_SIGN = BlockItemId.create("crimson_sign");
    public static final BlockItemId WARPED_SIGN = BlockItemId.create("warped_sign");
@@ -669,6 +713,7 @@ public class BlockItemIds {
    public static final BlockItemId DARK_OAK_HANGING_SIGN = BlockItemId.create("dark_oak_hanging_sign");
    public static final BlockItemId PALE_OAK_HANGING_SIGN = BlockItemId.create("pale_oak_hanging_sign");
    public static final BlockItemId MANGROVE_HANGING_SIGN = BlockItemId.create("mangrove_hanging_sign");
+   public static final BlockItemId POPLAR_HANGING_SIGN = BlockItemId.create("poplar_hanging_sign");
    public static final BlockItemId BAMBOO_HANGING_SIGN = BlockItemId.create("bamboo_hanging_sign");
    public static final BlockItemId CRIMSON_HANGING_SIGN = BlockItemId.create("crimson_hanging_sign");
    public static final BlockItemId WARPED_HANGING_SIGN = BlockItemId.create("warped_hanging_sign");
@@ -725,6 +770,8 @@ public class BlockItemIds {
    public static final BlockItemId MEDIUM_AMETHYST_BUD = BlockItemId.create("medium_amethyst_bud");
    public static final BlockItemId LARGE_AMETHYST_BUD = BlockItemId.create("large_amethyst_bud");
    public static final BlockItemId AMETHYST_CLUSTER = BlockItemId.create("amethyst_cluster");
+   public static final BlockItemId ICE_CRYSTAL = BlockItemId.create("ice_crystal");
+   public static final BlockItemId ICICLE = BlockItemId.create("icicle");
    public static final BlockItemId POINTED_DRIPSTONE = BlockItemId.create("pointed_dripstone");
    public static final BlockItemId SULFUR_SPIKE = BlockItemId.create("sulfur_spike");
    public static final BlockItemId OCHRE_FROGLIGHT = BlockItemId.create("ochre_froglight");
@@ -733,6 +780,7 @@ public class BlockItemIds {
    public static final BlockItemId FROGSPAWN = BlockItemId.create("frogspawn");
    public static final BlockItemId TRIAL_SPAWNER = BlockItemId.create("trial_spawner");
    public static final BlockItemId VAULT = BlockItemId.create("vault");
+   public static final BlockItemId STRAW_BED = BlockItemId.create("straw_bed");
    public static final BlockItemId REDSTONE_DUST = BlockItemId.create("redstone_wire", "redstone");
    public static final BlockItemId TRIPWIRE = BlockItemId.create("tripwire", "string");
    public static final BlockItemId POWDER_SNOW = BlockItemId.create("powder_snow", "powder_snow_bucket");
@@ -749,6 +797,8 @@ public class BlockItemIds {
    public static final BlockItemId MELON_CROP = BlockItemId.create("melon_stem", "melon_seeds");
    public static final ColorCollection<BlockItemId> BED = createSimpleColored("bed");
    public static final ColorCollection<BlockItemId> WOOL = createSimpleColored("wool");
+   public static final ColorCollection<BlockItemId> WOOL_STAIRS = createSimpleColored("wool_stairs");
+   public static final ColorCollection<BlockItemId> WOOL_SLAB = createSimpleColored("wool_slab");
    public static final ColorCollection<BlockItemId> STAINED_GLASS = createSimpleColored("stained_glass");
    public static final ColorCollection<BlockItemId> DYED_TERRACOTTA = createSimpleColored("terracotta");
    public static final ColorCollection<BlockItemId> STAINED_GLASS_PANE = createSimpleColored("stained_glass_pane");
@@ -757,6 +807,8 @@ public class BlockItemIds {
    public static final ColorCollection<BlockItemId> DYED_SHULKER_BOX = createSimpleColored("shulker_box");
    public static final ColorCollection<BlockItemId> GLAZED_TERRACOTTA = createSimpleColored("glazed_terracotta");
    public static final ColorCollection<BlockItemId> CONCRETE = createSimpleColored("concrete");
+   public static final ColorCollection<BlockItemId> CONCRETE_STAIRS = createSimpleColored("concrete_stairs");
+   public static final ColorCollection<BlockItemId> CONCRETE_SLAB = createSimpleColored("concrete_slab");
    public static final ColorCollection<BlockItemId> CONCRETE_POWDER = createSimpleColored("concrete_powder");
    public static final ColorCollection<BlockItemId> DYED_CANDLE = createSimpleColored("candle");
    private static final WeatheringCopperCollection.ByState<String> COPPER_BLOCK_SPECIAL_NAMES = new WeatheringCopperCollection.ByState<>(

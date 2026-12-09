@@ -1,19 +1,20 @@
 package net.minecraft.world.level.levelgen.feature.rootplacers;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.IntProvider;
 import net.minecraft.world.level.LevelSimulatedReader;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
+import net.minecraft.world.level.levelgen.feature.TreeFeature;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
 
 public class MangroveRootPlacer extends RootPlacer {
@@ -28,7 +29,7 @@ public class MangroveRootPlacer extends RootPlacer {
 
    public MangroveRootPlacer(
       final IntProvider trunkOffsetY,
-      final BlockStateProvider rootProvider,
+      final Holder<BlockStateProvider> rootProvider,
       final Optional<AboveRootPlacement> aboveRootPlacement,
       final MangroveRootPlacement mangroveRootPlacement
    ) {
@@ -43,9 +44,9 @@ public class MangroveRootPlacer extends RootPlacer {
       final RandomSource random,
       final BlockPos origin,
       final BlockPos trunkOrigin,
-      final TreeConfiguration config
+      final TreeFeature tree
    ) {
-      List<BlockPos> rootPositions = Lists.newArrayList();
+      List<BlockPos> rootPositions = new ArrayList<>();
       BlockPos.MutableBlockPos columnPos = origin.mutable();
 
       while (columnPos.getY() < trunkOrigin.getY()) {
@@ -60,7 +61,7 @@ public class MangroveRootPlacer extends RootPlacer {
 
       for (Direction dir : Direction.Plane.HORIZONTAL) {
          BlockPos pos = trunkOrigin.relative(dir);
-         List<BlockPos> positionsInDirection = Lists.newArrayList();
+         List<BlockPos> positionsInDirection = new ArrayList<>();
          if (!this.simulateRoots(level, random, pos, dir, trunkOrigin, positionsInDirection, 0)) {
             return false;
          }
@@ -70,7 +71,7 @@ public class MangroveRootPlacer extends RootPlacer {
       }
 
       for (BlockPos rootPos : rootPositions) {
-         this.placeRoot(level, rootSetter, random, rootPos, config);
+         this.placeRoot(level, rootSetter, random, rootPos, tree);
       }
 
       return true;
@@ -126,17 +127,13 @@ public class MangroveRootPlacer extends RootPlacer {
 
    @Override
    protected void placeRoot(
-      final WorldGenLevel level,
-      final BiConsumer<BlockPos, BlockState> rootSetter,
-      final RandomSource random,
-      final BlockPos pos,
-      final TreeConfiguration config
+      final WorldGenLevel level, final BiConsumer<BlockPos, BlockState> rootSetter, final RandomSource random, final BlockPos pos, final TreeFeature tree
    ) {
       if (level.isStateAtPosition(pos, s -> s.is(this.mangroveRootPlacement.muddyRootsIn()))) {
-         BlockState muddyRoots = this.mangroveRootPlacement.muddyRootsProvider().getState(level, random, pos);
+         BlockState muddyRoots = this.mangroveRootPlacement.muddyRootsProvider().value().getState(level, random, pos);
          rootSetter.accept(pos, this.getPotentiallyWaterloggedState(level, pos, muddyRoots));
       } else {
-         super.placeRoot(level, rootSetter, random, pos, config);
+         super.placeRoot(level, rootSetter, random, pos, tree);
       }
    }
 

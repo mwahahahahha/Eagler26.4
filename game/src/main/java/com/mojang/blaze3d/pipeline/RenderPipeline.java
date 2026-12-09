@@ -1,69 +1,67 @@
 package com.mojang.blaze3d.pipeline;
 
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.platform.PolygonMode;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import java.util.ArrayList;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.PolygonMode;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
+import it.unimi.dsi.fastutil.objects.ReferenceLists;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.Map.Entry;
-import net.minecraft.SharedConstants;
+import java.util.function.Supplier;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
 public class RenderPipeline {
    private final Identifier location;
-   private final Identifier vertexShader;
-   private final Identifier fragmentShader;
+   private final Map<ShaderType, Identifier> shaders;
    private final ShaderDefines shaderDefines;
    private final List<BindGroupLayout> bindGroupLayouts;
    private final @Nullable DepthStencilState depthStencilState;
    private final PolygonMode polygonMode;
    private final boolean cull;
-   private final @Nullable ColorTargetState[] colorTargetStates;
-   private final @Nullable VertexFormat[] vertexFormatPerBuffer = new VertexFormat[16];
+   private final List<@Nullable ColorTargetState> colorTargetStates;
+   private final List<@Nullable VertexFormat> vertexFormatPerBuffer;
    private final PrimitiveTopology primitiveTopology;
-   private final int sortKey;
-   private static int sortKeySeed;
+   private final int pushConstantSize;
 
    protected RenderPipeline(
       final Identifier location,
-      final Identifier vertexShader,
-      final Identifier fragmentShader,
+      final Map<ShaderType, Identifier> shaders,
       final ShaderDefines shaderDefines,
-      final List<BindGroupLayout> bindGroupLayouts,
+      final Collection<BindGroupLayout> bindGroupLayouts,
       final @Nullable ColorTargetState[] colorTargetStates,
       final @Nullable DepthStencilState depthStencilState,
       final PolygonMode polygonMode,
       final boolean cull,
       final @Nullable VertexFormat[] vertexFormatPerBuffer,
       final PrimitiveTopology primitiveTopology,
-      final int sortKey
+      final int pushConstantSize
    ) {
       this.location = location;
-      this.vertexShader = vertexShader;
-      this.fragmentShader = fragmentShader;
+      this.shaders = Collections.unmodifiableMap(new EnumMap<>(shaders));
       this.shaderDefines = shaderDefines;
-      this.bindGroupLayouts = bindGroupLayouts;
+      this.bindGroupLayouts = List.copyOf(bindGroupLayouts);
       this.depthStencilState = depthStencilState;
       this.polygonMode = polygonMode;
       this.cull = cull;
-      this.colorTargetStates = colorTargetStates;
+      this.colorTargetStates = ReferenceLists.unmodifiable(new ReferenceArrayList(colorTargetStates));
+      this.vertexFormatPerBuffer = ReferenceLists.unmodifiable(new ReferenceArrayList(vertexFormatPerBuffer));
       this.primitiveTopology = primitiveTopology;
-      this.sortKey = sortKey;
-      System.arraycopy(vertexFormatPerBuffer, 0, this.vertexFormatPerBuffer, 0, this.vertexFormatPerBuffer.length);
-   }
-
-   public int getSortKey() {
-      return SharedConstants.DEBUG_SHUFFLE_UI_RENDERING_ORDER ? super.hashCode() * (sortKeySeed + 1) : this.sortKey;
-   }
-
-   public static void updateSortKeySeed() {
-      sortKeySeed = Math.round(100000.0F * (float)Math.random());
+      this.pushConstantSize = pushConstantSize;
    }
 
    @Override
@@ -79,12 +77,8 @@ public class RenderPipeline {
       return this.cull;
    }
 
-   public @Nullable ColorTargetState[] getColorTargetStates() {
+   public List<@Nullable ColorTargetState> getColorTargetStates() {
       return this.colorTargetStates;
-   }
-
-   public @Nullable ColorTargetState getColorTargetState() {
-      return this.colorTargetStates[0];
    }
 
    public @Nullable DepthStencilState getDepthStencilState() {
@@ -95,24 +89,20 @@ public class RenderPipeline {
       return this.location;
    }
 
-   public @Nullable VertexFormat[] getVertexFormatBindings() {
+   public List<@Nullable VertexFormat> getVertexFormatBindings() {
       return this.vertexFormatPerBuffer;
    }
 
    public @Nullable VertexFormat getVertexFormatBinding(final int bindingIndex) {
-      return this.vertexFormatPerBuffer[bindingIndex];
+      return this.vertexFormatPerBuffer.get(bindingIndex);
    }
 
    public PrimitiveTopology getPrimitiveTopology() {
       return this.primitiveTopology;
    }
 
-   public Identifier getVertexShader() {
-      return this.vertexShader;
-   }
-
-   public Identifier getFragmentShader() {
-      return this.fragmentShader;
+   public Map<ShaderType, Identifier> getShaders() {
+      return this.shaders;
    }
 
    public ShaderDefines getShaderDefines() {
@@ -127,6 +117,10 @@ public class RenderPipeline {
       return this.depthStencilState != null;
    }
 
+   public int pushConstantSize() {
+      return this.pushConstantSize;
+   }
+
    public static RenderPipeline.Builder builder(final RenderPipeline.Snippet... snippets) {
       RenderPipeline.Builder builder = new RenderPipeline.Builder();
 
@@ -137,20 +131,23 @@ public class RenderPipeline {
       return builder;
    }
 
+   public static RenderPipeline fromSnippets(final String location, final RenderPipeline.Snippet... snippets) {
+      return builder(snippets).withLocation(location).build();
+   }
+
    public static class Builder {
-      private static int nextPipelineSortKey;
       private Optional<Identifier> location = Optional.empty();
-      private Optional<Identifier> fragmentShader = Optional.empty();
-      private Optional<Identifier> vertexShader = Optional.empty();
+      private final Map<ShaderType, Identifier> shaders = new EnumMap<>(ShaderType.class);
       private Optional<ShaderDefines.Builder> definesBuilder = Optional.empty();
-      private Optional<List<BindGroupLayout>> bindGroupLayouts = Optional.empty();
+      private Optional<Set<BindGroupLayout>> bindGroupLayouts = Optional.empty();
       private Optional<DepthStencilState> depthStencilState = Optional.empty();
       private Optional<PolygonMode> polygonMode = Optional.empty();
       private Optional<Boolean> cull = Optional.empty();
       private final @Nullable ColorTargetState[] colorTargetStates = new ColorTargetState[8];
       private int activeColorTargetStateCount;
-      private final @Nullable VertexFormat[] vertexFormatPerBuffer = new VertexFormat[16];
+      private final @Nullable VertexFormat[] vertexFormatPerBuffer = new VertexFormat[CompiledRenderPipeline.CreateInfo.MAX_VERTEX_BUFFERS];
       private Optional<PrimitiveTopology> primitiveTopology = Optional.empty();
+      private int pushConstantSize = 0;
 
       private Builder() {
       }
@@ -166,22 +163,20 @@ public class RenderPipeline {
       }
 
       public RenderPipeline.Builder withFragmentShader(final String fragmentShader) {
-         this.fragmentShader = Optional.of(Identifier.withDefaultNamespace(fragmentShader));
-         return this;
+         return this.withFragmentShader(Identifier.withDefaultNamespace(fragmentShader));
       }
 
       public RenderPipeline.Builder withFragmentShader(final Identifier fragmentShader) {
-         this.fragmentShader = Optional.of(fragmentShader);
+         this.shaders.put(ShaderType.FRAGMENT, fragmentShader);
          return this;
       }
 
       public RenderPipeline.Builder withVertexShader(final String vertexShader) {
-         this.vertexShader = Optional.of(Identifier.withDefaultNamespace(vertexShader));
-         return this;
+         return this.withVertexShader(Identifier.withDefaultNamespace(vertexShader));
       }
 
       public RenderPipeline.Builder withVertexShader(final Identifier vertexShader) {
-         this.vertexShader = Optional.of(vertexShader);
+         this.shaders.put(ShaderType.VERTEX, vertexShader);
          return this;
       }
 
@@ -214,7 +209,7 @@ public class RenderPipeline {
 
       public RenderPipeline.Builder withBindGroupLayout(final BindGroupLayout bindGroupLayout) {
          if (this.bindGroupLayouts.isEmpty()) {
-            this.bindGroupLayouts = Optional.of(new ArrayList<>());
+            this.bindGroupLayouts = Optional.of(new ObjectOpenHashSet());
          }
 
          this.bindGroupLayouts.get().add(bindGroupLayout);
@@ -234,6 +229,15 @@ public class RenderPipeline {
       public RenderPipeline.Builder withColorTargetState(final int index, final ColorTargetState colorTargetState) {
          this.colorTargetStates[index] = colorTargetState;
          this.activeColorTargetStateCount = Math.max(this.activeColorTargetStateCount, index + 1);
+         return this;
+      }
+
+      public RenderPipeline.Builder withColorTargetStates(final int startIindex, final int endIndex, final Supplier<ColorTargetState> colorTargetState) {
+         for (int i = startIindex; i <= endIndex; i++) {
+            this.colorTargetStates[i] = colorTargetState.get();
+            this.activeColorTargetStateCount = Math.max(this.activeColorTargetStateCount, i + 1);
+         }
+
          return this;
       }
 
@@ -257,7 +261,7 @@ public class RenderPipeline {
          return this;
       }
 
-      public RenderPipeline.Builder withVertexBinding(final int bindingIndex, final VertexFormat vertexFormat) {
+      public RenderPipeline.Builder withVertexBinding(final int bindingIndex, final @Nullable VertexFormat vertexFormat) {
          this.vertexFormatPerBuffer[bindingIndex] = vertexFormat;
          return this;
       }
@@ -267,15 +271,13 @@ public class RenderPipeline {
          return this;
       }
 
-      private void withSnippet(final RenderPipeline.Snippet snippet) {
-         if (snippet.vertexShader.isPresent()) {
-            this.vertexShader = snippet.vertexShader;
-         }
+      public RenderPipeline.Builder withPushConstantSize(final int pushConstantSize) {
+         this.pushConstantSize = pushConstantSize;
+         return this;
+      }
 
-         if (snippet.fragmentShader.isPresent()) {
-            this.fragmentShader = snippet.fragmentShader;
-         }
-
+      public RenderPipeline.Builder withSnippet(final RenderPipeline.Snippet snippet) {
+         this.shaders.putAll(snippet.shaders);
          if (snippet.shaderDefines.isPresent()) {
             if (this.definesBuilder.isEmpty()) {
                this.definesBuilder = Optional.of(ShaderDefines.builder());
@@ -296,7 +298,7 @@ public class RenderPipeline {
             if (this.bindGroupLayouts.isPresent()) {
                this.bindGroupLayouts.get().addAll((Collection<? extends BindGroupLayout>)snippetLayouts);
             } else {
-               this.bindGroupLayouts = Optional.of(new ArrayList<>((Collection<? extends BindGroupLayout>)snippetLayouts));
+               this.bindGroupLayouts = Optional.of(new ObjectOpenHashSet(snippetLayouts));
             }
          });
          if (snippet.depthStencilState.isPresent()) {
@@ -329,21 +331,24 @@ public class RenderPipeline {
          if (snippet.polygonMode.isPresent()) {
             this.polygonMode = snippet.polygonMode;
          }
+
+         this.pushConstantSize = Math.max(this.pushConstantSize, snippet.pushConstantSize);
+         return this;
       }
 
       public RenderPipeline.Snippet buildSnippet() {
          return new RenderPipeline.Snippet(
-            this.vertexShader,
-            this.fragmentShader,
+            Collections.unmodifiableMap(new EnumMap<>(this.shaders)),
             this.definesBuilder.map(ShaderDefines.Builder::build),
-            this.bindGroupLayouts.map(Collections::unmodifiableList),
+            this.bindGroupLayouts.map(List::copyOf),
             this.colorTargetStates,
             this.activeColorTargetStateCount,
             this.depthStencilState,
             this.polygonMode,
             this.cull,
             this.vertexFormatPerBuffer,
-            this.primitiveTopology
+            this.primitiveTopology,
+            this.pushConstantSize
          );
       }
 
@@ -352,11 +357,11 @@ public class RenderPipeline {
             throw new IllegalStateException("Missing location");
          }
 
-         if (this.vertexShader.isEmpty()) {
+         if (!this.shaders.containsKey(ShaderType.VERTEX)) {
             throw new IllegalStateException("Missing vertex shader");
          }
 
-         if (this.fragmentShader.isEmpty()) {
+         if (!this.shaders.containsKey(ShaderType.FRAGMENT)) {
             throw new IllegalStateException("Missing fragment shader");
          }
 
@@ -366,57 +371,29 @@ public class RenderPipeline {
 
          ColorTargetState[] activeColorTargetStates;
          if (this.activeColorTargetStateCount == 0) {
-            activeColorTargetStates = new ColorTargetState[]{ColorTargetState.DEFAULT};
+            activeColorTargetStates = new ColorTargetState[0];
          } else {
             activeColorTargetStates = Arrays.copyOf(this.colorTargetStates, this.activeColorTargetStateCount);
-            Optional<BlendFunction> lastBlend = Optional.empty();
-
-            for (ColorTargetState activeColorTargetState : activeColorTargetStates) {
-               if (activeColorTargetState != null) {
-                  Optional<BlendFunction> currentBlend = activeColorTargetState.blendFunction();
-                  if (currentBlend.isPresent()) {
-                     if (lastBlend.isEmpty()) {
-                        lastBlend = currentBlend;
-                     } else if (!currentBlend.equals(lastBlend)) {
-                        throw new IllegalStateException("Blend functions must currently be the same for all color targets");
-                     }
-                  }
-               }
-            }
          }
 
-         int boundVertexAttribCount = 0;
-
-         for (VertexFormat bindings : this.vertexFormatPerBuffer) {
-            if (bindings != null) {
-               boundVertexAttribCount += bindings.getElements().size();
-            }
-         }
-
-         if (boundVertexAttribCount > 16) {
-            throw new IllegalStateException("Binding more than 16 vertex attributes is not supported");
-         } else {
-            return new RenderPipeline(
-               this.location.get(),
-               this.vertexShader.get(),
-               this.fragmentShader.get(),
-               this.definesBuilder.orElse(ShaderDefines.builder()).build(),
-               List.copyOf(this.bindGroupLayouts.orElse(new ArrayList<>())),
-               activeColorTargetStates,
-               this.depthStencilState.orElse(null),
-               this.polygonMode.orElse(PolygonMode.FILL),
-               this.cull.orElse(true),
-               this.vertexFormatPerBuffer,
-               this.primitiveTopology.get(),
-               nextPipelineSortKey++
-            );
-         }
+         return new RenderPipeline(
+            this.location.get(),
+            this.shaders,
+            this.definesBuilder.orElse(ShaderDefines.builder()).build(),
+            this.bindGroupLayouts.orElse(Collections.emptySet()),
+            activeColorTargetStates,
+            this.depthStencilState.orElse(null),
+            this.polygonMode.orElse(PolygonMode.FILL),
+            this.cull.orElse(true),
+            this.vertexFormatPerBuffer,
+            this.primitiveTopology.get(),
+            this.pushConstantSize
+         );
       }
    }
 
    public record Snippet(
-      Optional<Identifier> vertexShader,
-      Optional<Identifier> fragmentShader,
+      Map<ShaderType, Identifier> shaders,
       Optional<ShaderDefines> shaderDefines,
       Optional<List<BindGroupLayout>> bindGroupLayouts,
       @Nullable ColorTargetState[] colorTargetStates,
@@ -425,7 +402,8 @@ public class RenderPipeline {
       Optional<PolygonMode> polygonMode,
       Optional<Boolean> cull,
       @Nullable VertexFormat[] vertexFormatPerBuffer,
-      Optional<PrimitiveTopology> vertexFormatMode
+      Optional<PrimitiveTopology> vertexFormatMode,
+      int pushConstantSize
    ) {
    }
 }

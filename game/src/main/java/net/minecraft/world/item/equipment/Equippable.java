@@ -6,9 +6,8 @@ import java.util.Optional;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderSet;
-import net.minecraft.core.RegistryCodecs;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -18,12 +17,14 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.EntityTypeTags;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Saddleable;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
@@ -32,7 +33,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 public record Equippable(
    EquipmentSlot slot,
-   Holder<SoundEvent> equipSound,
+   Optional<Holder<SoundEvent>> equipSound,
    Optional<ResourceKey<EquipmentAsset>> assetId,
    Optional<Identifier> cameraOverlay,
    Optional<HolderSet<EntityType<?>>> allowedEntities,
@@ -41,30 +42,28 @@ public record Equippable(
    boolean damageOnHurt,
    boolean equipOnInteract,
    boolean canBeSheared,
-   Holder<SoundEvent> shearingSound
+   Optional<Holder<SoundEvent>> shearingSound
 ) {
    public static final Codec<Equippable> CODEC = RecordCodecBuilder.create(
       i -> i.group(
             EquipmentSlot.CODEC.fieldOf("slot").forGetter(Equippable::slot),
-            SoundEvent.CODEC.optionalFieldOf("equip_sound", SoundEvents.ARMOR_EQUIP_GENERIC).forGetter(Equippable::equipSound),
+            SoundEvent.CODEC.optionalFieldOf("equip_sound").forGetter(Equippable::equipSound),
             ResourceKey.codec(EquipmentAssets.ROOT_ID).optionalFieldOf("asset_id").forGetter(Equippable::assetId),
             Identifier.CODEC.optionalFieldOf("camera_overlay").forGetter(Equippable::cameraOverlay),
-            RegistryCodecs.homogeneousList(Registries.ENTITY_TYPE).optionalFieldOf("allowed_entities").forGetter(Equippable::allowedEntities),
+            RegistryCodecs.holderSet(Registries.ENTITY_TYPE).optionalFieldOf("allowed_entities").forGetter(Equippable::allowedEntities),
             Codec.BOOL.optionalFieldOf("dispensable", true).forGetter(Equippable::dispensable),
             Codec.BOOL.optionalFieldOf("swappable", true).forGetter(Equippable::swappable),
             Codec.BOOL.optionalFieldOf("damage_on_hurt", true).forGetter(Equippable::damageOnHurt),
             Codec.BOOL.optionalFieldOf("equip_on_interact", false).forGetter(Equippable::equipOnInteract),
             Codec.BOOL.optionalFieldOf("can_be_sheared", false).forGetter(Equippable::canBeSheared),
-            SoundEvent.CODEC
-               .optionalFieldOf("shearing_sound", BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.SHEARS_SNIP))
-               .forGetter(Equippable::shearingSound)
+            SoundEvent.CODEC.optionalFieldOf("shearing_sound").forGetter(Equippable::shearingSound)
          )
          .apply(i, Equippable::new)
    );
    public static final StreamCodec<RegistryFriendlyByteBuf, Equippable> STREAM_CODEC = StreamCodec.composite(
       EquipmentSlot.STREAM_CODEC,
       Equippable::slot,
-      SoundEvent.STREAM_CODEC,
+      SoundEvent.STREAM_CODEC.apply(ByteBufCodecs::optional),
       Equippable::equipSound,
       ResourceKey.streamCodec(EquipmentAssets.ROOT_ID).apply(ByteBufCodecs::optional),
       Equippable::assetId,
@@ -82,7 +81,7 @@ public record Equippable(
       Equippable::equipOnInteract,
       ByteBufCodecs.BOOL,
       Equippable::canBeSheared,
-      SoundEvent.STREAM_CODEC,
+      SoundEvent.STREAM_CODEC.apply(ByteBufCodecs::optional),
       Equippable::shearingSound,
       Equippable::new
    );
@@ -97,27 +96,25 @@ public record Equippable(
          .build();
    }
 
-   public static Equippable saddle() {
-      HolderGetter<EntityType<?>> entityGetter = BuiltInRegistries.acquireBootstrapRegistrationLookup(BuiltInRegistries.ENTITY_TYPE);
+   public static Equippable saddle(final HolderGetter.Provider context) {
       return builder(EquipmentSlot.SADDLE)
-         .setEquipSound(SoundEvents.HORSE_SADDLE)
+         .setEquipSound(Saddleable.DEFAULT_EQUIP_SOUND)
          .setAsset(EquipmentAssets.SADDLE)
-         .setAllowedEntities(entityGetter.getOrThrow(EntityTypeTags.CAN_EQUIP_SADDLE))
+         .setAllowedEntities(context.getOrThrow(EntityTypeTags.CAN_EQUIP_SADDLE))
          .setEquipOnInteract(true)
          .setCanBeSheared(true)
          .setShearingSound(SoundEvents.SADDLE_UNEQUIP)
          .build();
    }
 
-   public static Equippable harness(final DyeColor color) {
-      HolderGetter<EntityType<?>> entityGetter = BuiltInRegistries.acquireBootstrapRegistrationLookup(BuiltInRegistries.ENTITY_TYPE);
+   public static Equippable harness(final HolderGetter.Provider context, final DyeColor color) {
       return builder(EquipmentSlot.BODY)
          .setEquipSound(SoundEvents.HARNESS_EQUIP)
          .setAsset(EquipmentAssets.HARNESSES.get(color))
-         .setAllowedEntities(entityGetter.getOrThrow(EntityTypeTags.CAN_EQUIP_HARNESS))
+         .setAllowedEntities(context.getOrThrow(EntityTypeTags.CAN_EQUIP_HARNESS))
          .setEquipOnInteract(true)
          .setCanBeSheared(true)
-         .setShearingSound(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.HARNESS_UNEQUIP))
+         .setShearingSound(SoundEvents.HARNESS_UNEQUIP)
          .build();
    }
 
@@ -145,7 +142,7 @@ public record Equippable(
             ItemStack swappedToEquipment = inHand.consumeAndReturn(1, player);
             player.setItemSlot(this.slot, swappedToEquipment);
             if (!player.getInventory().add(swappedToInventory)) {
-               player.drop(swappedToInventory, false);
+               player.drop(swappedToInventory, false, Prediction.PREDICTED);
             }
 
             return InteractionResult.SUCCESS.heldItemTransformedTo(inHand);
@@ -178,7 +175,7 @@ public record Equippable(
 
    public static class Builder {
       private final EquipmentSlot slot;
-      private Holder<SoundEvent> equipSound = SoundEvents.ARMOR_EQUIP_GENERIC;
+      private Optional<Holder<SoundEvent>> equipSound = Optional.of(SoundEvents.ARMOR_EQUIP_GENERIC);
       private Optional<ResourceKey<EquipmentAsset>> assetId = Optional.empty();
       private Optional<Identifier> cameraOverlay = Optional.empty();
       private Optional<HolderSet<EntityType<?>>> allowedEntities = Optional.empty();
@@ -187,14 +184,19 @@ public record Equippable(
       private boolean damageOnHurt = true;
       private boolean equipOnInteract;
       private boolean canBeSheared;
-      private Holder<SoundEvent> shearingSound = BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.SHEARS_SNIP);
+      private Optional<Holder<SoundEvent>> shearingSound = Optional.of(SoundEvents.SHEARS_SNIP);
 
       private Builder(final EquipmentSlot slot) {
          this.slot = slot;
       }
 
       public Equippable.Builder setEquipSound(final Holder<SoundEvent> equipSound) {
-         this.equipSound = equipSound;
+         this.equipSound = Optional.of(equipSound);
+         return this;
+      }
+
+      public Equippable.Builder noEquidSound() {
+         this.equipSound = Optional.empty();
          return this;
       }
 
@@ -243,7 +245,12 @@ public record Equippable(
       }
 
       public Equippable.Builder setShearingSound(final Holder<SoundEvent> shearingSound) {
-         this.shearingSound = shearingSound;
+         this.shearingSound = Optional.of(shearingSound);
+         return this;
+      }
+
+      public Equippable.Builder noShearingSound() {
+         this.shearingSound = Optional.empty();
          return this;
       }
 

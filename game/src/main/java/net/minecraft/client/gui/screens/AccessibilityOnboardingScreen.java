@@ -1,6 +1,7 @@
 package net.minecraft.client.gui.screens;
 
 import com.mojang.text2speech.Narrator;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.NarratorStatus;
 import net.minecraft.client.Options;
@@ -129,9 +130,14 @@ public class AccessibilityOnboardingScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void tick() {
+      super.tick();
       this.handleInitialNarrationDelay();
+   }
+
+   @Override
+   public void update(final DeltaTracker deltaTracker) {
+      super.update(deltaTracker);
       if (this.fadeInStart == 0.0F && this.fadingIn) {
          this.fadeInStart = (float)Util.getMillis();
       }
@@ -143,7 +149,7 @@ public class AccessibilityOnboardingScreen extends Screen {
             this.fadingIn = false;
             this.fadeInStart = 0.0F;
          } else {
-            fade = Mth.clamp(fade, 0.0F, 1.0F);
+            fade = Math.clamp(fade, 0.0F, 1.0F);
             widgetAlpha = Mth.clampedMap(fade, 0.5F, 1.0F, 0.0F, 1.0F);
          }
 
@@ -157,13 +163,17 @@ public class AccessibilityOnboardingScreen extends Screen {
             this.fadeOutStart = 0.0F;
             this.close(true, this.onClose);
          } else {
-            fade = Mth.clamp(fade, 0.0F, 1.0F);
+            fade = Math.clamp(fade, 0.0F, 1.0F);
             widgetAlpha = Mth.clampedMap(fade, 0.5F, 1.0F, 0.0F, 1.0F);
          }
 
          this.fadeWidgets(widgetAlpha);
       }
+   }
 
+   @Override
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       this.logoRenderer.extractRenderState(graphics, this.width, 1.0F);
    }
 

@@ -1,12 +1,9 @@
 package net.minecraft.world.entity.projectile;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -69,20 +66,7 @@ public abstract class ThrowableProjectile extends Projectile {
       Vec3 position = this.position();
       float inertia;
       if (this.isInWater()) {
-         for (int i = 0; i < 4; i++) {
-            float s = 0.25F;
-            this.level()
-               .addParticle(
-                  ParticleTypes.BUBBLE,
-                  position.x - movement.x * 0.25,
-                  position.y - movement.y * 0.25,
-                  position.z - movement.z * 0.25,
-                  movement.x,
-                  movement.y,
-                  movement.z
-               );
-         }
-
+         this.addBubbleParticles(position);
          inertia = 0.8F;
       } else {
          inertia = this.getAirDrag();
@@ -98,12 +82,10 @@ public abstract class ThrowableProjectile extends Projectile {
 
    private void handleFirstTickBubbleColumn() {
       if (this.firstTick) {
-         for (BlockPos pos : BlockPos.betweenClosed(this.getBoundingBox())) {
-            BlockState state = this.level().getBlockState(pos);
-            if (state.is(Blocks.BUBBLE_COLUMN)) {
-               state.entityInside(this.level(), pos, this, InsideBlockEffectApplier.NOOP, true);
-            }
-         }
+         this.level()
+            .findBlocksIn(this.getBoundingBox())
+            .filterState(state -> state.is(Blocks.BUBBLE_COLUMN))
+            .forEach((pos, state) -> state.entityInside(this.level(), pos, this, InsideBlockEffectApplier.NOOP, true));
       }
    }
 

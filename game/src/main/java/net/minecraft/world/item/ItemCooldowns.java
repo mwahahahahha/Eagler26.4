@@ -1,17 +1,16 @@
 package net.minecraft.world.item;
 
-import com.google.common.collect.Maps;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Map.Entry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.component.UseCooldown;
 
 public class ItemCooldowns {
-   private final Map<Identifier, ItemCooldowns.CooldownInstance> cooldowns = Maps.newHashMap();
+   private final Map<Identifier, ItemCooldowns.CooldownInstance> cooldowns = new HashMap<>();
    private int tickCount;
 
    public boolean isOnCooldown(final ItemStack item) {
@@ -24,7 +23,7 @@ public class ItemCooldowns {
       if (cooldown != null) {
          float duration = cooldown.endTime - cooldown.startTime;
          float remaining = cooldown.endTime - (this.tickCount + a);
-         return Mth.clamp(remaining / duration, 0.0F, 1.0F);
+         return Math.clamp(remaining / duration, 0.0F, 1.0F);
       } else {
          return 0.0F;
       }

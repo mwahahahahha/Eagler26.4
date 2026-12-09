@@ -11,6 +11,14 @@ import net.minecraft.world.entity.LightningBolt;
 import org.joml.Matrix4fc;
 
 public class LightningBoltRenderer extends EntityRenderer<LightningBolt, LightningBoltRenderState> {
+   private static final float BOLT_RED = 0.45F;
+   private static final float BOLT_GREEN = 0.45F;
+   private static final float BOLT_BLUE = 0.5F;
+   private static final int SEGMENT_COUNT = 8;
+   private static final int LAYER_COUNT = 4;
+   private static final int BRANCH_COUNT = 3;
+   private static final int BRANCH_SEGMENT_COUNT = 3;
+
    public LightningBoltRenderer(final EntityRendererProvider.Context context) {
       super(context);
    }
@@ -18,98 +26,159 @@ public class LightningBoltRenderer extends EntityRenderer<LightningBolt, Lightni
    public void submit(
       final LightningBoltRenderState state, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final CameraRenderState camera
    ) {
-      float[] xOffs = new float[8];
-      float[] zOffs = new float[8];
-      float xOff = 0.0F;
-      float zOff = 0.0F;
+      float[] xOffsets = new float[8];
+      float[] zOffsets = new float[8];
+      float xOffset = 0.0F;
+      float zOffset = 0.0F;
       RandomSource random = RandomSource.createThreadLocalInstance(state.seed);
 
-      for (int h = 7; h >= 0; h--) {
-         xOffs[h] = xOff;
-         zOffs[h] = zOff;
-         xOff += random.nextInt(11) - 5;
-         zOff += random.nextInt(11) - 5;
+      for (int heightSegmentIndex = 7; heightSegmentIndex >= 0; heightSegmentIndex--) {
+         xOffsets[heightSegmentIndex] = xOffset;
+         zOffsets[heightSegmentIndex] = zOffset;
+         xOffset += random.nextInt(11) - 5;
+         zOffset += random.nextInt(11) - 5;
       }
 
-      float finalXOff = xOff;
-      float finalZOff = zOff;
-      submitNodeCollector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, buffer) -> {
-         Matrix4fc poseMatrix = pose.pose();
+      float finalXOff = xOffset;
+      float finalZOff = zOffset;
+      submitNodeCollector.submitCustomGeometry(
+         poseStack,
+         RenderTypes.lightning(),
+         (pose, buffer) -> {
+            Matrix4fc poseMatrix = pose.pose();
 
-         for (int r = 0; r < 4; r++) {
-            RandomSource randomx = RandomSource.createThreadLocalInstance(state.seed);
+            for (int layer = 0; layer < 4; layer++) {
+               RandomSource randomx = RandomSource.createThreadLocalInstance(state.seed);
 
-            for (int p = 0; p < 3; p++) {
-               int hs = 7;
-               int ht = 0;
-               if (p > 0) {
-                  hs = 7 - p;
-               }
+               for (int branchNumber = 0; branchNumber < 3; branchNumber++) {
+                  boolean isTrunkBranch = branchNumber == 0;
+                  int branchStartSegment = 7 - branchNumber;
+                  int branchEndSegment = isTrunkBranch ? 0 : branchStartSegment - 3 + 1;
+                  float segmentStartX = xOffsets[branchStartSegment] - finalXOff;
+                  float segmentStartZ = zOffsets[branchStartSegment] - finalZOff;
 
-               if (p > 0) {
-                  ht = hs - 2;
-               }
+                  for (int currentSegment = branchStartSegment; currentSegment >= branchEndSegment; currentSegment--) {
+                     float segmentEndX = segmentStartX;
+                     float segmentEndZ = segmentStartZ;
+                     if (isTrunkBranch) {
+                        segmentStartX += randomx.nextInt(11) - 5;
+                        segmentStartZ += randomx.nextInt(11) - 5;
+                     } else {
+                        segmentStartX += randomx.nextInt(31) - 15;
+                        segmentStartZ += randomx.nextInt(31) - 15;
+                     }
 
-               float xo0 = xOffs[hs] - finalXOff;
-               float zo0 = zOffs[hs] - finalZOff;
+                     float topRadius = 0.1F + layer * 0.2F;
+                     float bottomRadius = topRadius;
+                     if (isTrunkBranch) {
+                        topRadius *= currentSegment * 0.1F + 1.0F;
+                        bottomRadius *= (currentSegment - 1) * 0.1F + 1.0F;
+                     }
 
-               for (int h = hs; h >= ht; h--) {
-                  float xo1 = xo0;
-                  float zo1 = zo0;
-                  if (p == 0) {
-                     xo0 += randomx.nextInt(11) - 5;
-                     zo0 += randomx.nextInt(11) - 5;
-                  } else {
-                     xo0 += randomx.nextInt(31) - 15;
-                     zo0 += randomx.nextInt(31) - 15;
+                     quad(
+                        poseMatrix,
+                        buffer,
+                        segmentStartX,
+                        segmentStartZ,
+                        segmentEndX,
+                        segmentEndZ,
+                        currentSegment,
+                        topRadius,
+                        bottomRadius,
+                        false,
+                        false,
+                        true,
+                        false
+                     );
+                     quad(
+                        poseMatrix,
+                        buffer,
+                        segmentStartX,
+                        segmentStartZ,
+                        segmentEndX,
+                        segmentEndZ,
+                        currentSegment,
+                        topRadius,
+                        bottomRadius,
+                        true,
+                        false,
+                        true,
+                        true
+                     );
+                     quad(
+                        poseMatrix,
+                        buffer,
+                        segmentStartX,
+                        segmentStartZ,
+                        segmentEndX,
+                        segmentEndZ,
+                        currentSegment,
+                        topRadius,
+                        bottomRadius,
+                        true,
+                        true,
+                        false,
+                        true
+                     );
+                     quad(
+                        poseMatrix,
+                        buffer,
+                        segmentStartX,
+                        segmentStartZ,
+                        segmentEndX,
+                        segmentEndZ,
+                        currentSegment,
+                        topRadius,
+                        bottomRadius,
+                        false,
+                        true,
+                        false,
+                        false
+                     );
                   }
-
-                  float br = 0.5F;
-                  float boltRed = 0.45F;
-                  float boltGreen = 0.45F;
-                  float boltBlue = 0.5F;
-                  float rr1 = 0.1F + r * 0.2F;
-                  if (p == 0) {
-                     rr1 *= h * 0.1F + 1.0F;
-                  }
-
-                  float rr2 = 0.1F + r * 0.2F;
-                  if (p == 0) {
-                     rr2 *= (h - 1.0F) * 0.1F + 1.0F;
-                  }
-
-                  quad(poseMatrix, buffer, xo0, zo0, h, xo1, zo1, 0.45F, 0.45F, 0.5F, rr1, rr2, false, false, true, false);
-                  quad(poseMatrix, buffer, xo0, zo0, h, xo1, zo1, 0.45F, 0.45F, 0.5F, rr1, rr2, true, false, true, true);
-                  quad(poseMatrix, buffer, xo0, zo0, h, xo1, zo1, 0.45F, 0.45F, 0.5F, rr1, rr2, true, true, false, true);
-                  quad(poseMatrix, buffer, xo0, zo0, h, xo1, zo1, 0.45F, 0.45F, 0.5F, rr1, rr2, false, true, false, false);
                }
             }
          }
-      });
+      );
    }
 
    private static void quad(
       final Matrix4fc pose,
       final VertexConsumer buffer,
-      final float xo0,
-      final float zo0,
-      final int h,
-      final float xo1,
-      final float zo1,
-      final float boltRed,
-      final float boltGreen,
-      final float boltBlue,
-      final float rr1,
-      final float rr2,
-      final boolean px1,
-      final boolean pz1,
-      final boolean px2,
-      final boolean pz2
+      final float segmentStartX,
+      final float segmentStartZ,
+      final float segmentEndX,
+      final float segmentEndZ,
+      final int currentSegment,
+      final float topRadius,
+      final float bottomRadius,
+      final boolean rightXPositive,
+      final boolean rightZPositive,
+      final boolean leftXPositive,
+      final boolean leftZPositive
    ) {
-      buffer.addVertex(pose, xo0 + (px1 ? rr2 : -rr2), h * 16, zo0 + (pz1 ? rr2 : -rr2)).setColor(boltRed, boltGreen, boltBlue, 0.3F);
-      buffer.addVertex(pose, xo1 + (px1 ? rr1 : -rr1), (h + 1) * 16, zo1 + (pz1 ? rr1 : -rr1)).setColor(boltRed, boltGreen, boltBlue, 0.3F);
-      buffer.addVertex(pose, xo1 + (px2 ? rr1 : -rr1), (h + 1) * 16, zo1 + (pz2 ? rr1 : -rr1)).setColor(boltRed, boltGreen, boltBlue, 0.3F);
-      buffer.addVertex(pose, xo0 + (px2 ? rr2 : -rr2), h * 16, zo0 + (pz2 ? rr2 : -rr2)).setColor(boltRed, boltGreen, boltBlue, 0.3F);
+      buffer.addVertex(
+            pose,
+            segmentStartX + (rightXPositive ? bottomRadius : -bottomRadius),
+            currentSegment * 16,
+            segmentStartZ + (rightZPositive ? bottomRadius : -bottomRadius)
+         )
+         .setColor(0.45F, 0.45F, 0.5F, 0.3F);
+      buffer.addVertex(
+            pose, segmentEndX + (rightXPositive ? topRadius : -topRadius), (currentSegment + 1) * 16, segmentEndZ + (rightZPositive ? topRadius : -topRadius)
+         )
+         .setColor(0.45F, 0.45F, 0.5F, 0.3F);
+      buffer.addVertex(
+            pose, segmentEndX + (leftXPositive ? topRadius : -topRadius), (currentSegment + 1) * 16, segmentEndZ + (leftZPositive ? topRadius : -topRadius)
+         )
+         .setColor(0.45F, 0.45F, 0.5F, 0.3F);
+      buffer.addVertex(
+            pose,
+            segmentStartX + (leftXPositive ? bottomRadius : -bottomRadius),
+            currentSegment * 16,
+            segmentStartZ + (leftZPositive ? bottomRadius : -bottomRadius)
+         )
+         .setColor(0.45F, 0.45F, 0.5F, 0.3F);
    }
 
    public LightningBoltRenderState createRenderState() {

@@ -1,22 +1,32 @@
 package net.minecraft.world.level.biome;
 
-import com.google.common.collect.ImmutableList;
+import com.google.common.annotations.VisibleForTesting;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.longs.Long2FloatLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
-import net.minecraft.core.RegistryCodecs;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.RegistryFileCodec;
-import net.minecraft.util.Mth;
+import net.minecraft.core.registries.codec.RegistryCodecs;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.InclusiveRange;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.util.Util;
 import net.minecraft.world.attribute.EnvironmentAttribute;
 import net.minecraft.world.attribute.EnvironmentAttributeMap;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.attribute.modifier.AttributeModifier;
+import net.minecraft.world.attribute.modifier.MobSpawnSettingsModifier;
 import net.minecraft.world.level.DryFoliageColor;
 import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.GrassColor;
@@ -27,7 +37,11 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
-import net.minecraft.world.level.levelgen.synth.PerlinSimplexNoise;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+import net.minecraft.world.level.levelgen.synth.Noise;
+import net.minecraft.world.level.levelgen.synth.NoiseStack;
+import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
@@ -38,8 +52,7 @@ public final class Biome {
             Biome.ClimateSettings.CODEC.forGetter(b -> b.climateSettings),
             EnvironmentAttributeMap.CODEC_ONLY_POSITIONAL.optionalFieldOf("attributes", EnvironmentAttributeMap.EMPTY).forGetter(b -> b.attributes),
             BiomeSpecialEffects.CODEC.fieldOf("effects").forGetter(b -> b.specialEffects),
-            BiomeGenerationSettings.CODEC.forGetter(b -> b.generationSettings),
-            MobSpawnSettings.CODEC.forGetter(b -> b.mobSettings)
+            BiomeGenerationSettings.CODEC.forGetter(b -> b.generationSettings)
          )
          .apply(i, Biome::new)
    );
@@ -49,25 +62,28 @@ public final class Biome {
             EnvironmentAttributeMap.NETWORK_CODEC.optionalFieldOf("attributes", EnvironmentAttributeMap.EMPTY).forGetter(b -> b.attributes),
             BiomeSpecialEffects.CODEC.fieldOf("effects").forGetter(b -> b.specialEffects)
          )
-         .apply(
-            i,
-            (climateSettings, attributes, specialEffects) -> new Biome(
-               climateSettings, attributes, specialEffects, BiomeGenerationSettings.EMPTY, MobSpawnSettings.EMPTY
-            )
-         )
+         .apply(i, (climateSettings, attributes, specialEffects) -> new Biome(climateSettings, attributes, specialEffects, BiomeGenerationSettings.EMPTY))
    );
-   public static final Codec<Holder<Biome>> CODEC = RegistryFileCodec.create(Registries.BIOME, DIRECT_CODEC);
-   public static final Codec<HolderSet<Biome>> LIST_CODEC = RegistryCodecs.homogeneousList(Registries.BIOME, DIRECT_CODEC);
-   private static final PerlinSimplexNoise TEMPERATURE_NOISE = new PerlinSimplexNoise(new WorldgenRandom(new LegacyRandomSource(1234L)), ImmutableList.of(0));
-   private static final PerlinSimplexNoise FROZEN_TEMPERATURE_NOISE = new PerlinSimplexNoise(
-      new WorldgenRandom(new LegacyRandomSource(3456L)), ImmutableList.of(-2, -1, 0)
+   public static final Codec<Holder<Biome>> CODEC = RegistryCodecs.holder(Registries.BIOME, DIRECT_CODEC);
+   public static final Codec<HolderSet<Biome>> LIST_CODEC = RegistryCodecs.holderSet(Registries.BIOME, DIRECT_CODEC);
+   private static final Noise TEMPERATURE_NOISE = new SimplexNoise(new WorldgenRandom(new LegacyRandomSource(1234L)), true);
+   @VisibleForTesting
+   public static final Noise FROZEN_TEMPERATURE_NOISE = Util.make(
+      () -> {
+         WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(3456L));
+         return NoiseStack.builder()
+            .add(new SimplexNoise(random, true), 1.0, 0.14285715F)
+            .add(new SimplexNoise(random, true), 0.5, 0.2857143F)
+            .add(new SimplexNoise(random, true), 0.25, 0.5714286F)
+            .build();
+      }
    );
    @Deprecated(forRemoval = true)
-   public static final PerlinSimplexNoise BIOME_INFO_NOISE = new PerlinSimplexNoise(new WorldgenRandom(new LegacyRandomSource(2345L)), ImmutableList.of(0));
+   public static final Noise BIOME_INFO_NOISE = new SimplexNoise(new WorldgenRandom(new LegacyRandomSource(2345L)), true);
    private static final int TEMPERATURE_CACHE_SIZE = 1024;
    private final Biome.ClimateSettings climateSettings;
    private final BiomeGenerationSettings generationSettings;
-   private final MobSpawnSettings mobSettings;
+   private static final InclusiveRange<Integer> ALLOWED_FEATURE_DOMAIN_XZ = new InclusiveRange<>(-16, 31);
    private final EnvironmentAttributeMap attributes;
    private final BiomeSpecialEffects specialEffects;
    private final ThreadLocal<Long2FloatLinkedOpenHashMap> temperatureCache = ThreadLocal.withInitial(() -> {
@@ -79,22 +95,70 @@ public final class Biome {
       return map;
    });
 
+   public static void validateRegistry(final Registry<Biome> registry, final Map<ResourceKey<?>, Exception> loadingErrors) {
+      record PlacementError(Holder<PlacedFeature> feature, int stepIndex, int featureIndex, InclusiveRange<Integer> domain) {
+      }
+
+      List<PlacementError> placementErrors = new ArrayList<>();
+      Set<Holder<PlacedFeature>> visited = new ObjectOpenHashSet();
+      registry.listElements()
+         .forEach(
+            biome -> {
+               List<HolderSet<PlacedFeature>> steps = biome.value().generationSettings.features();
+
+               for (int stepIndex = 0; stepIndex < steps.size(); stepIndex++) {
+                  int featureIndex = 0;
+
+                  for (Holder<PlacedFeature> feature : steps.get(stepIndex)) {
+                     if (!visited.add(feature)) {
+                        featureIndex++;
+                     } else {
+                        InclusiveRange<Integer> domain = getFeaturePlacementDomainInChunk(feature);
+                        if (!ALLOWED_FEATURE_DOMAIN_XZ.contains(domain)) {
+                           placementErrors.add(new PlacementError(feature, stepIndex, featureIndex, domain));
+                        }
+
+                        featureIndex++;
+                     }
+                  }
+               }
+
+               if (!placementErrors.isEmpty()) {
+                  String description = placementErrors.stream()
+                     .map(error -> error.feature.getRegisteredName() + " (features[" + error.stepIndex + "][" + error.featureIndex + "]) has " + error.domain)
+                     .collect(Collectors.joining(", "));
+                  loadingErrors.put(
+                     biome.key(),
+                     new IllegalStateException(
+                        "Placement(s) cover too large domain in XZ plane, must be at most " + ALLOWED_FEATURE_DOMAIN_XZ + ": " + description
+                     )
+                  );
+                  placementErrors.clear();
+               }
+            }
+         );
+   }
+
+   private static InclusiveRange<Integer> getFeaturePlacementDomainInChunk(final Holder<PlacedFeature> feature) {
+      InclusiveRange<Integer> domain = new InclusiveRange<>(0, 0);
+
+      for (PlacementModifier modifier : feature.value().placement()) {
+         domain = modifier.modifyXzDomain(domain);
+      }
+
+      return domain;
+   }
+
    private Biome(
       final Biome.ClimateSettings climateSettings,
       final EnvironmentAttributeMap attributes,
       final BiomeSpecialEffects specialEffects,
-      final BiomeGenerationSettings generationSettings,
-      final MobSpawnSettings mobSettings
+      final BiomeGenerationSettings generationSettings
    ) {
       this.climateSettings = climateSettings;
-      this.generationSettings = generationSettings;
-      this.mobSettings = mobSettings;
       this.attributes = attributes;
       this.specialEffects = specialEffects;
-   }
-
-   public MobSpawnSettings getMobSettings() {
-      return this.mobSettings;
+      this.generationSettings = generationSettings;
    }
 
    public boolean hasPrecipitation() {
@@ -113,7 +177,7 @@ public final class Biome {
       float adjustedTemperature = this.climateSettings.temperatureModifier.modifyTemperature(pos, this.getBaseTemperature());
       int snowLevel = seaLevel + 17;
       if (pos.getY() > snowLevel) {
-         float v = (float)(TEMPERATURE_NOISE.getValue(pos.getX() / 8.0F, pos.getZ() / 8.0F, false) * 8.0);
+         float v = TEMPERATURE_NOISE.get(pos.getX() / 8.0F, pos.getZ() / 8.0F) * 8.0F;
          return adjustedTemperature - (v + pos.getY() - snowLevel) * 0.05F / 40.0F;
       } else {
          return adjustedTemperature;
@@ -150,7 +214,7 @@ public final class Biome {
       if (level.isInsideBuildHeight(pos.getY()) && level.getBrightness(LightLayer.BLOCK, pos) < 10) {
          BlockState blockState = level.getBlockState(pos);
          FluidState fluidState = level.getFluidState(pos);
-         if (fluidState.is(Fluids.WATER) && blockState.getBlock() instanceof LiquidBlock) {
+         if (fluidState.isSourceOfType(Fluids.WATER) && blockState.getBlock() instanceof LiquidBlock) {
             if (!checkNeighbors) {
                return true;
             }
@@ -210,8 +274,8 @@ public final class Biome {
    }
 
    private int getGrassColorFromTexture() {
-      double temp = Mth.clamp(this.climateSettings.temperature, 0.0F, 1.0F);
-      double rain = Mth.clamp(this.climateSettings.downfall, 0.0F, 1.0F);
+      double temp = Math.clamp(this.climateSettings.temperature, 0.0F, 1.0F);
+      double rain = Math.clamp(this.climateSettings.downfall, 0.0F, 1.0F);
       return GrassColor.get(temp, rain);
    }
 
@@ -220,8 +284,8 @@ public final class Biome {
    }
 
    private int getFoliageColorFromTexture() {
-      double temp = Mth.clamp(this.climateSettings.temperature, 0.0F, 1.0F);
-      double rain = Mth.clamp(this.climateSettings.downfall, 0.0F, 1.0F);
+      double temp = Math.clamp(this.climateSettings.temperature, 0.0F, 1.0F);
+      double rain = Math.clamp(this.climateSettings.downfall, 0.0F, 1.0F);
       return FoliageColor.get(temp, rain);
    }
 
@@ -230,8 +294,8 @@ public final class Biome {
    }
 
    private int getDryFoliageColorFromTexture() {
-      double temp = Mth.clamp(this.climateSettings.temperature, 0.0F, 1.0F);
-      double rain = Mth.clamp(this.climateSettings.downfall, 0.0F, 1.0F);
+      double temp = Math.clamp(this.climateSettings.temperature, 0.0F, 1.0F);
+      double rain = Math.clamp(this.climateSettings.downfall, 0.0F, 1.0F);
       return DryFoliageColor.get(temp, rain);
    }
 
@@ -258,7 +322,6 @@ public final class Biome {
       private @Nullable Float downfall;
       private final EnvironmentAttributeMap.Builder attributes = EnvironmentAttributeMap.builder();
       private @Nullable BiomeSpecialEffects specialEffects;
-      private @Nullable MobSpawnSettings mobSpawnSettings;
       private @Nullable BiomeGenerationSettings generationSettings;
 
       public Biome.BiomeBuilder hasPrecipitation(final boolean hasPrecipitation) {
@@ -303,7 +366,7 @@ public final class Biome {
       }
 
       public Biome.BiomeBuilder mobSpawnSettings(final MobSpawnSettings mobSpawnSettings) {
-         this.mobSpawnSettings = mobSpawnSettings;
+         this.modifyAttribute(EnvironmentAttributes.NATURAL_MOB_SPAWNS, MobSpawnSettingsModifier.overlay(), mobSpawnSettings);
          return this;
       }
 
@@ -318,17 +381,12 @@ public final class Biome {
       }
 
       public Biome build() {
-         if (this.temperature != null
-            && this.downfall != null
-            && this.specialEffects != null
-            && this.mobSpawnSettings != null
-            && this.generationSettings != null) {
+         if (this.temperature != null && this.downfall != null && this.specialEffects != null && this.generationSettings != null) {
             return new Biome(
                new Biome.ClimateSettings(this.hasPrecipitation, this.temperature, this.temperatureModifier, this.downfall),
                this.attributes.build(),
                this.specialEffects,
-               this.generationSettings,
-               this.mobSpawnSettings
+               this.generationSettings
             );
          } else {
             throw new IllegalStateException("You are missing parameters to build a proper biome\n" + this);
@@ -347,8 +405,6 @@ public final class Biome {
             + this.downfall
             + ",\nspecialEffects="
             + this.specialEffects
-            + ",\nmobSpawnSettings="
-            + this.mobSpawnSettings
             + ",\ngenerationSettings="
             + this.generationSettings
             + ",\n}";
@@ -395,11 +451,11 @@ public final class Biome {
       FROZEN("frozen") {
          @Override
          public float modifyTemperature(final BlockPos pos, final float baseTemperature) {
-            double groundValueLargeVariation = Biome.FROZEN_TEMPERATURE_NOISE.getValue(pos.getX() * 0.05, pos.getZ() * 0.05, false) * 7.0;
-            double groundValueEdgeVariation = Biome.BIOME_INFO_NOISE.getValue(pos.getX() * 0.2, pos.getZ() * 0.2, false);
+            double groundValueLargeVariation = Biome.FROZEN_TEMPERATURE_NOISE.get(pos.getX() * 0.05, pos.getZ() * 0.05) * 7.0F;
+            double groundValueEdgeVariation = Biome.BIOME_INFO_NOISE.get(pos.getX() * 0.2, pos.getZ() * 0.2);
             double icePatches = groundValueLargeVariation + groundValueEdgeVariation;
             if (icePatches < 0.3) {
-               double groundValueSmallVariation = Biome.BIOME_INFO_NOISE.getValue(pos.getX() * 0.09, pos.getZ() * 0.09, false);
+               double groundValueSmallVariation = Biome.BIOME_INFO_NOISE.get(pos.getX() * 0.09, pos.getZ() * 0.09);
                if (groundValueSmallVariation < 0.8) {
                   return 0.2F;
                }

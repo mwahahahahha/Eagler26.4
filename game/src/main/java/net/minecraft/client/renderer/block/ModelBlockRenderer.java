@@ -62,7 +62,7 @@ public class ModelBlockRenderer {
       if (!this.parts.isEmpty()) {
          try {
             Vec3 offset = blockState.getOffset(pos);
-            if (this.ambientOcclusion && blockState.getLightEmission() == 0 && ((BlockStateModelPart)this.parts.getFirst()).useAmbientOcclusion()) {
+            if (this.ambientOcclusion && blockState.getLightEmission() == 0 && this.parts.getFirst().useAmbientOcclusion()) {
                this.tesselateAmbientOcclusion(output, x + (float)offset.x, y + (float)offset.y, z + (float)offset.z, this.parts, level, blockState, pos);
             } else {
                this.tesselateFlat(output, x + (float)offset.x, y + (float)offset.y, z + (float)offset.z, this.parts, level, blockState, pos);
@@ -210,10 +210,7 @@ public class ModelBlockRenderer {
       final BakedQuad quad
    ) {
       int tintIndex = quad.materialInfo().tintIndex();
-      if (tintIndex != -1) {
-         this.quadInstance.multiplyColor(this.getTintColor(level, state, pos, tintIndex));
-      }
-
+      this.quadInstance.setColor(tintIndex == -1 ? -1 : this.getTintColor(level, state, pos, tintIndex));
       output.put(x, y, z, quad, this.quadInstance);
    }
 

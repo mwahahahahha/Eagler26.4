@@ -1,8 +1,6 @@
 package net.minecraft.client.renderer.chunk;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import java.util.Locale;
-import net.minecraft.client.Minecraft;
 
 public enum ChunkSectionLayerGroup {
    OPAQUE(ChunkSectionLayer.SOLID, ChunkSectionLayer.CUTOUT),
@@ -22,15 +20,5 @@ public enum ChunkSectionLayerGroup {
 
    public ChunkSectionLayer[] layers() {
       return this.layers;
-   }
-
-   public RenderTarget outputTarget() {
-      Minecraft minecraft = Minecraft.getInstance();
-
-      RenderTarget renderTarget = switch (this) {
-         case TRANSLUCENT -> minecraft.levelRenderer.translucentTarget();
-         default -> minecraft.gameRenderer.mainRenderTarget();
-      };
-      return renderTarget != null ? renderTarget : minecraft.gameRenderer.mainRenderTarget();
    }
 }

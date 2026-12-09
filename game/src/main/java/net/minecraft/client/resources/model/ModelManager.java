@@ -17,9 +17,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import net.lax1dude.eaglercraft.v1_8.EagRuntime;
-import net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf;
-import net.lax1dude.eaglercraft.v1_8.mods.resources.EaglerModResourceModelProbe;
 import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.renderer.PlayerSkinRenderCache;
@@ -38,7 +35,6 @@ import net.minecraft.client.resources.model.cuboid.CuboidModel;
 import net.minecraft.client.resources.model.cuboid.ItemModelGenerator;
 import net.minecraft.client.resources.model.cuboid.MissingCuboidModel;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
-import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.client.resources.model.sprite.MaterialBaker;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.AtlasIds;
@@ -156,8 +152,7 @@ public class ModelManager implements PreparableReloadListener {
                   resolvedModels.models(),
                   resolvedModels.missing()
                );
-               return loadModels(blockAtlasSprites, itemAtlasSprites, bakery, blockModels.join(), groups, entityModelSet.join(),
-                     resolvedModels.models().keySet(), manager, taskExecutor);
+               return loadModels(blockAtlasSprites, itemAtlasSprites, bakery, blockModels.join(), groups, entityModelSet.join(), taskExecutor);
             },
             taskExecutor
          )
@@ -196,38 +191,11 @@ public class ModelManager implements PreparableReloadListener {
       final ClientItemInfoLoader.LoadedClientInfos itemInfos
    ) {
       try (Zone ignored = Profiler.get().zone("dependencies")) {
-         boolean perfEnabled = EaglerClientPerf.isEnabled();
-         long started = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
          ModelDiscovery result = new ModelDiscovery(allModels, MissingCuboidModel.missingModel());
-         long afterCreate = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
          result.addSpecialModel(ItemModelGenerator.GENERATED_ITEM_MODEL_ID, new ItemModelGenerator());
-         long afterSpecial = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
-         Set<ResolvableModel> uniqueBlockRoots = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-         blockStateModels.models().values().forEach(root -> {
-            if (uniqueBlockRoots.add(root)) {
-               result.addRoot(root);
-            }
-         });
-         long afterBlockRoots = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
-         Set<ResolvableModel> uniqueItemRoots = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-         itemInfos.contents().values().forEach(info -> {
-            ResolvableModel root = info.model();
-            if (uniqueItemRoots.add(root)) {
-               result.addRoot(root);
-            }
-         });
-         long afterItemRoots = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
-         Map<Identifier, ResolvedModel> resolved = result.resolve();
-         long finished = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
-         if (perfEnabled) {
-            LOGGER.info(
-               "[EagPerfClient] model discovery sourceModels={} blockRoots={}/{} itemRoots={}/{} resolved={} create={}ms special={}ms blockRoots={}ms itemRoots={}ms resolve={}ms total={}ms",
-               allModels.size(), uniqueBlockRoots.size(), blockStateModels.models().size(), uniqueItemRoots.size(), itemInfos.contents().size(), resolved.size(),
-               afterCreate - started, afterSpecial - afterCreate, afterBlockRoots - afterSpecial,
-               afterItemRoots - afterBlockRoots, finished - afterItemRoots, finished - started
-            );
-         }
-         return new ModelManager.ResolvedModels(result.missingModel(), resolved);
+         blockStateModels.models().values().forEach(result::addRoot);
+         itemInfos.contents().values().forEach(info -> result.addRoot(info.model()));
+         return new ModelManager.ResolvedModels(result.missingModel(), result.resolve());
       }
    }
 
@@ -238,55 +206,26 @@ public class ModelManager implements PreparableReloadListener {
       final LoadedBlockModels blockModels,
       final Object2IntMap<BlockState> modelGroups,
       final EntityModelSet entityModelSet,
-      final Set<Identifier> resolvedModelIds,
-      final ResourceManager reloadToken,
       final Executor taskExecutor
    ) {
-      final String telemetryBatch = EaglerModResourceModelProbe.beginPerformanceStage(reloadToken, "model-bake", "model-bake");
-      try {
-         MaterialBaker blockItemMaterialBaker = new ModelManager.CombinedBlockItemMaterialBaker(blockAtlas, itemAtlas);
-         MaterialBaker blockOnlyMaterialBaker = new ModelManager.BlockOnlyMaterialBaker(blockAtlas);
-         CompletableFuture<ModelBakery.BakingResult> bakedStateResults = bakery.bakeModels(blockItemMaterialBaker, taskExecutor);
-         CompletableFuture<Map<BlockState, BlockModel>> bakedModelsFuture = bakedStateResults.thenCompose(
-            bakingResult -> blockModels.bake(bakingResult::getBlockStateModel, bakingResult.missingModels().block(), taskExecutor)
-         );
-         CompletableFuture<ModelManager.ReloadState> result = bakedStateResults.thenCombine(
-            bakedModelsFuture,
-            (bakingResult, bakedModels) -> {
-            boolean perfEnabled = EaglerClientPerf.isEnabled();
-            long started = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
-            blockItemMaterialBaker.logMissingTextures();
-            long afterMissing = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
-            Map<Fluid, FluidModel> fluidModels = FluidStateModelSet.bake(blockOnlyMaterialBaker);
-            long afterFluids = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
-            blockOnlyMaterialBaker.logMissingTextures();
+      MaterialBaker materialBaker = new MaterialBaker(blockAtlas, itemAtlas);
+      CompletableFuture<ModelBakery.BakingResult> bakedStateResults = bakery.bakeModels(materialBaker, taskExecutor);
+      CompletableFuture<Map<BlockState, BlockModel>> bakedModelsFuture = bakedStateResults.thenCompose(
+         bakingResult -> blockModels.bake(bakingResult::getBlockStateModel, bakingResult.missingModels().block(), taskExecutor)
+      );
+      return bakedStateResults.thenCombine(
+         bakedModelsFuture,
+         (bakingResult, bakedModels) -> {
+            Map<Fluid, FluidModel> fluidModels = FluidStateModelSet.bake(materialBaker);
+            materialBaker.logMissingTextures();
             Map<BlockState, BlockStateModel> modelByStateCache = createBlockStateToModelDispatch(
                bakingResult.blockStateModels(), bakingResult.missingModels().block()
             );
-            long finished = perfEnabled ? EagRuntime.steadyTimeMillis() : 0L;
-            if (perfEnabled) {
-               LOGGER.info(
-                  "[EagPerfClient] model combine bakedStates={} bakedBlocks={} fluids={} missingLog={}ms fluids={}ms dispatch={}ms total={}ms",
-                  bakingResult.blockStateModels().size(), bakedModels.size(), fluidModels.size(), afterMissing - started,
-                  afterFluids - afterMissing, finished - afterFluids, finished - started
-               );
-            }
             return new ModelManager.ReloadState(
-               bakingResult, modelGroups, modelByStateCache, (Map<BlockState, BlockModel>)bakedModels, fluidModels, entityModelSet,
-               Set.copyOf(resolvedModelIds), reloadToken
+               bakingResult, modelGroups, modelByStateCache, (Map<BlockState, BlockModel>)bakedModels, fluidModels, entityModelSet
             );
-            }
-         );
-         return result.whenComplete((ignored, throwable) ->
-            EaglerModResourceModelProbe.finishPerformanceStage(telemetryBatch, throwable == null));
-      } catch (RuntimeException | Error failure) {
-         try {
-            EaglerModResourceModelProbe.finishPerformanceStage(telemetryBatch, false);
-         } catch (Throwable closeFailure) {
-            failure.addSuppressed(closeFailure);
          }
-         throw failure;
-      }
+      );
    }
 
    private static Map<BlockState, BlockStateModel> createBlockStateToModelDispatch(
@@ -314,29 +253,15 @@ public class ModelManager implements PreparableReloadListener {
    }
 
    private void apply(final ModelManager.ReloadState preparations) {
-      final String telemetryBatch = EaglerModResourceModelProbe.beginPerformanceStage(preparations.reloadToken, "reload-apply", "model-apply");
-      boolean completed = false;
-      try {
-         ModelBakery.BakingResult bakedModels = preparations.bakedModels;
-         this.bakedItemStackModels = bakedModels.itemStackModels();
-         this.itemProperties = bakedModels.itemProperties();
-         this.modelGroups = preparations.modelGroups;
-         this.missingModels = bakedModels.missingModels();
-         this.blockStateModelSet = new BlockStateModelSet(preparations.blockStateModels, this.missingModels.block());
-         this.blockModelSet = new BlockModelSet(this.blockStateModelSet, preparations.blockModels, this.blockColors);
-         this.fluidStateModelSet = new FluidStateModelSet(preparations.fluidModels, this.missingModels.fluid());
-         this.entityModelSet = preparations.entityModelSet;
-         // Resolve the generation only after the reload listener's beginReload phase.
-         // Preparation can complete before that phase; retaining a guessed generation
-         // in ReloadState would let an old callback publish as the new reload.
-         int reloadGeneration = EaglerModResourceModelProbe.reloadGenerationFor(preparations.reloadToken);
-         EaglerModResourceModelProbe.observeModels(preparations.reloadToken, reloadGeneration,
-               preparations.resolvedModelIds, this.bakedItemStackModels,
-               this.missingModels.item(), this.blockStateModelSet);
-         completed = true;
-      } finally {
-         EaglerModResourceModelProbe.finishPerformanceStage(telemetryBatch, completed);
-      }
+      ModelBakery.BakingResult bakedModels = preparations.bakedModels;
+      this.bakedItemStackModels = bakedModels.itemStackModels();
+      this.itemProperties = bakedModels.itemProperties();
+      this.modelGroups = preparations.modelGroups;
+      this.missingModels = bakedModels.missingModels();
+      this.blockStateModelSet = new BlockStateModelSet(preparations.blockStateModels, this.missingModels.block());
+      this.blockModelSet = new BlockModelSet(this.blockStateModelSet, preparations.blockModels, this.blockColors);
+      this.fluidStateModelSet = new FluidStateModelSet(preparations.fluidModels, this.missingModels.fluid());
+      this.entityModelSet = preparations.entityModelSet;
    }
 
    public boolean requiresRender(final BlockState oldState, final BlockState newState) {
@@ -361,46 +286,13 @@ public class ModelManager implements PreparableReloadListener {
       return () -> this.entityModelSet;
    }
 
-   private static class BlockOnlyMaterialBaker extends MaterialBaker {
-      private final SpriteLoader.Preparations blockAtlas;
-
-      public BlockOnlyMaterialBaker(final SpriteLoader.Preparations blockAtlas) {
-         super(blockAtlas.missing());
-         this.blockAtlas = blockAtlas;
-      }
-
-      @Override
-      protected Material.@Nullable Baked bake(final Material material) {
-         return bakeForAtlas(material, this.blockAtlas);
-      }
-   }
-
-   private static class CombinedBlockItemMaterialBaker extends MaterialBaker {
-      private final SpriteLoader.Preparations blockAtlas;
-      private final SpriteLoader.Preparations itemAtlas;
-
-      public CombinedBlockItemMaterialBaker(final SpriteLoader.Preparations blockAtlas, final SpriteLoader.Preparations itemAtlas) {
-         super(blockAtlas.missing());
-         this.blockAtlas = blockAtlas;
-         this.itemAtlas = itemAtlas;
-      }
-
-      @Override
-      protected Material.@Nullable Baked bake(final Material material) {
-         Material.Baked itemMaterial = bakeForAtlas(material, this.itemAtlas);
-         return itemMaterial != null ? itemMaterial : bakeForAtlas(material, this.blockAtlas);
-      }
-   }
-
    private record ReloadState(
       ModelBakery.BakingResult bakedModels,
       Object2IntMap<BlockState> modelGroups,
       Map<BlockState, BlockStateModel> blockStateModels,
       Map<BlockState, BlockModel> blockModels,
       Map<Fluid, FluidModel> fluidModels,
-      EntityModelSet entityModelSet,
-      Set<Identifier> resolvedModelIds,
-      Object reloadToken
+      EntityModelSet entityModelSet
    ) {
    }
 

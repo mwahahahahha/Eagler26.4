@@ -65,7 +65,7 @@ public class BlockBasedTestInstance extends GameTestInstance {
          helper.fail(Component.translatable("test_block.error.too_many", TestBlockMode.START.getDisplayName()));
       }
 
-      return (BlockPos)testBlocks.getFirst();
+      return testBlocks.getFirst();
    }
 
    private List<BlockPos> findTestBlocks(final GameTestHelper helper, final TestBlockMode mode) {

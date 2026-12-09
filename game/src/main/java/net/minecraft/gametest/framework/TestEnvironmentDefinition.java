@@ -11,10 +11,11 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.functions.CommandFunction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryFileCodec;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerFunctionManager;
 import net.minecraft.server.level.ServerLevel;
@@ -35,16 +36,16 @@ public interface TestEnvironmentDefinition<SavedDataType> {
    Codec<TestEnvironmentDefinition<?>> DIRECT_CODEC = BuiltInRegistries.TEST_ENVIRONMENT_DEFINITION_TYPE
       .byNameCodec()
       .dispatch(TestEnvironmentDefinition::codec, c -> c);
-   Codec<Holder<TestEnvironmentDefinition<?>>> CODEC = RegistryFileCodec.create(Registries.TEST_ENVIRONMENT, DIRECT_CODEC);
+   Codec<Holder<TestEnvironmentDefinition<?>>> CODEC = RegistryCodecs.holder(Registries.TEST_ENVIRONMENT, DIRECT_CODEC);
 
-   static MapCodec<? extends TestEnvironmentDefinition<?>> bootstrap(final Registry<MapCodec<? extends TestEnvironmentDefinition<?>>> registry) {
+   static void bootstrap(final WritableRegistry<MapCodec<? extends TestEnvironmentDefinition<?>>> registry) {
       Registry.register(registry, "all_of", TestEnvironmentDefinition.AllOf.CODEC);
       Registry.register(registry, "clock_time", TestEnvironmentDefinition.ClockTime.CODEC);
       Registry.register(registry, "difficulty", TestEnvironmentDefinition.SetDifficulty.CODEC);
       Registry.register(registry, "function", TestEnvironmentDefinition.Functions.CODEC);
       Registry.register(registry, "game_rules", TestEnvironmentDefinition.SetGameRules.CODEC);
       Registry.register(registry, "timeline_attributes", TestEnvironmentDefinition.Timelines.CODEC);
-      return Registry.register(registry, "weather", TestEnvironmentDefinition.Weather.CODEC);
+      Registry.register(registry, "weather", TestEnvironmentDefinition.Weather.CODEC);
    }
 
    SavedDataType setup(ServerLevel level);
@@ -113,7 +114,7 @@ public interface TestEnvironmentDefinition<SavedDataType> {
 
       public Long setup(final ServerLevel level) {
          MinecraftServer server = level.getServer();
-         long previous = server.clockManager().getTotalTicks(this.clock);
+         long previous = server.clockManager().getInstance(this.clock).totalTicks();
          server.clockManager().setTotalTicks(this.clock, this.time);
          return previous;
       }
@@ -153,11 +154,8 @@ public interface TestEnvironmentDefinition<SavedDataType> {
          ServerFunctionManager functions = server.getFunctions();
          Optional<CommandFunction<CommandSourceStack>> function = functions.get(functionId);
          if (function.isPresent()) {
-            CommandSourceStack source = server.createCommandSourceStack()
-               .withPermission(LevelBasedPermissionSet.GAMEMASTER)
-               .withSuppressedOutput()
-               .withLevel(level);
-            functions.execute(function.get(), source);
+            CommandSourceStack source = server.createCommandSourceStack(level).withPermission(LevelBasedPermissionSet.GAMEMASTER).withSuppressedOutput();
+            ServerFunctionManager.execute(function.get(), source);
          } else {
             LOGGER.error("Test Batch failed for non-existent function {}", functionId);
          }

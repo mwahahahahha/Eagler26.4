@@ -34,7 +34,7 @@ public class PaintingRenderer extends EntityRenderer<Painting, PaintingRenderSta
       PaintingVariant variant = state.variant;
       if (variant != null) {
          poseStack.pushPose();
-         poseStack.mulPose(Axis.YP.rotationDegrees(180 - state.direction.get2DDataValue() * 90));
+         poseStack.rotateDegrees(Axis.YP, 180 - state.direction.get2DDataValue() * 90);
          TextureAtlasSprite frontSprite = this.paintingsAtlas.getSprite(variant.assetId());
          TextureAtlasSprite backSprite = this.paintingsAtlas.getSprite(BACK_SPRITE_LOCATION);
          this.renderPainting(

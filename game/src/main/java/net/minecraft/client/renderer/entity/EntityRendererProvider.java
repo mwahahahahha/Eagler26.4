@@ -13,7 +13,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.EquipmentAssetManager;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
 import net.minecraft.client.resources.model.sprite.SpriteGetter;
-import net.minecraft.data.AtlasIds;
+import net.minecraft.client.resources.palette.PalettedTextureManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.Entity;
@@ -45,7 +45,8 @@ public interface EntityRendererProvider<T extends Entity> {
          final EquipmentAssetManager equipmentAssets,
          final AtlasManager atlasManager,
          final Font font,
-         final PlayerSkinRenderCache playerSkinRenderCache
+         final PlayerSkinRenderCache playerSkinRenderCache,
+         final PalettedTextureManager palettedTextures
       ) {
          this.entityRenderDispatcher = entityRenderDispatcher;
          this.blockModelResolver = blockModelResolver;
@@ -57,7 +58,7 @@ public interface EntityRendererProvider<T extends Entity> {
          this.font = font;
          this.atlasManager = atlasManager;
          this.playerSkinRenderCache = playerSkinRenderCache;
-         this.equipmentRenderer = new EquipmentLayerRenderer(equipmentAssets, atlasManager.getAtlasOrThrow(AtlasIds.ARMOR_TRIMS));
+         this.equipmentRenderer = new EquipmentLayerRenderer(equipmentAssets, palettedTextures);
       }
 
       public EntityRenderDispatcher getEntityRenderDispatcher() {

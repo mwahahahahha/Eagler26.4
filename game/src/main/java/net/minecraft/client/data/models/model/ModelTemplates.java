@@ -21,8 +21,10 @@ public class ModelTemplates {
    public static final ModelTemplate CUBE_COLUMN = create("cube_column", TextureSlot.END, TextureSlot.SIDE);
    public static final ModelTemplate CUBE_COLUMN_HORIZONTAL = create("cube_column_horizontal", "_horizontal", TextureSlot.END, TextureSlot.SIDE);
    public static final ModelTemplate CUBE_COLUMN_MIRRORED = create("cube_column_mirrored", "_mirrored", TextureSlot.END, TextureSlot.SIDE);
-   public static final ModelTemplate CUBE_TOP = create("cube_top", TextureSlot.TOP, TextureSlot.SIDE);
    public static final ModelTemplate CUBE_BOTTOM_TOP = create("cube_bottom_top", TextureSlot.TOP, TextureSlot.BOTTOM, TextureSlot.SIDE);
+   public static final ModelTemplate CUBE_BOTTOM_TOP_INDENTED = create(
+      "template_cube_bottom_top_indented", TextureSlot.TOP, TextureSlot.BOTTOM, TextureSlot.SIDE
+   );
    public static final ModelTemplate CUBE_BOTTOM_TOP_INNER_FACES = create("cube_bottom_top_inner_faces", TextureSlot.TOP, TextureSlot.BOTTOM, TextureSlot.SIDE);
    public static final ModelTemplate CUBE_ORIENTABLE = create("orientable", TextureSlot.TOP, TextureSlot.FRONT, TextureSlot.SIDE);
    public static final ModelTemplate CUBE_ORIENTABLE_TOP_BOTTOM = create(
@@ -100,6 +102,8 @@ public class ModelTemplates {
    public static final ModelTemplate CROSS = create("cross", TextureSlot.CROSS);
    public static final ModelTemplate TINTED_CROSS = create("tinted_cross", TextureSlot.CROSS);
    public static final ModelTemplate CROSS_EMISSIVE = create("cross_emissive", TextureSlot.CROSS, TextureSlot.CROSS_EMISSIVE);
+   public static final ModelTemplate ICICLE = create("template_icicle", TextureSlot.CROSS);
+   public static final ModelTemplate ICICLE_BASE = create("template_icicle_base", TextureSlot.CROSS, TextureSlot.TOP, TextureSlot.SIDE);
    public static final ModelTemplate FLOWER_POT_CROSS = create("flower_pot_cross", TextureSlot.PLANT);
    public static final ModelTemplate TINTED_FLOWER_POT_CROSS = create("tinted_flower_pot_cross", TextureSlot.PLANT);
    public static final ModelTemplate FLOWER_POT_CROSS_EMISSIVE = create("flower_pot_cross_emissive", TextureSlot.PLANT, TextureSlot.CROSS_EMISSIVE);
@@ -157,7 +161,6 @@ public class ModelTemplates {
       .toArray(ModelTemplate[]::new);
    public static final ModelTemplate ATTACHED_STEM = create("stem_fruit", TextureSlot.STEM, TextureSlot.UPPER_STEM);
    public static final ModelTemplate CROP = create("crop", TextureSlot.CROP);
-   public static final ModelTemplate FARMLAND = create("template_farmland", TextureSlot.DIRT, TextureSlot.TOP);
    public static final ModelTemplate FIRE_FLOOR = create("template_fire_floor", TextureSlot.FIRE);
    public static final ModelTemplate FIRE_SIDE = create("template_fire_side", TextureSlot.FIRE);
    public static final ModelTemplate FIRE_SIDE_ALT = create("template_fire_side_alt", TextureSlot.FIRE);

@@ -1,6 +1,7 @@
 package net.minecraft.world.entity.projectile.throwableitemprojectile;
 
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -117,9 +118,7 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
                   }
 
                   ServerPlayer newOwner = player.teleport(
-                     new TeleportTransition(
-                        level, teleportPos, Vec3.ZERO, 0.0F, 0.0F, Relative.union(Relative.ROTATION, Relative.DELTA), TeleportTransition.DO_NOTHING
-                     )
+                     new TeleportTransition(level, teleportPos, Vec3.ZERO, 0.0F, 0.0F, Relative.ROTATION, TeleportTransition.DO_NOTHING)
                   );
                   if (newOwner != null) {
                      newOwner.resetFallDistance();
@@ -131,7 +130,7 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
                }
             } else {
                Entity newOwner = owner.teleport(
-                  new TeleportTransition(level, teleportPos, owner.getDeltaMovement(), owner.getYRot(), owner.getXRot(), TeleportTransition.DO_NOTHING)
+                  new TeleportTransition(level, teleportPos, Vec3.ZERO, owner.getYRot(), owner.getXRot(), TeleportTransition.DO_NOTHING)
                );
                if (newOwner != null) {
                   newOwner.resetFallDistance();
@@ -212,10 +211,10 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
    }
 
    @Override
-   protected void onInsideBlock(final BlockState state) {
-      super.onInsideBlock(state);
+   protected void onInsideBlock(final BlockState state, final BooleanSupplier centerInsideBlock) {
+      super.onInsideBlock(state, centerInsideBlock);
       if (state.is(Blocks.END_GATEWAY) && this.getOwner() instanceof ServerPlayer player) {
-         player.onInsideBlock(state);
+         player.onInsideBlock(state, centerInsideBlock);
       }
    }
 

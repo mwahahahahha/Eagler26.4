@@ -15,8 +15,8 @@ public class V4307 extends NamespacedSchema {
 
    public static SequencedMap<String, Supplier<TypeTemplate>> components(final Schema schema) {
       SequencedMap<String, Supplier<TypeTemplate>> components = V4059.components(schema);
-      components.put("minecraft:can_place_on", (Supplier<TypeTemplate>)() -> adventureModePredicate(schema));
-      components.put("minecraft:can_break", (Supplier<TypeTemplate>)() -> adventureModePredicate(schema));
+      components.put("minecraft:can_place_on", () -> adventureModePredicate(schema));
+      components.put("minecraft:can_break", () -> adventureModePredicate(schema));
       return components;
    }
 

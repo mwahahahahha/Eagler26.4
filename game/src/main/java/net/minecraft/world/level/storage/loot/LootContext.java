@@ -1,6 +1,6 @@
 package net.minecraft.world.level.storage.loot;
 
-import com.google.common.collect.Sets;
+import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -14,6 +14,7 @@ import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.slot.SlotSource;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -24,7 +25,7 @@ public class LootContext {
    private final LootParams params;
    private final RandomSource random;
    private final HolderGetter.Provider lootDataResolver;
-   private final Set<LootContext.VisitedEntry<?>> visitedElements = Sets.newLinkedHashSet();
+   private final Set<LootContext.VisitedEntry<?>> visitedElements = new LinkedHashSet<>();
 
    private LootContext(final LootParams params, final RandomSource random, final HolderGetter.Provider lootDataResolver) {
       this.params = params;
@@ -36,12 +37,8 @@ public class LootContext {
       return this.params.contextMap().has(key);
    }
 
-   public <T> T getParameter(final ContextKey<T> key) {
-      return this.params.contextMap().getOrThrow(key);
-   }
-
-   public <T> @Nullable T getOptionalParameter(final ContextKey<T> key) {
-      return this.params.contextMap().getOptional(key);
+   public <T> @Nullable T getOptional(final ContextKey<T> key) {
+      return this.params.contextMap().get(key);
    }
 
    public void addDynamicDrops(final Identifier location, final Consumer<ItemStack> output) {
@@ -80,12 +77,16 @@ public class LootContext {
       return new LootContext.VisitedEntry<>(LootDataType.TABLE, table);
    }
 
-   public static LootContext.VisitedEntry<LootItemCondition> createVisitedEntry(final LootItemCondition table) {
-      return new LootContext.VisitedEntry<>(LootDataType.PREDICATE, table);
+   public static LootContext.VisitedEntry<LootItemCondition> createVisitedEntry(final LootItemCondition predicate) {
+      return new LootContext.VisitedEntry<>(LootDataType.PREDICATE, predicate);
    }
 
-   public static LootContext.VisitedEntry<LootItemFunction> createVisitedEntry(final LootItemFunction table) {
-      return new LootContext.VisitedEntry<>(LootDataType.MODIFIER, table);
+   public static LootContext.VisitedEntry<LootItemFunction> createVisitedEntry(final LootItemFunction modifier) {
+      return new LootContext.VisitedEntry<>(LootDataType.MODIFIER, modifier);
+   }
+
+   public static LootContext.VisitedEntry<SlotSource> createVisitedEntry(final SlotSource slotSource) {
+      return new LootContext.VisitedEntry<>(LootDataType.SLOT_SOURCE, slotSource);
    }
 
    public enum BlockEntityTarget implements StringRepresentable, LootContextArg.SimpleGetter<BlockEntity> {

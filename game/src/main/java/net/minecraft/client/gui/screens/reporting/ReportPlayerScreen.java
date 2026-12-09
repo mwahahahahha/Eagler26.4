@@ -23,13 +23,9 @@ public class ReportPlayerScreen extends Screen {
    private static final Component REPORT_NAME = Component.translatable("gui.abuseReport.type.name");
    private static final int SPACING = 6;
    private final Screen lastScreen;
-   private final ReportingContext context;
-   private final UUID playerId;
-   private final String playerName;
-   private final Supplier<PlayerSkin> skinGetter;
-   private final boolean chatReportable;
-   private final boolean hasRecentMessages;
-   private final boolean chatDisabledOrBlocked;
+   private final Button chatButton;
+   private final Button skinButton;
+   private final Button nameButton;
    private final LinearLayout layout = LinearLayout.vertical().spacing(6);
 
    public ReportPlayerScreen(
@@ -38,19 +34,33 @@ public class ReportPlayerScreen extends Screen {
       final UUID playerId,
       final String playerName,
       final Supplier<PlayerSkin> skinGetter,
+      final boolean skinReportable,
+      final boolean chatDisabledOrBlocked,
       final boolean chatReportable,
-      final boolean hasRecentMessages,
-      final boolean chatDisabledOrBlocked
+      final boolean hasRecentMessages
    ) {
       super(TITLE);
       this.lastScreen = lastScreen;
-      this.context = context;
-      this.playerId = playerId;
-      this.playerName = playerName;
-      this.skinGetter = skinGetter;
-      this.chatReportable = chatReportable;
-      this.hasRecentMessages = hasRecentMessages;
-      this.chatDisabledOrBlocked = chatDisabledOrBlocked;
+      this.chatButton = Button.builder(REPORT_CHAT, var4 -> this.minecraft.gui.setScreen(new ChatReportScreen(lastScreen, context, playerId))).build();
+      this.skinButton = Button.builder(REPORT_SKIN, var5 -> this.minecraft.gui.setScreen(new SkinReportScreen(lastScreen, context, playerId, skinGetter)))
+         .build();
+      this.nameButton = Button.builder(REPORT_NAME, var5 -> this.minecraft.gui.setScreen(new NameReportScreen(lastScreen, context, playerId, playerName)))
+         .build();
+      if (chatDisabledOrBlocked) {
+         this.chatButton.active = false;
+         this.chatButton.setTooltip(Tooltip.create(Component.translatable("gui.socialInteractions.tooltip.report.chat_disabled_or_blocked")));
+      } else if (!chatReportable) {
+         this.chatButton.active = false;
+         this.chatButton.setTooltip(Tooltip.create(Component.translatable("gui.socialInteractions.tooltip.report.not_reportable")));
+      } else if (!hasRecentMessages) {
+         this.chatButton.active = false;
+         this.chatButton.setTooltip(Tooltip.create(Component.translatable("gui.socialInteractions.tooltip.report.no_messages", playerName)));
+      }
+
+      if (!skinReportable) {
+         this.skinButton.active = false;
+         this.skinButton.setTooltip(Tooltip.create(Component.translatable("gui.socialInteractions.tooltip.report.skin_not_reportable", playerName)));
+      }
    }
 
    @Override
@@ -63,44 +73,11 @@ public class ReportPlayerScreen extends Screen {
       this.layout.defaultCellSetting().alignHorizontallyCenter();
       this.layout.addChild(new StringWidget(this.title, this.font), this.layout.newCellSettings().paddingBottom(6));
       this.layout.addChild(new MultiLineTextWidget(MESSAGE, this.font).setCentered(true), this.layout.newCellSettings().paddingBottom(6));
-      Button chatButton = this.layout
-         .addChild(
-            Button.builder(REPORT_CHAT, var1x -> this.minecraft.gui.setScreen(new ChatReportScreen(this.lastScreen, this.context, this.playerId)))
-               .build()
-         );
-      if (this.chatDisabledOrBlocked) {
-         chatButton.active = false;
-         chatButton.setTooltip(Tooltip.create(Component.translatable("gui.socialInteractions.tooltip.report.chat_disabled_or_blocked")));
-      } else if (!this.chatReportable) {
-         chatButton.active = false;
-         chatButton.setTooltip(Tooltip.create(Component.translatable("gui.socialInteractions.tooltip.report.not_reportable")));
-      } else if (!this.hasRecentMessages) {
-         chatButton.active = false;
-         chatButton.setTooltip(Tooltip.create(Component.translatable("gui.socialInteractions.tooltip.report.no_messages", this.playerName)));
-      }
-
-      this.layout
-         .addChild(
-            Button.builder(
-                  REPORT_SKIN,
-                  var1x -> this.minecraft
-                     .gui
-                     .setScreen(new SkinReportScreen(this.lastScreen, this.context, this.playerId, this.skinGetter))
-               )
-               .build()
-         );
-      this.layout
-         .addChild(
-            Button.builder(
-                  REPORT_NAME,
-                  b -> this.minecraft
-                     .gui
-                     .setScreen(new NameReportScreen(this.lastScreen, this.context, this.playerId, this.playerName))
-               )
-               .build()
-         );
+      this.layout.addChild(this.chatButton);
+      this.layout.addChild(this.skinButton);
+      this.layout.addChild(this.nameButton);
       this.layout.addChild(SpacerElement.height(20));
-      this.layout.addChild(Button.builder(CommonComponents.GUI_CANCEL, b -> this.onClose()).build());
+      this.layout.addChild(Button.builder(CommonComponents.GUI_CANCEL, var1 -> this.onClose()).build());
       this.layout.visitWidgets(x$0 -> this.addRenderableWidget(x$0));
       this.repositionElements();
    }

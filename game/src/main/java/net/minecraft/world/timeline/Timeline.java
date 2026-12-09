@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.RegistryFixedCodec;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.KeyframeTrack;
@@ -30,7 +30,7 @@ import net.minecraft.world.clock.ClockTimeMarker;
 import net.minecraft.world.clock.WorldClock;
 
 public class Timeline {
-   public static final Codec<Holder<Timeline>> CODEC = RegistryFixedCodec.create(Registries.TIMELINE);
+   public static final Codec<Holder<Timeline>> CODEC = RegistryCodecs.holder(Registries.TIMELINE);
    private static final Codec<Map<EnvironmentAttribute<?>, AttributeTrack<?, ?>>> TRACKS_CODEC = Codec.dispatchedMap(
       EnvironmentAttributes.CODEC, Util.memoize(AttributeTrack::createCodec)
    );
@@ -124,7 +124,7 @@ public class Timeline {
    }
 
    public long getTotalTicks(final ClockManager clockManager) {
-      return clockManager.getTotalTicks(this.clock);
+      return clockManager.getInstance(this.clock).totalTicks();
    }
 
    public Holder<WorldClock> clock() {

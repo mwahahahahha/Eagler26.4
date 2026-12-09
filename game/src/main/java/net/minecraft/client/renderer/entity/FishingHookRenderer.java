@@ -27,8 +27,10 @@ public class FishingHookRenderer extends EntityRenderer<FishingHook, FishingHook
       super(context);
    }
 
-   public boolean shouldRender(final FishingHook entity, final Frustum culler, final double camX, final double camY, final double camZ) {
-      return super.shouldRender(entity, culler, camX, camY, camZ) && entity.getPlayerOwner() != null;
+   public boolean shouldRender(
+      final FishingHook entity, final Frustum culler, final double camX, final double camY, final double camZ, final float partialTicks
+   ) {
+      return super.shouldRender(entity, culler, camX, camY, camZ, partialTicks) && entity.getPlayerOwner() != null;
    }
 
    public void submit(
@@ -37,7 +39,7 @@ public class FishingHookRenderer extends EntityRenderer<FishingHook, FishingHook
       poseStack.pushPose();
       poseStack.pushPose();
       poseStack.scale(0.5F, 0.5F, 0.5F);
-      poseStack.mulPose(camera.orientation);
+      poseStack.rotate(camera.orientation);
       submitNodeCollector.submitCustomGeometry(poseStack, RENDER_TYPE, (pose, buffer) -> {
          vertex(buffer, pose, state.lightCoords, 0.0F, 0, 0, 1);
          vertex(buffer, pose, state.lightCoords, 1.0F, 0, 1, 1);
@@ -141,7 +143,7 @@ public class FishingHookRenderer extends EntityRenderer<FishingHook, FishingHook
       if (owner == null) {
          state.lineOriginOffset = Vec3.ZERO;
       } else {
-         float swing = owner.getAttackAnim(partialTicks);
+         float swing = owner.getSwingAnimation(partialTicks);
          float swing2 = Mth.sin(Mth.sqrt(swing) * (float) Math.PI);
          Vec3 playerPos = this.getPlayerHandPos(owner, swing2, partialTicks);
          Vec3 hookPos = entity.getPosition(partialTicks).add(0.0, 0.25, 0.0);

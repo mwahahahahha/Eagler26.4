@@ -6,15 +6,17 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.PreeditEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -38,12 +40,14 @@ public class EditBox extends AbstractWidget {
    private final Font font;
    private String value = "";
    private int maxLength = 32;
+   private int maxWidth = Integer.MAX_VALUE;
    private boolean bordered = true;
    private boolean canLoseFocus = true;
    private boolean isEditable = true;
    private boolean centered = false;
    private boolean textShadow = true;
    private boolean invertHighlightedTextColor = true;
+   private boolean canChangeValue = true;
    private int displayPos;
    private int cursorPos;
    private int highlightPos;
@@ -95,15 +99,23 @@ public class EditBox extends AbstractWidget {
    }
 
    public void setValue(final String value) {
+      this.value = value;
       if (value.length() > this.maxLength) {
          this.value = value.substring(0, this.maxLength);
-      } else {
-         this.value = value;
       }
 
       this.moveCursorToEnd(false);
       this.setHighlightPos(this.cursorPos);
       this.onValueChange(value);
+   }
+
+   private boolean canChangeValueTo(final String newValue) {
+      if (this.font == null) {
+         return true;
+      }
+
+      int newWidth = this.font.width(newValue);
+      return newWidth <= this.maxWidth || newWidth <= this.font.width(this.value);
    }
 
    public String getValue() {
@@ -144,10 +156,13 @@ public class EditBox extends AbstractWidget {
             insertionLength = maxInsertionLength;
          }
 
-         this.value = new StringBuilder(this.value).replace(start, end, text).toString();
-         this.setCursorPosition(start + insertionLength);
-         this.setHighlightPos(this.cursorPos);
-         this.onValueChange(this.value);
+         String newValue = new StringBuilder(this.value).replace(start, end, text).toString();
+         if (this.canChangeValueTo(newValue)) {
+            this.value = newValue;
+            this.setCursorPosition(start + insertionLength);
+            this.setHighlightPos(this.cursorPos);
+            this.onValueChange(this.value);
+         }
       }
    }
 
@@ -254,7 +269,7 @@ public class EditBox extends AbstractWidget {
    }
 
    public void setCursorPosition(final int pos) {
-      this.cursorPos = Mth.clamp(pos, 0, this.value.length());
+      this.cursorPos = Math.clamp(pos, 0, this.value.length());
       this.scrollTo(this.cursorPos);
    }
 
@@ -268,19 +283,46 @@ public class EditBox extends AbstractWidget {
 
    @Override
    public boolean keyPressed(final KeyEvent event) {
-      if (this.isActive() && this.isFocused()) {
-         switch (event.key()) {
-            case 259:
+      if (!this.isActive() || !this.isFocused()) {
+         return false;
+      }
+
+      if (this.isInEditMode()) {
+         switch (event.shortcutKey()) {
+            case 8:
                if (this.isEditable) {
                   this.deleteText(-1, event.hasControlDownWithQuirk());
                }
 
                return true;
-            case 260:
-            case 264:
-            case 265:
-            case 266:
-            case 267:
+            case 127:
+               if (this.isEditable) {
+                  this.deleteText(1, event.hasControlDownWithQuirk());
+               }
+
+               return true;
+            case 1073741898:
+               this.moveCursorToStart(event.hasShiftDown());
+               return true;
+            case 1073741901:
+               this.moveCursorToEnd(event.hasShiftDown());
+               return true;
+            case 1073741903:
+               if (event.hasControlDownWithQuirk()) {
+                  this.moveCursorTo(this.getWordPosition(1), event.hasShiftDown());
+               } else {
+                  this.moveCursor(1, event.hasShiftDown());
+               }
+
+               return true;
+            case 1073741904:
+               if (event.hasControlDownWithQuirk()) {
+                  this.moveCursorTo(this.getWordPosition(-1), event.hasShiftDown());
+               } else {
+                  this.moveCursor(-1, event.hasShiftDown());
+               }
+
+               return true;
             default:
                if (event.isSelectAll()) {
                   this.moveCursorToEnd(false);
@@ -295,47 +337,20 @@ public class EditBox extends AbstractWidget {
                   }
 
                   return true;
-               } else {
-                  if (event.isCut()) {
-                     Minecraft.getInstance().keyboardHandler.setClipboard(this.getHighlighted());
-                     if (this.isEditable()) {
-                        this.insertText("");
-                     }
-
-                     return true;
+               } else if (event.isCut()) {
+                  Minecraft.getInstance().keyboardHandler.setClipboard(this.getHighlighted());
+                  if (this.isEditable()) {
+                     this.insertText("");
                   }
 
+                  return true;
+               } else {
                   return false;
                }
-            case 261:
-               if (this.isEditable) {
-                  this.deleteText(1, event.hasControlDownWithQuirk());
-               }
-
-               return true;
-            case 262:
-               if (event.hasControlDownWithQuirk()) {
-                  this.moveCursorTo(this.getWordPosition(1), event.hasShiftDown());
-               } else {
-                  this.moveCursor(1, event.hasShiftDown());
-               }
-
-               return true;
-            case 263:
-               if (event.hasControlDownWithQuirk()) {
-                  this.moveCursorTo(this.getWordPosition(-1), event.hasShiftDown());
-               } else {
-                  this.moveCursor(-1, event.hasShiftDown());
-               }
-
-               return true;
-            case 268:
-               this.moveCursorToStart(event.hasShiftDown());
-               return true;
-            case 269:
-               this.moveCursorToEnd(event.hasShiftDown());
-               return true;
          }
+      } else if (event.isSelection()) {
+         this.setCanChangeValue(true);
+         return true;
       } else {
          return false;
       }
@@ -346,8 +361,13 @@ public class EditBox extends AbstractWidget {
    }
 
    @Override
+   public boolean capturesInput() {
+      return this.canConsumeInput() && this.isInEditMode();
+   }
+
+   @Override
    public boolean charTyped(final CharacterEvent event) {
-      if (!this.canConsumeInput()) {
+      if (!this.canConsumeInput() || !this.isInEditMode()) {
          return false;
       }
 
@@ -384,6 +404,7 @@ public class EditBox extends AbstractWidget {
 
    @Override
    public void onClick(final MouseButtonEvent event, final boolean doubleClick) {
+      this.setCanChangeValue(true);
       if (doubleClick) {
          this.selectWord(event);
       } else {
@@ -401,20 +422,20 @@ public class EditBox extends AbstractWidget {
    }
 
    @Override
-   public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
       if (this.isVisible()) {
          if (this.isBordered()) {
-            Identifier sprite = SPRITES.get(this.isActive(), this.isFocused());
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, this.getX(), this.getY(), this.getWidth(), this.getHeight());
+            Identifier sprite = SPRITES.get(this.isActive(), this.isInEditMode() || this.isHighlighted());
+            graphics.blitSprite(GuiPipeline.TEXTURED, sprite, this.getX(), this.getY(), this.getWidth(), this.getHeight());
          }
 
          int color = this.isEditable ? this.textColor : this.textColorUneditable;
          int relCursorPos = this.cursorPos - this.displayPos;
          String displayed = this.font.plainSubstrByWidth(this.value.substring(this.displayPos), this.getInnerWidth());
          boolean cursorOnScreen = relCursorPos >= 0 && relCursorPos <= displayed.length();
-         boolean showCursor = this.isFocused() && TextCursorUtils.isCursorVisible(Util.getMillis() - this.focusedTime) && cursorOnScreen;
+         boolean showCursor = this.isInEditMode() && TextCursorUtils.isCursorVisible(Util.getMillis() - this.focusedTime) && cursorOnScreen;
          int drawX = this.textX;
-         int relHighlightPos = Mth.clamp(this.highlightPos - this.displayPos, 0, displayed.length());
+         int relHighlightPos = Math.clamp(this.highlightPos - this.displayPos, 0, displayed.length());
          if (!displayed.isEmpty()) {
             String half = cursorOnScreen ? displayed.substring(0, relCursorPos) : displayed;
             FormattedCharSequence charSequence = this.applyFormat(half, this.displayPos);
@@ -435,7 +456,7 @@ public class EditBox extends AbstractWidget {
             graphics.text(this.font, this.applyFormat(displayed.substring(relCursorPos), this.cursorPos), drawX, this.textY, color, this.textShadow);
          }
 
-         if (this.hint != null && displayed.isEmpty() && !this.isFocused()) {
+         if (this.hint != null && displayed.isEmpty() && !this.isInEditMode()) {
             graphics.text(this.font, this.hint, drawX, this.textY, color);
          }
 
@@ -466,7 +487,11 @@ public class EditBox extends AbstractWidget {
             graphics.requestCursor(this.isEditable() ? CursorTypes.IBEAM : CursorTypes.NOT_ALLOWED);
          }
 
-         if (this.preeditOverlay != null) {
+         if (this.preeditOverlay == null) {
+            if (this.canConsumeInput()) {
+               Minecraft.getInstance().textInputManager().setTextInputArea(cursorX, this.textY, cursorX + 1, this.textY + 9 + 1);
+            }
+         } else {
             this.preeditOverlay.updateInputPosition(cursorX, this.textY);
             graphics.setPreeditOverlay(this.preeditOverlay);
          }
@@ -500,6 +525,10 @@ public class EditBox extends AbstractWidget {
       }
    }
 
+   public void setMaxWidth(final int maxWidth) {
+      this.maxWidth = maxWidth;
+   }
+
    private int getMaxLength() {
       return this.maxLength;
    }
@@ -531,11 +560,38 @@ public class EditBox extends AbstractWidget {
          super.setFocused(focused);
          if (focused) {
             this.focusedTime = Util.getMillis();
+         } else {
+            this.canChangeValue = true;
          }
 
-         if (this.isEditable()) {
-            Minecraft.getInstance().onTextInputFocusChange(this, focused);
-         }
+         this.updateTextInput();
+      }
+   }
+
+   @Override
+   public @Nullable ComponentPath nextFocusPath(final FocusNavigationEvent navigationEvent) {
+      ComponentPath path = super.nextFocusPath(navigationEvent);
+      if (path != null && !this.isFocused()) {
+         this.canChangeValue = !(navigationEvent instanceof FocusNavigationEvent.ArrowNavigation);
+      }
+
+      return path;
+   }
+
+   private boolean isInEditMode() {
+      return this.isFocused() && this.canChangeValue;
+   }
+
+   public void setCanChangeValue(final boolean canChangeValue) {
+      if (this.isFocused() && this.canChangeValue != canChangeValue) {
+         this.canChangeValue = canChangeValue;
+         this.updateTextInput();
+      }
+   }
+
+   private void updateTextInput() {
+      if (this.isEditable()) {
+         Minecraft.getInstance().onTextInputFocusChange(this, this.isInEditMode());
       }
    }
 
@@ -545,7 +601,7 @@ public class EditBox extends AbstractWidget {
 
    public void setEditable(final boolean isEditable) {
       if (this.isFocused()) {
-         Minecraft.getInstance().onTextInputFocusChange(this, isEditable);
+         Minecraft.getInstance().onTextInputFocusChange(this, isEditable && this.isInEditMode());
       }
 
       this.isEditable = isEditable;
@@ -573,7 +629,7 @@ public class EditBox extends AbstractWidget {
    }
 
    public void setHighlightPos(final int pos) {
-      this.highlightPos = Mth.clamp(pos, 0, this.value.length());
+      this.highlightPos = Math.clamp(pos, 0, this.value.length());
       this.scrollTo(this.highlightPos);
    }
 
@@ -593,20 +649,12 @@ public class EditBox extends AbstractWidget {
             this.displayPos = this.displayPos - (this.displayPos - pos);
          }
 
-         this.displayPos = Mth.clamp(this.displayPos, 0, this.value.length());
+         this.displayPos = Math.clamp(this.displayPos, 0, this.value.length());
       }
    }
 
    public void setCanLoseFocus(final boolean canLoseFocus) {
       this.canLoseFocus = canLoseFocus;
-   }
-
-   public boolean isVisible() {
-      return this.visible;
-   }
-
-   public void setVisible(final boolean visible) {
-      this.visible = visible;
    }
 
    public void setSuggestion(final @Nullable String suggestion) {

@@ -2,19 +2,15 @@ package net.minecraft.util;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JavaOps;
-import com.mojang.serialization.Lifecycle;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.HolderOwner;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 
@@ -30,34 +26,14 @@ public class PlaceholderLookupProvider implements HolderGetter.Provider {
 
    @Override
    public <T> Optional<? extends HolderGetter<T>> lookup(final ResourceKey<? extends Registry<? extends T>> key) {
-      return Optional.of(this.lookup.castAsLookup());
-   }
-
-   public <V> RegistryOps<V> createSerializationContext(final DynamicOps<V> parent) {
-      return RegistryOps.create(
-         parent,
-         new RegistryOps.RegistryInfoLookup() {
-            @Override
-            public <T> Optional<RegistryOps.RegistryInfo<T>> lookup(final ResourceKey<? extends Registry<? extends T>> registryKey) {
-               return PlaceholderLookupProvider.this.context
-                  .lookup(registryKey)
-                  .map(RegistryOps.RegistryInfo::fromRegistryLookup)
-                  .or(
-                     () -> Optional.of(
-                        new RegistryOps.RegistryInfo<>(
-                           PlaceholderLookupProvider.this.lookup.castAsOwner(), PlaceholderLookupProvider.this.lookup.castAsLookup(), Lifecycle.experimental()
-                        )
-                     )
-                  );
-            }
-         }
-      );
+      Optional<HolderGetter<T>> result = this.context.lookup(key).map(e -> (HolderGetter<T>)e);
+      return result.or(() -> Optional.of(this.lookup.castAsLookup()));
    }
 
    public RegistryContextSwapper createSwapper() {
       return new RegistryContextSwapper() {
          @Override
-         public <T> DataResult<T> swapTo(final Codec<T> codec, final T value, final HolderLookup.Provider newContext) {
+         public <T> DataResult<T> swapTo(final Codec<T> codec, final T value, final HolderGetter.Provider newContext) {
             return codec.encodeStart(PlaceholderLookupProvider.this.createSerializationContext(JavaOps.INSTANCE), value)
                .flatMap(v -> codec.parse(newContext.createSerializationContext(JavaOps.INSTANCE), v));
          }
@@ -68,7 +44,7 @@ public class PlaceholderLookupProvider implements HolderGetter.Provider {
       return !this.holders.isEmpty() || !this.holderSets.isEmpty();
    }
 
-   private class UniversalLookup implements HolderGetter<Object>, HolderOwner<Object> {
+   private class UniversalLookup implements HolderGetter<Object> {
       @Override
       public Optional<Holder.Reference<Object>> get(final ResourceKey<Object> id) {
          return Optional.of(this.getOrCreate(id));
@@ -98,11 +74,7 @@ public class PlaceholderLookupProvider implements HolderGetter.Provider {
       }
 
       public <T> HolderGetter<T> castAsLookup() {
-         return (HolderGetter<T>)(Object)this;
-      }
-
-      public <T> HolderOwner<T> castAsOwner() {
-         return (HolderOwner<T>)(Object)this;
+         return this;
       }
    }
 }

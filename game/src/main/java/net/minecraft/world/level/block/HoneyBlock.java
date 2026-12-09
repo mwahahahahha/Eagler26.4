@@ -1,11 +1,12 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
@@ -16,24 +17,20 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class HoneyBlock extends HalfTransparentBlock {
-   public static final MapCodec<HoneyBlock> CODEC = simpleCodec(HoneyBlock::new);
    private static final double SLIDE_STARTS_WHEN_VERTICAL_SPEED_IS_AT_LEAST = 0.13;
    private static final double MIN_FALL_SPEED_TO_BE_CONSIDERED_SLIDING = 0.08;
    private static final double THROTTLE_SLIDE_SPEED_TO = 0.05;
    private static final int SLIDE_ADVANCEMENT_CHECK_INTERVAL = 20;
    private static final VoxelShape SHAPE = Block.column(14.0, 0.0, 15.0);
-
-   @Override
-   public MapCodec<HoneyBlock> codec() {
-      return CODEC;
-   }
 
    public HoneyBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -49,14 +46,21 @@ public class HoneyBlock extends HalfTransparentBlock {
    }
 
    @Override
+   protected VoxelShape getBlockSupportShape(final BlockState state, final BlockGetter level, final BlockPos pos) {
+      return Shapes.block();
+   }
+
+   @Override
    public void fallOn(final Level level, final BlockState state, final BlockPos pos, final Entity entity, final double fallDistance) {
-      entity.playSound(SoundEvents.HONEY_BLOCK_SLIDE, 1.0F, 1.0F);
+      entity.playSound(SoundEvents.HONEY_BLOCK_SLIDE);
       if (!level.isClientSide()) {
          level.broadcastEntityEvent(entity, (byte)54);
       }
 
       if (entity.causeFallDamage(fallDistance, 0.2F, level.damageSources().fall())) {
-         entity.playSound(this.soundType.getFallSound(), this.soundType.getVolume() * 0.5F, this.soundType.getPitch() * 0.75F);
+         BlockSoundSet blockSoundSet = state.getSounds(level);
+         blockSoundSet.fallSound()
+            .ifPresent(fallSound -> entity.playSound((Holder<SoundEvent>)fallSound, blockSoundSet.volume() * 0.5F, blockSoundSet.pitch() * 0.75F));
       }
    }
 
@@ -122,7 +126,7 @@ public class HoneyBlock extends HalfTransparentBlock {
       if (doesEntityDoHoneyBlockSlideEffects(entity)) {
          RandomSource random = level.getRandom();
          if (random.nextInt(5) == 0) {
-            entity.playSound(SoundEvents.HONEY_BLOCK_SLIDE, 1.0F, 1.0F);
+            entity.playSound(SoundEvents.HONEY_BLOCK_SLIDE);
          }
 
          if (!level.isClientSide() && random.nextInt(5) == 0) {

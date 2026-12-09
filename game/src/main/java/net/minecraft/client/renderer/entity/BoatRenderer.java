@@ -33,7 +33,7 @@ public class BoatRenderer extends AbstractBoatRenderer {
    ) {
       if (!state.isUnderWater) {
          submitNodeCollector.submitModel(
-            this.waterPatchModel, Unit.INSTANCE, poseStack, this.texture, lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null
+            this.waterPatchModel, Unit.INSTANCE, poseStack, this.texture, lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor
          );
       }
    }

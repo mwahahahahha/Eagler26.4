@@ -7,12 +7,17 @@ import com.mojang.brigadier.tree.ArgumentCommandNode;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.commands.ArgumentVisitor;
+import net.minecraft.commands.arguments.SerializableArgument;
 import net.minecraft.commands.arguments.SignedArgument;
 import org.jspecify.annotations.Nullable;
 
 public record SignableCommand<S>(List<SignableCommand.Argument<S>> arguments) {
-   public static <S> boolean hasSignableArguments(final ParseResults<S> command) {
-      return !of(command).arguments().isEmpty();
+   public static <S> boolean requiresSignature(final ParseResults<S> command) {
+      return of(command).requiresSignature();
+   }
+
+   public boolean requiresSignature() {
+      return !this.arguments.isEmpty();
    }
 
    public static <S> SignableCommand<S> of(final ParseResults<S> command) {
@@ -21,7 +26,7 @@ public record SignableCommand<S>(List<SignableCommand.Argument<S>> arguments) {
       ArgumentVisitor.visitArguments(command, new ArgumentVisitor.Output<S>() {
          @Override
          public <T> void accept(final CommandContextBuilder<S> context, final ArgumentCommandNode<S, T> argument, final @Nullable ParsedArgument<S, T> value) {
-            if (value != null && argument.getType() instanceof SignedArgument) {
+            if (value != null && SerializableArgument.unwrapOrThrow(argument.getType()) instanceof SignedArgument) {
                String stringValue = value.getRange().get(commandString);
                arguments.add(new SignableCommand.Argument<>(argument, stringValue));
             }

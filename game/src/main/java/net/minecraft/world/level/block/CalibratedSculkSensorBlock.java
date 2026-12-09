@@ -1,8 +1,8 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.valueproviders.IntProvider;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -20,16 +20,10 @@ import net.minecraft.world.level.gameevent.vibrations.VibrationSystem;
 import org.jspecify.annotations.Nullable;
 
 public class CalibratedSculkSensorBlock extends SculkSensorBlock {
-   public static final MapCodec<CalibratedSculkSensorBlock> CODEC = simpleCodec(CalibratedSculkSensorBlock::new);
    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-   @Override
-   public MapCodec<CalibratedSculkSensorBlock> codec() {
-      return CODEC;
-   }
-
-   public CalibratedSculkSensorBlock(final BlockBehaviour.Properties properties) {
-      super(properties);
+   public CalibratedSculkSensorBlock(final IntProvider xpRange, final BlockBehaviour.Properties properties) {
+      super(xpRange, properties);
       this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH));
    }
 

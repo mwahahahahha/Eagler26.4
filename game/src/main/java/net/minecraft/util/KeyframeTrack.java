@@ -40,7 +40,7 @@ public record KeyframeTrack<T>(List<Keyframe<T>> keyframes, EasingType easingTyp
 
       if (keyframes.size() > 1) {
          int repeatCount = 0;
-         int lastTicks = ((Keyframe)keyframes.getLast()).ticks();
+         int lastTicks = keyframes.getLast().ticks();
 
          for (Keyframe<T> keyframe : keyframes) {
             if (keyframe.ticks() == lastTicks) {

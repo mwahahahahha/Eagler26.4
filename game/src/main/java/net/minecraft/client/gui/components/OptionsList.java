@@ -56,7 +56,7 @@ public class OptionsList extends ContainerObjectSelectionList<OptionsList.Abstra
    public void addHeader(final Component text) {
       int lineHeight = 9;
       int paddingTop = this.children().isEmpty() ? 0 : lineHeight * 2;
-      this.addEntry(new OptionsList.HeaderEntry(this.screen, text, paddingTop), paddingTop + lineHeight + 4);
+      this.addEntry(new OptionsList.HeaderEntry(this.screen, text, paddingTop), paddingTop + lineHeight * 2);
    }
 
    @Override
@@ -154,13 +154,13 @@ public class OptionsList extends ContainerObjectSelectionList<OptionsList.Abstra
       }
 
       @Override
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
          int xOffset = 0;
          int x = this.screen.width / 2 - 155;
 
          for (OptionsList.OptionInstanceWidget optionInstanceWidget : this.children) {
             optionInstanceWidget.widget().setPosition(x + xOffset, this.getContentY());
-            optionInstanceWidget.widget().extractRenderState(graphics, mouseX, mouseY, a);
+            optionInstanceWidget.widget().extractRenderState(graphics);
             xOffset += 160;
          }
       }
@@ -189,12 +189,15 @@ public class OptionsList extends ContainerObjectSelectionList<OptionsList.Abstra
    protected static class HeaderEntry extends OptionsList.AbstractEntry {
       private final Screen screen;
       private final int paddingTop;
-      private final StringWidget widget;
+      private final FocusableTextWidget widget;
 
       protected HeaderEntry(final Screen screen, final Component text, final int paddingTop) {
          this.screen = screen;
          this.paddingTop = paddingTop;
-         this.widget = new StringWidget(text, screen.getFont());
+         this.widget = FocusableTextWidget.builder(text, screen.getFont())
+            .alwaysShowBorder(false)
+            .backgroundFill(FocusableTextWidget.BackgroundFill.ON_FOCUS)
+            .build();
       }
 
       @Override
@@ -203,9 +206,9 @@ public class OptionsList extends ContainerObjectSelectionList<OptionsList.Abstra
       }
 
       @Override
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
-         this.widget.setPosition(this.screen.width / 2 - 155, this.getContentY() + this.paddingTop);
-         this.widget.extractRenderState(graphics, mouseX, mouseY, a);
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+         this.widget.setPosition(this.screen.width / 2 - this.widget.getWidth() / 2, this.getContentY() + this.paddingTop);
+         this.widget.extractRenderState(graphics);
       }
 
       @Override

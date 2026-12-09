@@ -1,6 +1,6 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
+import java.util.Optional;
 import java.util.OptionalInt;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,6 +15,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
+import net.minecraft.world.level.block.sounds.AmbientLeavesBlockSoundPlayer;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -26,21 +27,18 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public abstract class LeavesBlock extends Block implements SimpleWaterloggedBlock {
+public class LeavesBlock extends Block implements SimpleWaterloggedBlock {
    public static final int DECAY_DISTANCE = 7;
    public static final IntegerProperty DISTANCE = BlockStateProperties.DISTANCE;
    public static final BooleanProperty PERSISTENT = BlockStateProperties.PERSISTENT;
    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
-   protected final float leafParticleChance;
+   protected final Optional<AmbientLeavesBlockSoundPlayer> ambientLeavesBlockSoundPlayer;
    private static final int TICK_DELAY = 1;
    private static volatile boolean cutoutLeaves = true;
 
-   @Override
-   public abstract MapCodec<? extends LeavesBlock> codec();
-
-   public LeavesBlock(final float leafParticleChance, final BlockBehaviour.Properties properties) {
+   public LeavesBlock(final Optional<AmbientLeavesBlockSoundPlayer> ambientLeavesBlockSoundPlayer, final BlockBehaviour.Properties properties) {
       super(properties);
-      this.leafParticleChance = leafParticleChance;
+      this.ambientLeavesBlockSoundPlayer = ambientLeavesBlockSoundPlayer;
       this.registerDefaultState(this.stateDefinition.any().setValue(DISTANCE, 7).setValue(PERSISTENT, false).setValue(WATERLOGGED, false));
    }
 
@@ -77,7 +75,10 @@ public abstract class LeavesBlock extends Block implements SimpleWaterloggedBloc
 
    @Override
    protected void tick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
-      level.setBlock(pos, updateDistance(state, level, pos), 3);
+      BlockState newState = updateDistance(state, level, pos);
+      if (newState != state) {
+         level.setBlockAndUpdate(pos, newState);
+      }
    }
 
    @Override
@@ -101,7 +102,7 @@ public abstract class LeavesBlock extends Block implements SimpleWaterloggedBloc
       }
 
       int distanceFromNeighbor = getDistanceAt(neighbourState) + 1;
-      if (distanceFromNeighbor != 1 || state.getValue(DISTANCE) != distanceFromNeighbor) {
+      if (state.getValue(DISTANCE) != distanceFromNeighbor) {
          ticks.scheduleTick(pos, this, 1);
       }
 
@@ -130,14 +131,15 @@ public abstract class LeavesBlock extends Block implements SimpleWaterloggedBloc
    public static OptionalInt getOptionalDistanceAt(final BlockState state) {
       if (state.is(BlockTags.PREVENTS_NEARBY_LEAF_DECAY)) {
          return OptionalInt.of(0);
-      } else {
-         return state.hasProperty(DISTANCE) ? OptionalInt.of(state.getValue(DISTANCE)) : OptionalInt.empty();
       }
+
+      Integer distance = state.getValueOrElse(DISTANCE, null);
+      return distance != null ? OptionalInt.of(distance) : OptionalInt.empty();
    }
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override
@@ -146,7 +148,7 @@ public abstract class LeavesBlock extends Block implements SimpleWaterloggedBloc
       BlockPos below = pos.below();
       BlockState belowState = level.getBlockState(below);
       makeDrippingWaterParticles(level, pos, random, belowState, below);
-      this.makeFallingLeavesParticles(level, pos, random, belowState, below);
+      this.ambientLeavesBlockSoundPlayer.ifPresent(ambientSound -> ambientSound.playAmbientLeavesSounds(level, pos, this, random));
    }
 
    private static void makeDrippingWaterParticles(
@@ -161,16 +163,6 @@ public abstract class LeavesBlock extends Block implements SimpleWaterloggedBloc
       }
    }
 
-   private void makeFallingLeavesParticles(final Level level, final BlockPos pos, final RandomSource random, final BlockState belowState, final BlockPos below) {
-      if (!(random.nextFloat() >= this.leafParticleChance)) {
-         if (!isFaceFull(belowState.getCollisionShape(level, below), Direction.UP)) {
-            this.spawnFallingLeavesParticle(level, pos, random);
-         }
-      }
-   }
-
-   protected abstract void spawnFallingLeavesParticle(Level level, BlockPos pos, RandomSource random);
-
    @Override
    protected void createBlockStateDefinition(final StateDefinition.Builder<Block, BlockState> builder) {
       builder.add(DISTANCE, PERSISTENT, WATERLOGGED);
@@ -178,8 +170,8 @@ public abstract class LeavesBlock extends Block implements SimpleWaterloggedBloc
 
    @Override
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
-      BlockState state = this.defaultBlockState().setValue(PERSISTENT, true).setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+      FluidState replacedFluidState = context.getClickedFluidState();
+      BlockState state = this.defaultBlockState().setValue(PERSISTENT, true).setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
       return updateDistance(state, context.getLevel(), context.getClickedPos());
    }
 }

@@ -43,19 +43,20 @@ public interface ContainerEventHandler extends GuiEventListener {
       }
 
       GuiEventListener widget = child.get();
-      if (widget.mouseClicked(event, doubleClick) && widget.shouldTakeFocusAfterInteraction()) {
+      boolean mouseClicked = widget.mouseClicked(event, doubleClick);
+      if (mouseClicked && widget.shouldTakeFocusAfterInteraction()) {
          this.setFocused(widget);
-         if (event.button() == 0) {
+         if (event.isLeftMouse()) {
             this.setDragging(true);
          }
       }
 
-      return true;
+      return mouseClicked;
    }
 
    @Override
    default boolean mouseReleased(final MouseButtonEvent event) {
-      if (event.button() == 0 && this.isDragging()) {
+      if (event.isLeftMouse() && this.isDragging()) {
          this.setDragging(false);
          if (this.getFocused() != null) {
             return this.getFocused().mouseReleased(event);
@@ -67,7 +68,7 @@ public interface ContainerEventHandler extends GuiEventListener {
 
    @Override
    default boolean mouseDragged(final MouseButtonEvent event, final double dx, final double dy) {
-      return this.getFocused() != null && this.isDragging() && event.button() == 0 ? this.getFocused().mouseDragged(event, dx, dy) : false;
+      return this.getFocused() != null && this.isDragging() && event.isLeftMouse() ? this.getFocused().mouseDragged(event, dx, dy) : false;
    }
 
    boolean isDragging();

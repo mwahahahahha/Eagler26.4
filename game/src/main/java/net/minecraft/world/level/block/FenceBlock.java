@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,13 +24,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class FenceBlock extends CrossCollisionBlock {
-   public static final MapCodec<FenceBlock> CODEC = simpleCodec(FenceBlock::new);
    private final Function<BlockState, VoxelShape> occlusionShapes;
-
-   @Override
-   public MapCodec<FenceBlock> codec() {
-      return CODEC;
-   }
 
    public FenceBlock(final BlockBehaviour.Properties properties) {
       super(4.0F, 16.0F, 4.0F, 16.0F, 24.0F, properties);
@@ -78,7 +71,7 @@ public class FenceBlock extends CrossCollisionBlock {
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
       BlockGetter level = context.getLevel();
       BlockPos pos = context.getClickedPos();
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState replacedFluidState = context.getClickedFluidState();
       BlockPos north = pos.north();
       BlockPos east = pos.east();
       BlockPos south = pos.south();
@@ -92,7 +85,7 @@ public class FenceBlock extends CrossCollisionBlock {
          .setValue(EAST, this.connectsTo(eastState, eastState.isFaceSturdy(level, east, Direction.WEST), Direction.WEST))
          .setValue(SOUTH, this.connectsTo(southState, southState.isFaceSturdy(level, south, Direction.NORTH), Direction.NORTH))
          .setValue(WEST, this.connectsTo(westState, westState.isFaceSturdy(level, west, Direction.EAST), Direction.EAST))
-         .setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+         .setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
    }
 
    @Override

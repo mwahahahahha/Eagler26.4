@@ -1,6 +1,7 @@
 package net.minecraft.client.resources.model.sprite;
 
 import com.mojang.logging.LogUtils;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +29,6 @@ import org.slf4j.Logger;
 public class AtlasManager implements AutoCloseable, PreparableReloadListener, SpriteGetter {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final List<AtlasManager.AtlasConfig> KNOWN_ATLASES = List.of(
-      new AtlasManager.AtlasConfig(Sheets.ARMOR_TRIMS_SHEET, AtlasIds.ARMOR_TRIMS, false),
       new AtlasManager.AtlasConfig(Sheets.BANNER_SHEET, AtlasIds.BANNER_PATTERNS, false),
       new AtlasManager.AtlasConfig(TextureAtlas.LOCATION_BLOCKS, AtlasIds.BLOCKS, true),
       new AtlasManager.AtlasConfig(TextureAtlas.LOCATION_ITEMS, AtlasIds.ITEMS, false),
@@ -50,8 +50,7 @@ public class AtlasManager implements AutoCloseable, PreparableReloadListener, Sp
 
    public AtlasManager(final TextureManager textureManager, final int maxMipmapLevels) {
       for (AtlasManager.AtlasConfig info : KNOWN_ATLASES) {
-         TextureAtlas atlasTexture = new TextureAtlas(info.textureId);
-         textureManager.register(info.textureId, atlasTexture);
+         TextureAtlas atlasTexture = new TextureAtlas(textureManager, info.textureId);
          AtlasManager.AtlasEntry atlasEntry = new AtlasManager.AtlasEntry(atlasTexture, info);
          this.atlasByTexture.put(info.textureId, atlasEntry);
          this.atlasById.put(info.definitionLocation, atlasEntry);
@@ -83,6 +82,12 @@ public class AtlasManager implements AutoCloseable, PreparableReloadListener, Sp
       this.atlasById.values().forEach(AtlasManager.AtlasEntry::close);
       this.atlasById.clear();
       this.atlasByTexture.clear();
+   }
+
+   public void tick() {
+      for (AtlasManager.AtlasEntry entry : this.atlasByTexture.values()) {
+         entry.atlas.cycleAnimationFrames();
+      }
    }
 
    @Override
@@ -159,6 +164,12 @@ public class AtlasManager implements AutoCloseable, PreparableReloadListener, Sp
       EaglerModResourceModelProbe.observeSprites(pendingStitches.reloadToken,
             EaglerModResourceModelProbe.reloadGenerationFor(pendingStitches.reloadToken), this.spriteLookup,
             pendingStitches.atlasDefinitionToTexture());
+   }
+
+   public void dumpAllSprites(final Path targetDir) {
+      for (AtlasManager.AtlasEntry entry : this.atlasByTexture.values()) {
+         entry.atlas.dumpSpriteNames(entry.config.textureId, targetDir);
+      }
    }
 
    public record AtlasConfig(Identifier textureId, Identifier definitionLocation, boolean createMipmaps, Set<MetadataSectionType<?>> additionalMetadata) {

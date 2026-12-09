@@ -30,8 +30,9 @@ public class CompiledSectionMesh implements SectionMesh {
    private final Map<ChunkSectionLayer, SectionMesh.SectionDraw> draws = new EnumMap<>(ChunkSectionLayer.class);
    private final Map<ChunkSectionLayer, AtomicBoolean> vertexBufferUploaded = Util.makeEnumMap(ChunkSectionLayer.class, layer -> new AtomicBoolean());
    private final Map<ChunkSectionLayer, AtomicBoolean> indexBufferUploaded = Util.makeEnumMap(ChunkSectionLayer.class, layer -> new AtomicBoolean());
+   private final long compileTaskStartTimeNs;
 
-   public CompiledSectionMesh(final TranslucencyPointOfView translucencyPointOfView, final SectionCompiler.Results results) {
+   public CompiledSectionMesh(final TranslucencyPointOfView translucencyPointOfView, final SectionCompiler.Results results, final long compileTaskStartTimeNs) {
       this.translucencyPointOfView = translucencyPointOfView;
       this.visibilitySet = results.visibilitySet;
       this.renderableBlockEntities = results.blockEntities;
@@ -41,6 +42,7 @@ public class CompiledSectionMesh implements SectionMesh {
             (layer, mesh) -> this.draws
                .put(layer, new SectionMesh.SectionDraw(mesh.drawState().indexCount(), mesh.drawState().indexType(), mesh.indexBuffer() != null))
          );
+      this.compileTaskStartTimeNs = compileTaskStartTimeNs;
    }
 
    public void setTranslucencyPointOfView(final TranslucencyPointOfView translucencyPointOfView) {
@@ -75,6 +77,11 @@ public class CompiledSectionMesh implements SectionMesh {
    @Override
    public SectionMesh.@Nullable SectionDraw getSectionDraw(final ChunkSectionLayer layer) {
       return this.draws.get(layer);
+   }
+
+   @Override
+   public long getCompileTaskStartTime() {
+      return this.compileTaskStartTimeNs;
    }
 
    public boolean isVertexBufferUploaded(final ChunkSectionLayer layer) {

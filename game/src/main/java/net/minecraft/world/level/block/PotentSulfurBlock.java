@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -30,13 +29,7 @@ import org.jspecify.annotations.Nullable;
 
 public class PotentSulfurBlock extends BaseEntityBlock {
    public static final int ALLOWED_WATER_BLOCKS_ABOVE = 4;
-   public static final MapCodec<PotentSulfurBlock> CODEC = simpleCodec(PotentSulfurBlock::new);
    public static final EnumProperty<PotentSulfurState> STATE = BlockStateProperties.POTENT_SULFUR_STATE;
-
-   @Override
-   public MapCodec<PotentSulfurBlock> codec() {
-      return CODEC;
-   }
 
    public PotentSulfurBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -108,9 +101,7 @@ public class PotentSulfurBlock extends BaseEntityBlock {
             null,
             pos,
             state.getValue(STATE) == PotentSulfurState.CONTINUOUS ? SoundEvents.GEYSER_CONTINUOUS_START : SoundEvents.GEYSER_ERUPTION_START,
-            SoundSource.BLOCKS,
-            1.0F,
-            1.0F
+            SoundSource.BLOCKS
          );
          level.gameEvent(GameEvent.BLOCK_ACTIVATE, pos, GameEvent.Context.of(state));
       }

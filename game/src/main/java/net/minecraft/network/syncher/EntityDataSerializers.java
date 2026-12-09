@@ -39,6 +39,7 @@ import net.minecraft.world.entity.animal.wolf.WolfSoundVariant;
 import net.minecraft.world.entity.animal.wolf.WolfVariant;
 import net.minecraft.world.entity.decoration.painting.PaintingVariant;
 import net.minecraft.world.entity.npc.villager.VillagerData;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.block.Block;
@@ -69,7 +70,7 @@ public class EntityDataSerializers {
          return value.copy();
       }
    };
-   public static final EntityDataSerializer<BlockState> BLOCK_STATE = EntityDataSerializer.forValueType(ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY));
+   public static final EntityDataSerializer<BlockState> BLOCK_STATE = EntityDataSerializer.forValueType(Block.BLOCK_STATE_REGISTRY_STREAM_CODEC);
    private static final StreamCodec<ByteBuf, Optional<BlockState>> OPTIONAL_BLOCK_STATE_CODEC = new StreamCodec<ByteBuf, Optional<BlockState>>() {
       public void encode(final ByteBuf output, final Optional<BlockState> value) {
          if (value.isPresent()) {
@@ -142,6 +143,7 @@ public class EntityDataSerializers {
    public static final EntityDataSerializer<Quaternionfc> QUATERNION = EntityDataSerializer.forValueType(ByteBufCodecs.QUATERNIONF);
    public static final EntityDataSerializer<ResolvableProfile> RESOLVABLE_PROFILE = EntityDataSerializer.forValueType(ResolvableProfile.STREAM_CODEC);
    public static final EntityDataSerializer<HumanoidArm> HUMANOID_ARM = EntityDataSerializer.forValueType(HumanoidArm.STREAM_CODEC);
+   public static final EntityDataSerializer<DyeColor> DYE_COLOR = EntityDataSerializer.forValueType(DyeColor.STREAM_CODEC);
 
    public static void registerSerializer(final EntityDataSerializer<?> serializer) {
       SERIALIZERS.add(serializer);
@@ -202,5 +204,6 @@ public class EntityDataSerializers {
       registerSerializer(QUATERNION);
       registerSerializer(RESOLVABLE_PROFILE);
       registerSerializer(HUMANOID_ARM);
+      registerSerializer(DYE_COLOR);
    }
 }

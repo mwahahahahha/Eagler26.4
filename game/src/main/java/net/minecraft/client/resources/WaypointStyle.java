@@ -44,15 +44,15 @@ public record WaypointStyle(int nearDistance, int farDistance, List<Identifier> 
 
    public Identifier sprite(final float distance) {
       if (distance < this.nearDistance) {
-         return (Identifier)this.spriteLocations.getFirst();
+         return this.spriteLocations.getFirst();
       }
 
       if (distance >= this.farDistance) {
-         return (Identifier)this.spriteLocations.getLast();
+         return this.spriteLocations.getLast();
       }
 
       if (this.spriteLocations.size() == 1) {
-         return (Identifier)this.spriteLocations.getFirst();
+         return this.spriteLocations.getFirst();
       }
 
       if (this.spriteLocations.size() == 3) {

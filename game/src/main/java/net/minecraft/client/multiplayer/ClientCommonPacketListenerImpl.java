@@ -18,8 +18,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf;
-import net.lax1dude.eaglercraft.v1_8.socket.AddressResolver;
 import net.minecraft.ChatFormatting;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
@@ -37,10 +35,13 @@ import net.minecraft.client.gui.screens.dialog.WaitingForResponseScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.resources.server.DownloadedPackSource;
+import net.minecraft.client.telemetry.WorldSessionTelemetryManager;
+import net.minecraft.commands.SuggestionBox;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
+import net.minecraft.network.QueryProperties;
 import net.minecraft.network.ServerboundPacketListener;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -53,6 +54,7 @@ import net.minecraft.network.protocol.common.ClientboundCustomReportDetailsPacke
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
 import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
+import net.minecraft.network.protocol.common.ClientboundPostEffectsPacket;
 import net.minecraft.network.protocol.common.ClientboundResourcePackPopPacket;
 import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket;
 import net.minecraft.network.protocol.common.ClientboundServerLinksPacket;
@@ -68,6 +70,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.common.custom.DiscardedPayload;
 import net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket;
 import net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket;
+import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.ServerLinks;
 import net.minecraft.server.dialog.Dialog;
@@ -82,6 +85,7 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
    protected final Connection connection;
    protected final @Nullable ServerData serverData;
    protected @Nullable String serverBrand;
+   protected final WorldSessionTelemetryManager telemetryManager;
    protected final @Nullable Screen postDisconnectScreen;
    protected boolean isTransferring;
    private final List<ClientCommonPacketListenerImpl.DeferredPacket> deferredPackets = new ArrayList<>();
@@ -90,30 +94,37 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
    private ServerLinks serverLinks;
    protected final Map<UUID, PlayerInfo> seenPlayers;
    protected boolean seenInsecureChatWarning;
+   protected SuggestionBox commandSuggestions;
 
    protected ClientCommonPacketListenerImpl(final Minecraft minecraft, final Connection connection, final CommonListenerCookie cookie) {
       this.minecraft = minecraft;
       this.connection = connection;
       this.serverData = cookie.serverData();
       this.serverBrand = cookie.serverBrand();
+      this.telemetryManager = cookie.telemetryManager();
       this.postDisconnectScreen = cookie.postDisconnectScreen();
       this.serverCookies = cookie.serverCookies();
       this.customReportDetails = cookie.customReportDetails();
       this.serverLinks = cookie.serverLinks();
       this.seenPlayers = new HashMap<>(cookie.seenPlayers());
       this.seenInsecureChatWarning = cookie.seenInsecureChatWarning();
+      this.commandSuggestions = cookie.commandSuggestions();
    }
 
    public ServerLinks serverLinks() {
       return this.serverLinks;
    }
 
+   public SuggestionBox commandSuggestions() {
+      return this.commandSuggestions;
+   }
+
    @Override
-   public void onPacketError(final Packet packet, final Exception cause) {
+   public void onPacketError(final Packet<?> packet, final Exception cause) {
       LOGGER.error("Failed to handle packet {}, disconnecting", packet, cause);
       Optional<Path> report = this.storeDisconnectionReport(packet, cause);
       Optional<URI> bugReportLink = this.serverLinks.findKnownType(ServerLinks.KnownLinkType.BUG_REPORT).map(ServerLinks.Entry::link);
-      this.connection.disconnect(new DisconnectionDetails(Component.translatable("disconnect.packetError"), report, bugReportLink));
+      this.connection.disconnect(new DisconnectionDetails(Connection.PACKET_HANDLER_ERROR_DISCONNECT_REASON, report, bugReportLink));
    }
 
    @Override
@@ -123,9 +134,9 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
       return new DisconnectionDetails(reason, report, bugReportUrl);
    }
 
-   private Optional<Path> storeDisconnectionReport(final @Nullable Packet packet, final Throwable cause) {
+   private Optional<Path> storeDisconnectionReport(final @Nullable Packet<?> packet, final Throwable cause) {
       CrashReport report = CrashReport.forThrowable(cause, "Packet handling error");
-      PacketUtils.fillCrashReport(report, this, packet);
+      PacketUtils.fillCrashReport(report, this, (Packet<? extends ClientCommonPacketListenerImpl>)packet);
       Path debugDir = this.minecraft.gameDirectory.toPath().resolve("debug");
       Path reportFile = debugDir.resolve("disconnect-" + Util.getFilenameFormattedDateTime() + "-client.txt");
       Optional<ServerLinks.Entry> bugReportLink = this.serverLinks.findKnownType(ServerLinks.KnownLinkType.BUG_REPORT);
@@ -158,6 +169,7 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
          PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());
          if (payload instanceof BrandPayload brand) {
             this.serverBrand = brand.brand();
+            this.telemetryManager.onServerBrandReceived(brand.brand());
          } else {
             this.handleCustomPayload(payload);
          }
@@ -171,18 +183,12 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
       PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());
       UUID packId = packet.id();
       URL url = parseResourcePackUrl(packet.url());
-      ServerData.ServerPackStatus serverPackStatus = this.serverData != null
-         ? this.serverData.getResourcePackStatus()
-         : ServerData.ServerPackStatus.PROMPT;
-      if (EaglerClientPerf.isEnabled()) {
-         LOGGER.info("[EagPerfClient] server resource-pack push id={} required={} validUrl={} hashChars={} policy={}",
-            packId, packet.required(), url != null, packet.hash().length(), serverPackStatus);
-      }
       if (url == null) {
          this.connection.send(new ServerboundResourcePackPacket(packId, ServerboundResourcePackPacket.Action.INVALID_URL));
       } else {
          String hash = packet.hash();
          boolean required = packet.required();
+         ServerData.ServerPackStatus serverPackStatus = this.serverData != null ? this.serverData.getResourcePackStatus() : ServerData.ServerPackStatus.PROMPT;
          if (serverPackStatus != ServerData.ServerPackStatus.PROMPT && (!required || serverPackStatus != ServerData.ServerPackStatus.DISABLED)) {
             this.minecraft.getDownloadedPackSource().pushPack(packId, url, hash);
          } else {
@@ -194,10 +200,17 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
    @Override
    public void handleResourcePackPop(final ClientboundResourcePackPopPacket packet) {
       PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());
-      if (EaglerClientPerf.isEnabled()) {
-         LOGGER.info("[EagPerfClient] server resource-pack pop id={}", packet.id().map(UUID::toString).orElse("all"));
-      }
       packet.id().ifPresentOrElse(id -> this.minecraft.getDownloadedPackSource().popPack(id), () -> this.minecraft.getDownloadedPackSource().popAll());
+   }
+
+   @Override
+   public void handlePostEffects(final ClientboundPostEffectsPacket packet) {
+      PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());
+      if (this.minecraft.player == null) {
+         throw new IllegalStateException("Cannot set player post effects before the player is created.");
+      }
+
+      this.minecraft.player.setActivePostEffects(packet.postEffects());
    }
 
    private static Component preparePackPrompt(final Component header, final @Nullable Component prompt) {
@@ -318,27 +331,21 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
       this.connection.disconnect(Component.translatable("disconnect.transfer"));
       this.connection.setReadOnly();
       this.connection.handleDisconnection();
-      ServerAddress address = new ServerAddress(packet.host(), packet.port());
-      ServerData transferServerData = this.serverData;
-      String relayAddress = AddressResolver.retargetProxyURI(
-         this.serverData.ip, packet.host() + ":" + packet.port()
-      );
-      String nextAddress = relayAddress != null ? relayAddress
-         : this.serverData.connectionMode() == ServerData.ConnectionMode.DIRECT_TCP
-         ? packet.host() + ":" + packet.port() : null;
-      if (nextAddress != null) {
-         transferServerData = new ServerData(this.serverData.name, nextAddress, this.serverData.type());
-         transferServerData.copyFrom(this.serverData);
-         transferServerData.ip = nextAddress;
-      }
+      ServerAddress address = new ServerAddress(packet.host(), packet.port(), QueryProperties.fromMap(packet.properties()));
       ConnectScreen.startConnecting(
          Objects.requireNonNullElseGet(this.postDisconnectScreen, TitleScreen::new),
          this.minecraft,
          address,
-         transferServerData,
+         this.serverData,
          false,
          new TransferState(this.serverCookies, this.seenPlayers, this.seenInsecureChatWarning)
       );
+   }
+
+   @Override
+   public void handleCommands(final ClientboundCommandsPacket packet) {
+      PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());
+      this.commandSuggestions = SuggestionBox.fromPacket(packet);
    }
 
    @Override
@@ -366,6 +373,7 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
 
    @Override
    public void onDisconnect(final DisconnectionDetails details) {
+      this.telemetryManager.onDisconnect();
       this.minecraft.disconnect(this.createDisconnectScreen(details), this.isTransferring);
       LOGGER.warn("Client disconnected with reason: {}", details.reason().getString());
    }
@@ -492,7 +500,7 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
       public ClientCommonPacketListenerImpl.PackConfirmScreen update(
          final Minecraft minecraft, final UUID id, final URL url, final String hash, final boolean required, final @Nullable Component prompt
       ) {
-         List<ClientCommonPacketListenerImpl.PackConfirmScreen.PendingRequest> extendedRequests = ImmutableList.<PendingRequest>builderWithExpectedSize(
+         List<ClientCommonPacketListenerImpl.PackConfirmScreen.PendingRequest> extendedRequests = ImmutableList.builderWithExpectedSize(
                this.requests.size() + 1
             )
             .addAll(this.requests)

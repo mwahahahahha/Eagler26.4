@@ -1,10 +1,9 @@
 package net.minecraft.client;
 
-import com.google.common.collect.Maps;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
-import java.util.Iterator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,8 +17,8 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
 public class KeyMapping implements Comparable<KeyMapping> {
-   private static final Map<String, KeyMapping> ALL = Maps.newHashMap();
-   private static final Map<InputConstants.Key, List<KeyMapping>> MAP = Maps.newHashMap();
+   private static final Map<String, KeyMapping> ALL = new HashMap<>();
+   private static final Map<InputConstants.Key, List<KeyMapping>> MAP = new HashMap<>();
    private final String name;
    private final InputConstants.Key defaultKey;
    private final KeyMapping.Category category;
@@ -37,10 +36,12 @@ public class KeyMapping implements Comparable<KeyMapping> {
    }
 
    private static void forAllKeyMappings(final InputConstants.Key key, final Consumer<KeyMapping> operation) {
-      List<KeyMapping> keyMappings = MAP.get(key);
-      if (keyMappings != null && !keyMappings.isEmpty()) {
-         for (KeyMapping keyMapping : keyMappings) {
-            operation.accept(keyMapping);
+      if (!key.equals(InputConstants.UNKNOWN)) {
+         List<KeyMapping> keyMappings = MAP.get(key);
+         if (keyMappings != null && !keyMappings.isEmpty()) {
+            for (KeyMapping keyMapping : keyMappings) {
+               operation.accept(keyMapping);
+            }
          }
       }
    }
@@ -50,7 +51,7 @@ public class KeyMapping implements Comparable<KeyMapping> {
 
       for (KeyMapping keyMapping : ALL.values()) {
          if (keyMapping.shouldSetOnIngameFocus()) {
-            keyMapping.setDown(InputConstants.isKeyDown(window, keyMapping.key.getValue()));
+            keyMapping.setDown(InputConstants.isKeyDown(keyMapping.key.getValue()));
          }
       }
    }
@@ -86,7 +87,7 @@ public class KeyMapping implements Comparable<KeyMapping> {
    }
 
    public KeyMapping(final String name, final int keysym, final KeyMapping.Category category) {
-      this(name, InputConstants.Type.KEYSYM, keysym, category);
+      this(name, InputConstants.Type.KEYBOARD, keysym, category);
    }
 
    public KeyMapping(final String name, final InputConstants.Type type, final int value, final KeyMapping.Category category) {
@@ -125,12 +126,8 @@ public class KeyMapping implements Comparable<KeyMapping> {
       this.setDown(false);
    }
 
-   public void eaglerDiscardClicks() {
-      this.release();
-   }
-
    protected boolean shouldSetOnIngameFocus() {
-      return this.key.getType() == InputConstants.Type.KEYSYM && this.key.getValue() != InputConstants.UNKNOWN.getValue();
+      return this.key.getType() == InputConstants.Type.KEYBOARD && this.key.getValue() != InputConstants.UNKNOWN.getValue();
    }
 
    public String getName() {
@@ -167,17 +164,15 @@ public class KeyMapping implements Comparable<KeyMapping> {
    }
 
    public boolean matches(final KeyEvent event) {
-      return event.key() == InputConstants.UNKNOWN.getValue()
-         ? this.key.getType() == InputConstants.Type.SCANCODE && this.key.getValue() == event.scancode()
-         : this.key.getType() == InputConstants.Type.KEYSYM && this.key.getValue() == event.key();
+      return this.key.getType() == InputConstants.Type.KEYBOARD && this.key.getValue() == event.key() && !this.isUnbound();
    }
 
    public boolean matchesMouse(final MouseButtonEvent event) {
-      return this.key.getType() == InputConstants.Type.MOUSE && this.key.getValue() == event.button();
+      return this.key.getType() == InputConstants.Type.MOUSE && this.key.getValue() == event.button() && !this.isUnbound();
    }
 
    public boolean matches(final InputConstants.Key key) {
-      return this.key.equals(key);
+      return this.key.equals(key) && !this.isUnbound();
    }
 
    public Component getTranslatedKeyMessage() {
@@ -196,37 +191,12 @@ public class KeyMapping implements Comparable<KeyMapping> {
       this.isDown = down;
    }
 
-   public void eaglerTouchClick() {
-      this.clickCount++;
-   }
-
    private void registerMapping(final InputConstants.Key key) {
       MAP.computeIfAbsent(key, k -> new ArrayList<>()).add(this);
    }
 
    public static @Nullable KeyMapping get(final String name) {
       return ALL.get(name);
-   }
-
-   /** Remove only mappings owned by the isolated mod registry. */
-   public static void eaglerUnregister(final List<KeyMapping> mappings) {
-      for (KeyMapping mapping : mappings) {
-         if (mapping == null || ALL.get(mapping.name) != mapping) {
-            throw new IllegalArgumentException("Key mapping is not the registered instance: "
-               + (mapping == null ? "null" : mapping.name));
-         }
-      }
-
-      for (KeyMapping mapping : mappings) {
-         ALL.remove(mapping.name);
-      }
-      Iterator<Map.Entry<InputConstants.Key, List<KeyMapping>>> buckets = MAP.entrySet().iterator();
-      while (buckets.hasNext()) {
-         List<KeyMapping> bucket = buckets.next().getValue();
-         bucket.removeIf(candidate -> mappings.stream().anyMatch(mapping -> candidate == mapping));
-         if (bucket.isEmpty()) buckets.remove();
-      }
-      for (KeyMapping mapping : mappings) mapping.release();
    }
 
    public record Category(Identifier id) {
@@ -252,13 +222,6 @@ public class KeyMapping implements Comparable<KeyMapping> {
 
          SORT_ORDER.add(category);
          return category;
-      }
-
-      public static KeyMapping.Category eaglerFindOrRegister(final Identifier id) {
-         for (KeyMapping.Category category : SORT_ORDER) {
-            if (category.id.equals(id)) return category;
-         }
-         return register(id);
       }
 
       public Component label() {

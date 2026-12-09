@@ -1,15 +1,13 @@
 package net.minecraft.world.entity.animal.equine;
 
 import com.mojang.serialization.Codec;
-import io.netty.buffer.ByteBuf;
-import java.util.function.IntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.EnumStreamCodec;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -195,8 +193,8 @@ public class Llama extends AbstractChestedHorse implements RangedAttackMob {
          }
       }
 
-      if (this.getHealth() < this.getMaxHealth() && heal > 0.0F) {
-         this.heal(heal);
+      if (this.canHealNaturally() && heal > 0.0F) {
+         this.healNaturally(heal);
          itemUsed = true;
       }
 
@@ -292,8 +290,8 @@ public class Llama extends AbstractChestedHorse implements RangedAttackMob {
    }
 
    @Override
-   protected void playChestEquipsSound() {
-      this.playSound(SoundEvents.LLAMA_CHEST, 1.0F, (this.random.nextFloat() - this.random.nextFloat()) * 0.2F + 1.0F);
+   public SoundEvent getChestEquipSound() {
+      return SoundEvents.LLAMA_CHEST;
    }
 
    @Override
@@ -344,7 +342,7 @@ public class Llama extends AbstractChestedHorse implements RangedAttackMob {
       double zd = target.getZ() - this.getZ();
       double yo = Math.sqrt(xd * xd + zd * zd) * 0.2F;
       if (this.level() instanceof ServerLevel serverLevel) {
-         Projectile.spawnProjectileUsingShoot(spit, serverLevel, ItemStack.EMPTY, xd, yd + yo, zd, 1.5F, 10.0F);
+         Projectile.spawnProjectileUsingShoot(spit, serverLevel, ItemStack.EMPTY, xd, yd + yo, zd, 1.5F, this.rangedAttackUncertainty(serverLevel));
       }
 
       if (!this.isSilent()) {
@@ -437,6 +435,11 @@ public class Llama extends AbstractChestedHorse implements RangedAttackMob {
    }
 
    @Override
+   public float rangedAttackUncertainty(final Level level) {
+      return 10.0F;
+   }
+
+   @Override
    public Vec3 getLeashOffset() {
       return new Vec3(0.0, 0.75 * this.getEyeHeight(), this.getBbWidth() * 0.5);
    }
@@ -494,11 +497,12 @@ public class Llama extends AbstractChestedHorse implements RangedAttackMob {
       GRAY(3, "gray");
 
       public static final Llama.Variant DEFAULT = CREAMY;
-      private static final IntFunction<Llama.Variant> BY_ID = ByIdMap.continuous(Llama.Variant::getId, values(), ByIdMap.OutOfBoundsStrategy.CLAMP);
+      public static final EnumStreamCodec<Llama.Variant> STREAM_CODEC = ByteBufCodecs.enumCodec(
+         Llama.Variant.class, Llama.Variant::getId, ByIdMap.OutOfBoundsStrategy.CLAMP
+      );
       public static final Codec<Llama.Variant> CODEC = StringRepresentable.fromEnum(Llama.Variant::values);
       @Deprecated
-      public static final Codec<Llama.Variant> LEGACY_CODEC = Codec.INT.xmap(BY_ID::apply, Llama.Variant::getId);
-      public static final StreamCodec<ByteBuf, Llama.Variant> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, Llama.Variant::getId);
+      public static final Codec<Llama.Variant> LEGACY_CODEC = Codec.INT.xmap(Llama.Variant::byId, Llama.Variant::getId);
       private final int id;
       private final String name;
 
@@ -512,7 +516,7 @@ public class Llama extends AbstractChestedHorse implements RangedAttackMob {
       }
 
       public static Llama.Variant byId(final int id) {
-         return BY_ID.apply(id);
+         return STREAM_CODEC.byId(id);
       }
 
       @Override

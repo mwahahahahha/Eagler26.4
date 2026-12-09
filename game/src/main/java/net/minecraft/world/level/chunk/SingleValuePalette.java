@@ -14,7 +14,7 @@ public class SingleValuePalette<T> implements Palette<T> {
    public SingleValuePalette(final List<T> paletteEntries) {
       if (!paletteEntries.isEmpty()) {
          Validate.isTrue(paletteEntries.size() <= 1, "Can't initialize SingleValuePalette with %d values.", paletteEntries.size());
-         this.value = (T)paletteEntries.getFirst();
+         this.value = paletteEntries.getFirst();
       }
    }
 

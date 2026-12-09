@@ -33,7 +33,7 @@ public class CopperGolemStatueSpecialRenderer implements NoDataSpecialModelRende
       final boolean hasFoil,
       final int outlineColor
    ) {
-      submitNodeCollector.submitModel(this.model, Unit.INSTANCE, poseStack, this.texture, lightCoords, overlayCoords, outlineColor, null);
+      submitNodeCollector.submitModel(this.model, Unit.INSTANCE, poseStack, this.texture, lightCoords, overlayCoords, outlineColor);
    }
 
    @Override

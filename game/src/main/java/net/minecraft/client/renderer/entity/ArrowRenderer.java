@@ -21,10 +21,10 @@ public abstract class ArrowRenderer<T extends AbstractArrow, S extends ArrowRend
 
    public void submit(final S state, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final CameraRenderState camera) {
       poseStack.pushPose();
-      poseStack.mulPose(Axis.YP.rotationDegrees(state.yRot - 90.0F));
-      poseStack.mulPose(Axis.ZP.rotationDegrees(state.xRot));
+      poseStack.rotateDegrees(Axis.YP, state.yRot - 90.0F);
+      poseStack.rotateDegrees(Axis.ZP, state.xRot);
       submitNodeCollector.submitModel(
-         this.model, state, poseStack, this.getTextureLocation(state), state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null
+         this.model, state, poseStack, this.getTextureLocation(state), state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor
       );
       poseStack.popPose();
       super.submit(state, poseStack, submitNodeCollector, camera);

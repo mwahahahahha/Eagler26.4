@@ -32,7 +32,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.BodyRotationControl;
 import net.minecraft.world.entity.ai.control.FlyingMoveControl;
-import net.minecraft.world.entity.ai.control.LookControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.TemptGoal;
 import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
@@ -131,7 +131,7 @@ public class HappyGhast extends Animal {
 
    private void babyGhastSetup() {
       this.moveControl = new FlyingMoveControl<>(this, 180, true);
-      this.lookControl = new LookControl(this);
+      this.lookControl = new StandardLookControl(this);
       this.navigation = this.createBabyNavigation(this.level());
       this.setServerStillTimeout(0);
       this.removeAllGoals(goal -> true);
@@ -164,7 +164,7 @@ public class HappyGhast extends Animal {
    }
 
    @Override
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
    }
 
    @Override
@@ -175,7 +175,7 @@ public class HappyGhast extends Animal {
    @Override
    public void travel(final Vec3 input) {
       float speed = (float)this.getAttributeValue(Attributes.FLYING_SPEED) * 5.0F / 3.0F;
-      this.travelFlying(input, speed, speed, speed);
+      this.travelFlying(input, speed, speed);
    }
 
    @Override
@@ -308,7 +308,7 @@ public class HappyGhast extends Animal {
    @Override
    protected void addPassenger(final Entity passenger) {
       if (!this.isVehicle()) {
-         this.level().playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.HARNESS_GOGGLES_DOWN, this.getSoundSource(), 1.0F, 1.0F);
+         this.playSound(SoundEvents.HARNESS_GOGGLES_DOWN);
       }
 
       super.addPassenger(passenger);
@@ -330,7 +330,7 @@ public class HappyGhast extends Animal {
 
       if (!this.isVehicle()) {
          this.clearHome();
-         this.level().playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.HARNESS_GOGGLES_UP, this.getSoundSource(), 1.0F, 1.0F);
+         this.playSound(SoundEvents.HARNESS_GOGGLES_UP);
       }
    }
 
@@ -462,7 +462,7 @@ public class HappyGhast extends Animal {
       if (this.level() instanceof ServerLevel level && this.isAlive() && this.deathTime == 0 && this.getMaxHealth() != this.getHealth()) {
          boolean isFastHealing = this.isInClouds() || level.precipitationAt(this.blockPosition()) != Biome.Precipitation.NONE;
          if (this.tickCount % (isFastHealing ? 20 : 600) == 0) {
-            this.heal(1.0F);
+            this.healNaturally(1.0F);
          }
       }
    }
@@ -636,7 +636,7 @@ public class HappyGhast extends Animal {
       }
    }
 
-   private class HappyGhastLookControl extends LookControl {
+   private class HappyGhastLookControl extends StandardLookControl {
       private HappyGhastLookControl() {
          super(HappyGhast.this);
       }

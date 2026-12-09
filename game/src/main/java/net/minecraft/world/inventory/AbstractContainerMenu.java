@@ -2,13 +2,12 @@ package net.minecraft.world.inventory;
 
 import com.google.common.base.Suppliers;
 import com.google.common.collect.HashBasedTable;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import com.google.common.collect.Table;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -22,6 +21,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.HashedStack;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.SlotAccess;
@@ -38,6 +38,8 @@ import org.slf4j.Logger;
 public abstract class AbstractContainerMenu {
    private static final Logger LOGGER = LogUtils.getLogger();
    public static final int SLOT_CLICKED_OUTSIDE = -999;
+   public static final int CONTAINER_CLICK_PRIMARY = 0;
+   public static final int CONTAINER_CLICK_SECONDARY = 1;
    public static final int QUICKCRAFT_TYPE_CHARITABLE = 0;
    public static final int QUICKCRAFT_TYPE_GREEDY = 1;
    public static final int QUICKCRAFT_TYPE_CLONE = 2;
@@ -49,7 +51,7 @@ public abstract class AbstractContainerMenu {
    public static final int SLOT_SIZE = 18;
    private final NonNullList<ItemStack> lastSlots = NonNullList.create();
    public final NonNullList<Slot> slots = NonNullList.create();
-   private final List<DataSlot> dataSlots = Lists.newArrayList();
+   private final List<DataSlot> dataSlots = new ArrayList<>();
    private ItemStack carried = ItemStack.EMPTY;
    private final NonNullList<RemoteSlot> remoteSlots = NonNullList.create();
    private final IntList remoteDataSlots = new IntArrayList();
@@ -59,8 +61,8 @@ public abstract class AbstractContainerMenu {
    public final int containerId;
    private int quickcraftType = -1;
    private int quickcraftStatus;
-   private final Set<Slot> quickcraftSlots = Sets.newHashSet();
-   private final List<ContainerListener> containerListeners = Lists.newArrayList();
+   private final Set<Slot> quickcraftSlots = new HashSet<>();
+   private final List<ContainerListener> containerListeners = new ArrayList<>();
    private @Nullable ContainerSynchronizer synchronizer;
    private boolean suppressRemoteUpdates;
 
@@ -71,14 +73,14 @@ public abstract class AbstractContainerMenu {
 
    protected void addInventoryHotbarSlots(final Container inventory, final int left, final int top) {
       for (int x = 0; x < 9; x++) {
-         this.addSlot(new Slot(inventory, x, left + x * 18, top));
+         this.addSlot(new Slot(inventory, x, left + x * 18, top, Slot.Section.HOTBAR));
       }
    }
 
    protected void addInventoryExtendedSlots(final Container inventory, final int left, final int top) {
       for (int y = 0; y < 3; y++) {
          for (int x = 0; x < 9; x++) {
-            this.addSlot(new Slot(inventory, x + (y + 1) * 9, left + x * 18, top + y * 18));
+            this.addSlot(new Slot(inventory, x + (y + 1) * 9, left + x * 18, top + y * 18, Slot.Section.INVENTORY));
          }
       }
    }
@@ -399,15 +401,15 @@ public abstract class AbstractContainerMenu {
          }
       } else if (this.quickcraftStatus != 0) {
          this.resetQuickCraft();
-      } else if ((containerInput == ContainerInput.PICKUP || containerInput == ContainerInput.QUICK_MOVE) && (buttonNum == 0 || buttonNum == 1)) {
-         ClickAction clickAction = buttonNum == 0 ? ClickAction.PRIMARY : ClickAction.SECONDARY;
+      } else if ((containerInput == ContainerInput.PICKUP || containerInput == ContainerInput.QUICK_MOVE) && isContainerClickButton(buttonNum)) {
+         ClickAction clickAction = getClickAction(buttonNum);
          if (slotIndex == -999) {
             if (!this.getCarried().isEmpty()) {
                if (clickAction == ClickAction.PRIMARY) {
-                  player.drop(this.getCarried(), true);
+                  player.drop(this.getCarried(), true, Prediction.PREDICTED);
                   this.setCarried(ItemStack.EMPTY);
                } else {
-                  player.drop(this.getCarried().split(1), true);
+                  player.drop(this.getCarried().split(1), true, Prediction.PREDICTED);
                }
             }
          } else if (containerInput == ContainerInput.QUICK_MOVE) {
@@ -496,7 +498,7 @@ public abstract class AbstractContainerMenu {
                   target.setByPlayer(source.split(maxStackSize));
                   target.onTake(player, targetItemStack);
                   if (!inventory.add(targetItemStack)) {
-                     player.drop(targetItemStack, true);
+                     player.drop(targetItemStack, true, Prediction.PREDICTED);
                   }
                } else {
                   inventory.setItem(buttonNum, targetItemStack);
@@ -518,7 +520,7 @@ public abstract class AbstractContainerMenu {
          }
 
          ItemStack itemStack = slot.safeTake(amount, Integer.MAX_VALUE, player);
-         player.drop(itemStack, true);
+         player.drop(itemStack, true, Prediction.PREDICTED);
          player.handleCreativeModeItemDrop(itemStack);
          if (buttonNum == 1) {
             while (!itemStack.isEmpty() && ItemStack.isSameItem(slot.getItem(), itemStack)) {
@@ -527,7 +529,7 @@ public abstract class AbstractContainerMenu {
                }
 
                itemStack = slot.safeTake(amount, Integer.MAX_VALUE, player);
-               player.drop(itemStack, true);
+               player.drop(itemStack, true, Prediction.PREDICTED);
                player.handleCreativeModeItemDrop(itemStack);
             }
          }
@@ -554,6 +556,18 @@ public abstract class AbstractContainerMenu {
             }
          }
       }
+   }
+
+   private static boolean isContainerClickButton(final int buttonNum) {
+      return buttonNum == 0 || buttonNum == 1;
+   }
+
+   private static ClickAction getClickAction(final int buttonNum) {
+      return switch (buttonNum) {
+         case 0 -> ClickAction.PRIMARY;
+         case 1 -> ClickAction.SECONDARY;
+         default -> throw new IllegalArgumentException("Not a container click button: " + buttonNum);
+      };
    }
 
    private boolean tryItemClickBehaviourOverride(
@@ -595,12 +609,13 @@ public abstract class AbstractContainerMenu {
    }
 
    private static void dropOrPlaceInInventory(final Player player, final ItemStack carried) {
-      boolean playerRemovedNotChangingDimension = player.isRemoved() && player.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION;
-      boolean serverPlayerHasDisconnected = player instanceof ServerPlayer serverPlayer && serverPlayer.hasDisconnected();
-      if (playerRemovedNotChangingDimension || serverPlayerHasDisconnected) {
-         player.drop(carried, false);
-      } else if (player instanceof ServerPlayer) {
-         player.getInventory().placeItemBackInInventory(carried);
+      if (player instanceof ServerPlayer serverPlayer) {
+         boolean playerRemovedNotChangingDimension = serverPlayer.isRemoved() && serverPlayer.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION;
+         if (!playerRemovedNotChangingDimension && !serverPlayer.hasDisconnected()) {
+            serverPlayer.getInventory().placeItemBackInInventory(carried, Prediction.SERVER_ONLY);
+         } else {
+            serverPlayer.drop(carried, false, Prediction.SERVER_ONLY);
+         }
       }
    }
 

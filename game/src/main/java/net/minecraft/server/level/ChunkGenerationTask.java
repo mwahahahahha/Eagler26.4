@@ -104,7 +104,7 @@ public class ChunkGenerationTask {
    }
 
    private void releaseClaim() {
-      GenerationChunkHolder chunkHolder = this.cache.get(this.pos.x(), this.pos.z());
+      GenerationChunkHolder chunkHolder = this.cache.get(this.pos);
       chunkHolder.removeTask(this);
       this.cache.forEach(this.chunkMap::releaseGeneration);
       net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.generationTaskCompleted();
@@ -115,7 +115,7 @@ public class ChunkGenerationTask {
          return true;
       }
 
-      ChunkStatus highestGeneratedStatus = this.cache.get(this.pos.x(), this.pos.z()).getPersistedStatus();
+      ChunkStatus highestGeneratedStatus = this.cache.get(this.pos).getPersistedStatus();
       if (highestGeneratedStatus != null && !highestGeneratedStatus.isBefore(this.targetStatus)) {
          ChunkPyramid loadingPyramid = this.sparseStoredChunkLoading
             ? ChunkPyramid.EAGLER_SPARSE_LOADING_PYRAMID
@@ -141,7 +141,7 @@ public class ChunkGenerationTask {
    }
 
    public GenerationChunkHolder getCenter() {
-      return this.cache.get(this.pos.x(), this.pos.z());
+      return this.cache.get(this.pos);
    }
 
    private boolean scheduleLayerBatch() {
@@ -208,7 +208,7 @@ public class ChunkGenerationTask {
 
    private @Nullable CompletableFuture<?> waitForScheduledLayer() {
       while (!this.scheduledLayer.isEmpty()) {
-         CompletableFuture<ChunkResult<ChunkAccess>> lastFuture = (CompletableFuture<ChunkResult<ChunkAccess>>)this.scheduledLayer.getLast();
+         CompletableFuture<ChunkResult<ChunkAccess>> lastFuture = this.scheduledLayer.getLast();
          ChunkResult<ChunkAccess> resultNow = lastFuture.getNow(null);
          if (resultNow == null) {
             return lastFuture;

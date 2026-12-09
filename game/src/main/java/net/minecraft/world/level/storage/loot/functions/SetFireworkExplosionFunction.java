@@ -4,12 +4,13 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.ints.IntList;
-import java.util.List;
 import java.util.Optional;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public class SetFireworkExplosionFunction extends LootItemConditionalFunction {
@@ -34,14 +35,14 @@ public class SetFireworkExplosionFunction extends LootItemConditionalFunction {
    private final Optional<Boolean> twinkle;
 
    public SetFireworkExplosionFunction(
-      final List<LootItemCondition> predicates,
+      final Optional<Holder<LootItemCondition>> condition,
       final Optional<FireworkExplosion.Shape> shape,
       final Optional<IntList> colors,
       final Optional<IntList> fadeColors,
       final Optional<Boolean> hasTrail,
       final Optional<Boolean> hasTwinkle
    ) {
-      super(predicates);
+      super(condition);
       this.shape = shape;
       this.colors = colors;
       this.fadeColors = fadeColors;
@@ -68,5 +69,9 @@ public class SetFireworkExplosionFunction extends LootItemConditionalFunction {
    @Override
    public MapCodec<SetFireworkExplosionFunction> codec() {
       return MAP_CODEC;
+   }
+
+   @Override
+   protected void validateCustom(final ValidationContext context) {
    }
 }

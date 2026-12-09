@@ -20,7 +20,7 @@ public interface CollectionContentsPredicate<T, P extends Predicate<T>> extends 
    static <T, P extends Predicate<T>> CollectionContentsPredicate<T, P> of(final List<P> predicates) {
       return switch (predicates.size()) {
          case 0 -> new CollectionContentsPredicate.Zero();
-         case 1 -> new CollectionContentsPredicate.Single((P)predicates.getFirst());
+         case 1 -> new CollectionContentsPredicate.Single(predicates.getFirst());
          default -> new CollectionContentsPredicate.Multiple(predicates);
       };
    }

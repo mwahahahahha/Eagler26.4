@@ -39,8 +39,8 @@ public class ElderGuardianParticleGroup extends ParticleGroup<ElderGuardianParti
          int color = ARGB.colorFromFloat(alpha, 1.0F, 1.0F, 1.0F);
          PoseStack poseStack = new PoseStack();
          poseStack.pushPose();
-         poseStack.mulPose(camera.rotation());
-         poseStack.mulPose(Axis.XP.rotationDegrees(60.0F - 150.0F * ageScale));
+         poseStack.rotate(camera.rotation());
+         poseStack.rotateDegrees(Axis.XP, 60.0F - 150.0F * ageScale);
          float scale = 0.42553192F;
          poseStack.scale(0.42553192F, -0.42553192F, -0.42553192F);
          poseStack.translate(0.0F, -0.56F, 3.5F);
@@ -53,7 +53,7 @@ public class ElderGuardianParticleGroup extends ParticleGroup<ElderGuardianParti
       public void submit(final SubmitNodeCollector submitNodeCollector, final CameraRenderState camera) {
          for (ElderGuardianParticleGroup.ElderGuardianParticleRenderState state : this.states) {
             submitNodeCollector.submitModel(
-               state.model, Unit.INSTANCE, state.poseStack, state.renderType, 15728880, OverlayTexture.NO_OVERLAY, state.color, null, 0, null
+               state.model, Unit.INSTANCE, state.poseStack, state.renderType, 15728880, OverlayTexture.NO_OVERLAY, state.color, null, 0
             );
          }
       }

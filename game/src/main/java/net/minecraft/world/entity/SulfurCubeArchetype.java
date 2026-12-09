@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
-import net.minecraft.core.RegistryCodecs;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
@@ -19,6 +19,10 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.enchantment.ConditionalEffect;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.effects.EnchantmentLocationBasedEffect;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 
 public record SulfurCubeArchetype(
    HolderSet<Item> items,
@@ -27,23 +31,29 @@ public record SulfurCubeArchetype(
    Optional<SulfurCubeArchetype.ExplosionData> explosion,
    Optional<SulfurCubeArchetype.ContactDamage> contactDamage,
    SulfurCubeArchetype.KnockbackModifiers knockbackModifiers,
-   SulfurCubeArchetype.SoundSettings soundSettings
+   SulfurCubeArchetype.SoundSettings soundSettings,
+   List<ConditionalEffect<EnchantmentLocationBasedEffect>> locationBasedEffects
 ) {
    public static final Codec<SulfurCubeArchetype> DIRECT_CODEC = RecordCodecBuilder.create(
       i -> i.group(
-            RegistryCodecs.homogeneousList(Registries.ITEM).fieldOf("items").forGetter(SulfurCubeArchetype::items),
+            RegistryCodecs.holderSet(Registries.ITEM).fieldOf("items").forGetter(SulfurCubeArchetype::items),
             SulfurCubeArchetype.AttributeEntry.CODEC.listOf().fieldOf("attribute_modifiers").forGetter(SulfurCubeArchetype::attributeModifiers),
             Codec.BOOL.optionalFieldOf("buoyant", false).forGetter(SulfurCubeArchetype::buoyant),
             SulfurCubeArchetype.ExplosionData.CODEC.optionalFieldOf("explosion").forGetter(SulfurCubeArchetype::explosion),
             SulfurCubeArchetype.ContactDamage.CODEC.optionalFieldOf("contact_damage").forGetter(SulfurCubeArchetype::contactDamage),
             SulfurCubeArchetype.KnockbackModifiers.CODEC.fieldOf("knockback_modifiers").forGetter(SulfurCubeArchetype::knockbackModifiers),
-            SulfurCubeArchetype.SoundSettings.CODEC.fieldOf("sound_settings").forGetter(SulfurCubeArchetype::soundSettings)
+            SulfurCubeArchetype.SoundSettings.CODEC.fieldOf("sound_settings").forGetter(SulfurCubeArchetype::soundSettings),
+            EnchantmentEffectComponents.validatedListCodec(
+                  ConditionalEffect.codec(EnchantmentLocationBasedEffect.CODEC), LootContextParamSets.ENCHANTED_LOCATION
+               )
+               .optionalFieldOf("location_based_effects", List.of())
+               .forGetter(SulfurCubeArchetype::locationBasedEffects)
          )
          .apply(i, SulfurCubeArchetype::new)
    );
-   public static SulfurCubeArchetype.KnockbackModifiers DEFAULT_KNOCKBACK_MODIFIERS = new SulfurCubeArchetype.KnockbackModifiers(0.33F, 0.06F);
-   public static SulfurCubeArchetype.SoundSettings DEFAULT_SOUND_SETTINGS = new SulfurCubeArchetype.SoundSettings(
-      SoundEvents.SULFUR_CUBE_REGULAR_HIT, SoundEvents.SULFUR_CUBE_REGULAR_PUSH, 0.2F, 0.5F
+   public static final SulfurCubeArchetype.KnockbackModifiers DEFAULT_KNOCKBACK_MODIFIERS = new SulfurCubeArchetype.KnockbackModifiers(0.33F, 0.06F);
+   public static final SulfurCubeArchetype.SoundSettings DEFAULT_SOUND_SETTINGS = new SulfurCubeArchetype.SoundSettings(
+      Optional.of(SoundEvents.SULFUR_CUBE_REGULAR_HIT), Optional.of(SoundEvents.SULFUR_CUBE_REGULAR_PUSH), 0.2F, 0.5F
    );
 
    public record AttributeEntry(Holder<Attribute> attribute, AttributeModifier modifier) {
@@ -114,11 +124,13 @@ public record SulfurCubeArchetype(
       );
    }
 
-   public record SoundSettings(Holder<SoundEvent> hitSound, Holder<SoundEvent> pushSound, float pushSoundImpulseThreshold, float pushSoundCooldown) {
+   public record SoundSettings(
+      Optional<Holder<SoundEvent>> hitSound, Optional<Holder<SoundEvent>> pushSound, float pushSoundImpulseThreshold, float pushSoundCooldown
+   ) {
       public static final Codec<SulfurCubeArchetype.SoundSettings> CODEC = RecordCodecBuilder.create(
          i -> i.group(
-               SoundEvent.CODEC.fieldOf("hit_sound").forGetter(SulfurCubeArchetype.SoundSettings::hitSound),
-               SoundEvent.CODEC.fieldOf("push_sound").forGetter(SulfurCubeArchetype.SoundSettings::pushSound),
+               SoundEvent.CODEC.optionalFieldOf("hit_sound").forGetter(SulfurCubeArchetype.SoundSettings::hitSound),
+               SoundEvent.CODEC.optionalFieldOf("push_sound").forGetter(SulfurCubeArchetype.SoundSettings::pushSound),
                Codec.FLOAT.fieldOf("push_sound_impulse_threshold").forGetter(SulfurCubeArchetype.SoundSettings::pushSoundImpulseThreshold),
                Codec.FLOAT.fieldOf("push_sound_cooldown").forGetter(SulfurCubeArchetype.SoundSettings::pushSoundCooldown)
             )

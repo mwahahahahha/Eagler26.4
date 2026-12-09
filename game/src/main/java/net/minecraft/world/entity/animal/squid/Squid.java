@@ -15,6 +15,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -211,7 +212,7 @@ public class Squid extends AgeableWaterCreature {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 19) {
          this.tentacleMovement = 0.0F;
       } else {
@@ -313,7 +314,7 @@ public class Squid extends AgeableWaterCreature {
          int noActionTime = this.squid.getNoActionTime();
          if (noActionTime > 100) {
             this.squid.movementVector = Vec3.ZERO;
-         } else if (this.squid.getRandom().nextInt(reducedTickDelay(50)) == 0 || !this.squid.wasTouchingWater || !this.squid.hasMovementVector()) {
+         } else if (this.squid.getRandom().nextInt(reducedTickDelay(50)) == 0 || !this.squid.isInWater() || !this.squid.hasMovementVector()) {
             float angle = this.squid.getRandom().nextFloat() * (float) (Math.PI * 2);
             this.squid.movementVector = new Vec3(Mth.cos(angle) * 0.2F, -0.1F + this.squid.getRandom().nextFloat() * 0.2F, Mth.sin(angle) * 0.2F);
          }

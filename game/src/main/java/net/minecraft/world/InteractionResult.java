@@ -8,8 +8,8 @@ public sealed interface InteractionResult
    InteractionResult.Fail,
    InteractionResult.Pass,
    InteractionResult.TryEmptyHandInteraction {
-   InteractionResult.Success SUCCESS = new InteractionResult.Success(InteractionResult.SwingSource.CLIENT, InteractionResult.ItemContext.DEFAULT);
-   InteractionResult.Success SUCCESS_SERVER = new InteractionResult.Success(InteractionResult.SwingSource.SERVER, InteractionResult.ItemContext.DEFAULT);
+   InteractionResult.Success SUCCESS = new InteractionResult.Success(InteractionResult.SwingSource.PREDICTED, InteractionResult.ItemContext.DEFAULT);
+   InteractionResult.Success SUCCESS_SERVER = new InteractionResult.Success(InteractionResult.SwingSource.SERVER_ONLY, InteractionResult.ItemContext.DEFAULT);
    InteractionResult.Success CONSUME = new InteractionResult.Success(InteractionResult.SwingSource.NONE, InteractionResult.ItemContext.DEFAULT);
    InteractionResult.Fail FAIL = new InteractionResult.Fail();
    InteractionResult.Pass PASS = new InteractionResult.Pass();
@@ -31,6 +31,10 @@ public sealed interface InteractionResult
    }
 
    record Success(InteractionResult.SwingSource swingSource, InteractionResult.ItemContext itemContext) implements InteractionResult {
+      public boolean shouldSwing() {
+         return this.swingSource != InteractionResult.SwingSource.NONE;
+      }
+
       @Override
       public boolean consumesAction() {
          return true;
@@ -55,8 +59,8 @@ public sealed interface InteractionResult
 
    enum SwingSource {
       NONE,
-      CLIENT,
-      SERVER;
+      PREDICTED,
+      SERVER_ONLY;
    }
 
    record TryEmptyHandInteraction() implements InteractionResult {

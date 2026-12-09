@@ -41,10 +41,6 @@ public class RemotePlayer extends AbstractClientPlayer {
 
    @Override
    public void aiStep() {
-      if (this.isInterpolating()) {
-         this.getInterpolation().interpolate();
-      }
-
       if (this.lerpHeadSteps > 0) {
          this.lerpHeadRotationStep(this.lerpHeadSteps, this.lerpYHeadRot);
          this.lerpHeadSteps--;
@@ -61,7 +57,6 @@ public class RemotePlayer extends AbstractClientPlayer {
          this.lerpDeltaMovementSteps--;
       }
 
-      this.updateSwingTime();
       this.updateBob();
 
       try (Zone ignored = Profiler.get().zone("push")) {
@@ -72,7 +67,7 @@ public class RemotePlayer extends AbstractClientPlayer {
    @Override
    public void lerpMotion(final Vec3 movement) {
       this.lerpDeltaMovement = movement;
-      this.lerpDeltaMovementSteps = this.getType().updateInterval() + 1;
+      this.lerpDeltaMovementSteps = 3;
    }
 
    @Override

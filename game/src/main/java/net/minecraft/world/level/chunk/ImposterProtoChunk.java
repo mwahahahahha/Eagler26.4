@@ -8,12 +8,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Util;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
-import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,12 +29,10 @@ import org.jspecify.annotations.Nullable;
 
 public class ImposterProtoChunk extends ProtoChunk {
    private final LevelChunk wrapped;
-   private final boolean allowWrites;
 
-   public ImposterProtoChunk(final LevelChunk wrapped, final boolean allowWrites) {
+   public ImposterProtoChunk(final LevelChunk wrapped) {
       super(wrapped.getPos(), UpgradeData.EMPTY, wrapped.levelHeightAccessor, wrapped.getLevel().palettedContainerFactory(), wrapped.getBlendingData());
       this.wrapped = wrapped;
-      this.allowWrites = allowWrites;
    }
 
    @Override
@@ -56,33 +52,24 @@ public class ImposterProtoChunk extends ProtoChunk {
 
    @Override
    public LevelChunkSection getSection(final int sectionIndex) {
-      return this.allowWrites ? this.wrapped.getSection(sectionIndex) : super.getSection(sectionIndex);
+      return super.getSection(sectionIndex);
    }
 
    @Override
    public @Nullable BlockState setBlockState(final BlockPos pos, final BlockState state, final @Block.UpdateFlags int flags) {
-      return this.allowWrites ? this.wrapped.setBlockState(pos, state, flags) : null;
+      return null;
    }
 
    @Override
    public void setBlockEntity(final BlockEntity blockEntity) {
-      if (this.allowWrites) {
-         this.wrapped.setBlockEntity(blockEntity);
-      }
    }
 
    @Override
    public void addEntity(final Entity entity) {
-      if (this.allowWrites) {
-         this.wrapped.addEntity(entity);
-      }
    }
 
    @Override
    public void setPersistedStatus(final ChunkStatus status) {
-      if (this.allowWrites) {
-         super.setPersistedStatus(status);
-      }
    }
 
    @Override
@@ -108,13 +95,13 @@ public class ImposterProtoChunk extends ProtoChunk {
    }
 
    @Override
-   public int getHeight(final Heightmap.Types type, final int x, final int z) {
-      return this.wrapped.getHeight(this.fixType(type), x, z);
+   public Heightmap getHeightmap(final Heightmap.Types type) {
+      return this.wrapped.getHeightmap(this.fixType(type));
    }
 
    @Override
-   public Holder<Biome> getNoiseBiome(final int quartX, final int quartY, final int quartZ) {
-      return this.wrapped.getNoiseBiome(quartX, quartY, quartZ);
+   public Holder<Biome> getBiome(final int x, final int y, final int z) {
+      return this.wrapped.getBiome(x, y, z);
    }
 
    @Override
@@ -212,12 +199,12 @@ public class ImposterProtoChunk extends ProtoChunk {
 
    @Override
    public TickContainerAccess<Block> getBlockTicks() {
-      return this.allowWrites ? this.wrapped.getBlockTicks() : BlackholeTickAccess.emptyContainer();
+      return BlackholeTickAccess.emptyContainer();
    }
 
    @Override
    public TickContainerAccess<Fluid> getFluidTicks() {
-      return this.allowWrites ? this.wrapped.getFluidTicks() : BlackholeTickAccess.emptyContainer();
+      return BlackholeTickAccess.emptyContainer();
    }
 
    @Override
@@ -228,24 +215,6 @@ public class ImposterProtoChunk extends ProtoChunk {
    @Override
    public @Nullable BlendingData getBlendingData() {
       return this.wrapped.getBlendingData();
-   }
-
-   @Override
-   public CarvingMask getCarvingMask() {
-      if (this.allowWrites) {
-         return super.getCarvingMask();
-      } else {
-         throw (UnsupportedOperationException)Util.pauseInIde(new UnsupportedOperationException("Meaningless in this context"));
-      }
-   }
-
-   @Override
-   public CarvingMask getOrCreateCarvingMask() {
-      if (this.allowWrites) {
-         return super.getOrCreateCarvingMask();
-      } else {
-         throw (UnsupportedOperationException)Util.pauseInIde(new UnsupportedOperationException("Meaningless in this context"));
-      }
    }
 
    public LevelChunk getWrapped() {
@@ -263,10 +232,7 @@ public class ImposterProtoChunk extends ProtoChunk {
    }
 
    @Override
-   public void fillBiomesFromNoise(final BiomeResolver biomeResolver, final Climate.Sampler sampler) {
-      if (this.allowWrites) {
-         this.wrapped.fillBiomesFromNoise(biomeResolver, sampler);
-      }
+   public void fillBiomes(final BiomeResolver biomeResolver) {
    }
 
    @Override

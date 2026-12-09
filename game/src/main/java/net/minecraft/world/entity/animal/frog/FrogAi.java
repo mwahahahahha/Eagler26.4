@@ -9,6 +9,7 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.UniformInt;
@@ -35,7 +36,7 @@ import net.minecraft.world.entity.ai.behavior.SetWalkTargetFromLookTarget;
 import net.minecraft.world.entity.ai.behavior.StartAttacking;
 import net.minecraft.world.entity.ai.behavior.StopAttackingIfTargetInvalid;
 import net.minecraft.world.entity.ai.behavior.TryFindLand;
-import net.minecraft.world.entity.ai.behavior.TryFindLandNearWater;
+import net.minecraft.world.entity.ai.behavior.TryFindLandNearLiquid;
 import net.minecraft.world.entity.ai.behavior.TryLaySpawnOnFluidNearLand;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -146,7 +147,7 @@ public class FrogAi {
          ImmutableList.of(
             Pair.of(0, SetEntityLookTargetSometimes.create(EntityTypes.PLAYER, 6.0F, UniformInt.of(30, 60))),
             Pair.of(1, StartAttacking.create((level, body) -> canAttack(body), (level, body) -> body.getBrain().getMemory(MemoryModuleType.NEAREST_ATTACKABLE))),
-            Pair.of(2, TryFindLandNearWater.create(8, 1.0F)),
+            Pair.of(2, TryFindLandNearLiquid.create(8, 1.0F, FluidTags.FROG_TRIES_TO_FIND_LAND_NEAR)),
             Pair.of(3, TryLaySpawnOnFluidNearLand.create(Blocks.FROGSPAWN)),
             Pair.of(
                4,
@@ -213,7 +214,7 @@ public class FrogAi {
             PathfindingContext context = new PathfindingContext(body.level(), body);
             PathType pathType = WalkNodeEvaluator.getPathTypeStatic(context, targetPos.mutable());
             PathType pathTypeBelow = WalkNodeEvaluator.getPathTypeStatic(context, below.mutable());
-            return pathType != PathType.TRAPDOOR && (!bs.isAir() || pathTypeBelow != PathType.TRAPDOOR)
+            return pathType != PathType.DROP_DOWN && (!bs.isAir() || pathTypeBelow != PathType.DROP_DOWN)
                ? LongJumpToRandomPos.defaultAcceptableLandingSpot(body, targetPos)
                : true;
          } else {

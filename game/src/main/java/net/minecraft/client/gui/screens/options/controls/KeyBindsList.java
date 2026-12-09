@@ -49,6 +49,7 @@ public class KeyBindsList extends ContainerObjectSelectionList<KeyBindsList.Entr
    public void resetMappingAndUpdateButtons() {
       KeyMapping.resetMapping();
       this.refreshEntries();
+      this.keyBindsScreen.updateResetAllButton();
    }
 
    public void refreshEntries() {
@@ -64,16 +65,18 @@ public class KeyBindsList extends ContainerObjectSelectionList<KeyBindsList.Entr
       private final FocusableTextWidget categoryName;
 
       public CategoryEntry(final KeyMapping.Category category) {
-         this.categoryName = FocusableTextWidget.builder(category.label(), KeyBindsList.this.minecraft.font)
+         this.categoryName = FocusableTextWidget.builder(
+               category.label().copy().withStyle(ChatFormatting.UNDERLINE, ChatFormatting.BOLD), KeyBindsList.this.minecraft.font
+            )
             .alwaysShowBorder(false)
             .backgroundFill(FocusableTextWidget.BackgroundFill.ON_FOCUS)
             .build();
       }
 
       @Override
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
          this.categoryName.setPosition(KeyBindsList.this.width / 2 - this.categoryName.getWidth() / 2, this.getContentBottom() - this.categoryName.getHeight());
-         this.categoryName.extractRenderState(graphics, mouseX, mouseY, a);
+         this.categoryName.extractRenderState(graphics);
       }
 
       @Override
@@ -126,14 +129,15 @@ public class KeyBindsList extends ContainerObjectSelectionList<KeyBindsList.Entr
       }
 
       @Override
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+         this.updateChangeButtonMessage();
          int resetButtonX = KeyBindsList.this.scrollBarX() - this.resetButton.getWidth() - 10;
          int buttonY = this.getContentY() - 2;
          this.resetButton.setPosition(resetButtonX, buttonY);
-         this.resetButton.extractRenderState(graphics, mouseX, mouseY, a);
+         this.resetButton.extractRenderState(graphics);
          int changeButtonX = resetButtonX - 5 - this.changeButton.getWidth();
          this.changeButton.setPosition(changeButtonX, buttonY);
-         this.changeButton.extractRenderState(graphics, mouseX, mouseY, a);
+         this.changeButton.extractRenderState(graphics);
          graphics.text(KeyBindsList.this.minecraft.font, this.name, this.getContentX(), this.getContentYMiddle() - 9 / 2, -1);
          if (this.hasCollision) {
             int stripeWidth = 3;
@@ -154,7 +158,6 @@ public class KeyBindsList extends ContainerObjectSelectionList<KeyBindsList.Entr
 
       @Override
       public void refreshEntry() {
-         this.changeButton.setMessage(this.key.getTranslatedKeyMessage());
          this.resetButton.active = !this.key.isDefault();
          this.hasCollision = false;
          MutableComponent tooltip = Component.empty();
@@ -172,27 +175,28 @@ public class KeyBindsList extends ContainerObjectSelectionList<KeyBindsList.Entr
          }
 
          if (this.hasCollision) {
-            this.changeButton
-               .setMessage(
-                  Component.literal("[ ")
-                     .append(this.changeButton.getMessage().copy().withStyle(ChatFormatting.WHITE))
-                     .append(" ]")
-                     .withStyle(ChatFormatting.YELLOW)
-               );
             this.changeButton.setTooltip(Tooltip.create(Component.translatable("controls.keybinds.duplicateKeybinds", tooltip)));
          } else {
             this.changeButton.setTooltip(null);
          }
 
-         if (KeyBindsList.this.keyBindsScreen.selectedKey == this.key) {
-            this.changeButton
-               .setMessage(
-                  Component.literal("> ")
-                     .append(this.changeButton.getMessage().copy().withStyle(ChatFormatting.WHITE, ChatFormatting.UNDERLINE))
-                     .append(" <")
-                     .withStyle(ChatFormatting.YELLOW)
-               );
+         this.updateChangeButtonMessage();
+      }
+
+      private void updateChangeButtonMessage() {
+         Component message = this.key.getTranslatedKeyMessage();
+         if (this.hasCollision) {
+            message = Component.literal("[ ").append(message.copy().withStyle(ChatFormatting.WHITE)).append(" ]").withStyle(ChatFormatting.YELLOW);
          }
+
+         if (KeyBindsList.this.keyBindsScreen.selectedKey == this.key) {
+            message = Component.literal("> ")
+               .append(message.copy().withStyle(ChatFormatting.WHITE, ChatFormatting.UNDERLINE))
+               .append(" <")
+               .withStyle(ChatFormatting.YELLOW);
+         }
+
+         this.changeButton.setMessage(message);
       }
    }
 }

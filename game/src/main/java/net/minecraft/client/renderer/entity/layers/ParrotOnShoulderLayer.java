@@ -60,14 +60,7 @@ public class ParrotOnShoulderLayer extends RenderLayer<AvatarRenderState, Player
       parrotState.yRot = yRot;
       parrotState.xRot = xRot;
       submitNodeCollector.submitModel(
-         this.model,
-         parrotState,
-         poseStack,
-         ParrotRenderer.getVariantTexture(parrotVariant),
-         lightCoords,
-         OverlayTexture.NO_OVERLAY,
-         playerState.outlineColor,
-         null
+         this.model, parrotState, poseStack, ParrotRenderer.getVariantTexture(parrotVariant), lightCoords, OverlayTexture.NO_OVERLAY, playerState.outlineColor
       );
       poseStack.popPose();
    }

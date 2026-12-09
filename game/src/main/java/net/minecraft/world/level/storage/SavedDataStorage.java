@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.Map.Entry;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.SharedConstants;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
@@ -40,24 +40,18 @@ import org.slf4j.Logger;
 
 public class SavedDataStorage implements AutoCloseable {
    private static final Logger LOGGER = LogUtils.getLogger();
+   public static final int LEGACY_DATA_VERSION = 1343;
    private final Map<SavedDataType<?>, Optional<SavedData>> cache = new HashMap<>();
    private final DataFixer fixerUpper;
-   private final HolderLookup.Provider registries;
+   private final HolderGetter.Provider registries;
    private final Path dataFolder;
-   // Eagler: non-null VFS path prefix redirects all saved-data IO in hosted mode
-   private final String eaglerDataPath;
    private CompletableFuture<?> pendingWriteFuture = CompletableFuture.completedFuture(null);
    private boolean closed;
 
-   public SavedDataStorage(final Path dataFolder, final DataFixer fixerUpper, final HolderLookup.Provider registries) {
-      this(dataFolder, fixerUpper, registries, null);
-   }
-
-   public SavedDataStorage(final Path dataFolder, final DataFixer fixerUpper, final HolderLookup.Provider registries, final @Nullable String eaglerDataPath) {
+   public SavedDataStorage(final Path dataFolder, final DataFixer fixerUpper, final HolderGetter.Provider registries) {
       this.fixerUpper = fixerUpper;
       this.dataFolder = dataFolder;
       this.registries = registries;
-      this.eaglerDataPath = eaglerDataPath;
    }
 
    private Path getDataFile(final Identifier id) {
@@ -92,25 +86,9 @@ public class SavedDataStorage implements AutoCloseable {
 
    private <T extends SavedData> @Nullable T readSavedData(final SavedDataType<T> type) {
       try {
-         CompoundTag tag = null;
-         if (this.eaglerDataPath != null) {
-            // Eagler: saved data is a blob on the VFS in hosted mode
-            byte[] contents = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.readSavedDataBytes(this.eaglerDataPath, type.id());
-            if (contents != null) {
-               tag = this.readTagFromStream(
-                  new net.lax1dude.eaglercraft.v1_8.EaglerInputStream(contents),
-                  type.dataFixType(),
-                  SharedConstants.getCurrentVersion().dataVersion().version()
-               );
-            }
-         } else {
-            Path file = this.getDataFile(type.id());
-            if (Files.exists(file)) {
-               tag = this.readTagFromDisk(file, type.dataFixType(), SharedConstants.getCurrentVersion().dataVersion().version());
-            }
-         }
-
-         if (tag != null) {
+         Path file = this.getDataFile(type.id());
+         if (Files.exists(file)) {
+            CompoundTag tag = this.readTagFromDisk(file, type.dataFixType(), SharedConstants.getCurrentVersion().dataVersion().version());
             RegistryOps<Tag> ops = this.registries.createSerializationContext(NbtOps.INSTANCE);
             return (T)type.codec()
                .parse(ops, tag.get("data"))
@@ -130,14 +108,8 @@ public class SavedDataStorage implements AutoCloseable {
    }
 
    public CompoundTag readTagFromDisk(final Path dataFile, final DataFixTypes type, final int newVersion) throws IOException {
-      try (InputStream in = Files.newInputStream(dataFile)) {
-         return this.readTagFromStream(in, type, newVersion);
-      }
-   }
-
-   // Eagler: split from readTagFromDisk so the VFS blob read reuses the gzip sniff
-   public CompoundTag readTagFromStream(final InputStream in, final DataFixTypes type, final int newVersion) throws IOException {
       try (
+         InputStream in = Files.newInputStream(dataFile);
          PushbackInputStream inputStream = new PushbackInputStream(new FastBufferedInputStream(in), 2);
       ) {
          CompoundTag tag;
@@ -150,17 +122,6 @@ public class SavedDataStorage implements AutoCloseable {
          }
 
          int version = NbtUtils.getDataVersion(tag, 1343);
-         if (this.eaglerDataPath != null
-            && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-               != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP
-            && version < newVersion) {
-            // DFU's optics use generic reflection that TeaVM cannot represent. Most
-            // saved-data codecs are intentionally backward-compatible, so decode the
-            // original payload on web instead of failing before the codec sees it.
-            // Desktop keeps the complete vanilla DFU path below.
-            LOGGER.warn("Loading browser saved data {} without DFU (DataVersion {} -> {})", type, version, newVersion);
-            return tag;
-         }
          return type.update(this.fixerUpper, tag, version, newVersion);
       }
    }
@@ -238,23 +199,12 @@ public class SavedDataStorage implements AutoCloseable {
    private <T extends SavedData> CompoundTag encodeUnchecked(final SavedDataType<T> type, final SavedData data, final RegistryOps<Tag> ops) {
       Codec<T> codec = type.codec();
       CompoundTag tag = new CompoundTag();
-      tag.put("data", (Tag)codec.encodeStart(ops, (T)data).getOrThrow());
+      tag.put("data", (Tag)codec.encodeStart(ops, data).getOrThrow());
       NbtUtils.addCurrentDataVersion(tag);
       return tag;
    }
 
    private void tryWrite(final SavedDataType<?> type, final CompoundTag tag) {
-      if (this.eaglerDataPath != null) {
-         // Eagler: gzip NBT blob write on the VFS (runs on Util.ioPool threads)
-         try {
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.writeSavedData(this.eaglerDataPath, type.id(), tag);
-         } catch (Exception e) {
-            LOGGER.error("Could not save data to {}", type.id(), e);
-         }
-
-         return;
-      }
-
       Path path = this.getDataFile(type.id());
 
       try {

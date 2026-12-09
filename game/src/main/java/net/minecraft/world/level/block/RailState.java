@@ -1,6 +1,6 @@
 package net.minecraft.world.level.block;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,7 +15,7 @@ public class RailState {
    private final BaseRailBlock block;
    private BlockState state;
    private final boolean isStraight;
-   private final List<BlockPos> connections = Lists.newArrayList();
+   private final List<BlockPos> connections = new ArrayList<>();
 
    public RailState(final Level level, final BlockPos pos, final BlockState state) {
       this.level = level;
@@ -202,7 +202,7 @@ public class RailState {
       }
 
       this.state = this.state.setValue(this.block.getShapeProperty(), shape);
-      this.level.setBlock(this.pos, this.state, 3);
+      this.level.setBlockAndUpdate(this.pos, this.state);
    }
 
    private boolean hasNeighborRail(final BlockPos railPos) {
@@ -330,7 +330,7 @@ public class RailState {
       this.updateConnections(shape);
       this.state = this.state.setValue(this.block.getShapeProperty(), shape);
       if (first || this.level.getBlockState(this.pos) != this.state) {
-         this.level.setBlock(this.pos, this.state, 3);
+         this.level.setBlockAndUpdate(this.pos, this.state);
 
          for (int i = 0; i < this.connections.size(); i++) {
             RailState neighbor = this.getRail(this.connections.get(i));

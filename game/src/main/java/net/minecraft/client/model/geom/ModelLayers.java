@@ -1,6 +1,6 @@
 package net.minecraft.client.model.geom;
 
-import com.google.common.collect.Sets;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Stream;
 import net.minecraft.client.renderer.entity.ArmorModelSet;
@@ -8,7 +8,7 @@ import net.minecraft.resources.Identifier;
 
 public class ModelLayers {
    private static final String DEFAULT_LAYER = "main";
-   private static final Set<ModelLayerLocation> ALL_MODELS = Sets.newHashSet();
+   private static final Set<ModelLayerLocation> ALL_MODELS = new HashSet<>();
    public static final ModelLayerLocation ACACIA_BOAT = register("boat/acacia");
    public static final ModelLayerLocation ACACIA_CHEST_BOAT = register("chest_boat/acacia");
    public static final ModelLayerLocation ALLAY = register("allay");
@@ -81,6 +81,7 @@ public class ModelLayers {
    public static final ModelLayerLocation CREEPER = register("creeper");
    public static final ModelLayerLocation CREEPER_ARMOR = register("creeper", "armor");
    public static final ModelLayerLocation CREEPER_HEAD = register("creeper_head");
+   public static final ModelLayerLocation CUSHION = register("cushion");
    public static final ModelLayerLocation DARK_OAK_BOAT = register("boat/dark_oak");
    public static final ModelLayerLocation DARK_OAK_CHEST_BOAT = register("chest_boat/dark_oak");
    public static final ModelLayerLocation DECORATED_POT_BASE = register("decorated_pot_base");
@@ -111,6 +112,11 @@ public class ModelLayers {
    public static final ModelLayerLocation FOX = register("fox");
    public static final ModelLayerLocation FOX_BABY = register("fox_baby");
    public static final ModelLayerLocation FROG = register("frog");
+   public static final ModelLayerLocation FROSTBITE = register("frostbite");
+   public static final ModelLayerLocation FROSTBITE_BABY = register("frostbite_baby");
+   public static final ArmorModelSet<ModelLayerLocation> FROSTBITE_ARMOR = registerArmorSet("frostbite");
+   public static final ArmorModelSet<ModelLayerLocation> FROSTBITE_BABY_ARMOR = registerArmorSet("frostbite_baby");
+   public static final ModelLayerLocation FROSTBITE_OUTER_LAYER = register("frostbite", "outer");
    public static final ModelLayerLocation FURNACE_MINECART = register("furnace_minecart");
    public static final ModelLayerLocation GHAST = register("ghast");
    public static final ModelLayerLocation GIANT = register("giant");
@@ -194,6 +200,8 @@ public class ModelLayers {
    public static final ModelLayerLocation PLAYER_SPIN_ATTACK = register("spin_attack");
    public static final ModelLayerLocation POLAR_BEAR = register("polar_bear");
    public static final ModelLayerLocation POLAR_BEAR_BABY = register("polar_bear_baby");
+   public static final ModelLayerLocation POPLAR_BOAT = register("boat/poplar");
+   public static final ModelLayerLocation POPLAR_CHEST_BOAT = register("chest_boat/poplar");
    public static final ModelLayerLocation PUFFERFISH_BIG = register("pufferfish_big");
    public static final ModelLayerLocation PUFFERFISH_MEDIUM = register("pufferfish_medium");
    public static final ModelLayerLocation PUFFERFISH_SMALL = register("pufferfish_small");

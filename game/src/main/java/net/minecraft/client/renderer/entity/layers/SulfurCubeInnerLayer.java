@@ -35,24 +35,26 @@ public class SulfurCubeInnerLayer extends RenderLayer<SulfurCubeRenderState, Sul
       final float yRot,
       final float xRot
    ) {
-      int overlayCoords = state.fuseRemainingTicks > 0.0F && TntRenderer.isLit(state.fuseRemainingTicks)
-         ? OverlayTexture.pack(OverlayTexture.u(1.0F), 10)
-         : LivingEntityRenderer.getOverlayCoords(state, 0.0F);
-      if (!state.containedBlock.isEmpty()) {
-         poseStack.pushPose();
-         poseStack.mulPose(Axis.XP.rotationDegrees(180.0F));
-         if (state.isBaby) {
-            poseStack.scale(0.5F, 0.5F, 0.5F);
-         }
+      if (state.wornHeadType == null) {
+         int overlayCoords = state.fuseRemainingTicks > 0.0F && TntRenderer.isLit(state.fuseRemainingTicks)
+            ? OverlayTexture.pack(OverlayTexture.u(1.0F), 10)
+            : LivingEntityRenderer.getOverlayCoords(state, 0.0F);
+         if (!state.containedBlock.isEmpty()) {
+            poseStack.pushPose();
+            poseStack.rotateDegrees(Axis.XP, 180.0F);
+            if (state.isBaby) {
+               poseStack.scale(0.5F, 0.5F, 0.5F);
+            }
 
-         poseStack.translate(-0.5F, -0.518F, -0.5F);
-         state.containedBlock.submit(poseStack, submitNodeCollector, state.lightCoords, overlayCoords, state.outlineColor);
-         poseStack.popPose();
-      } else if (!state.isInvisible) {
-         Identifier location = state.isBaby ? SULFUR_CUBE_SMALL_INNER_LOCATION : SULFUR_CUBE_INNER_LOCATION;
-         SulfurCubeModel model = state.isBaby ? this.smallModel : this.normalModel;
-         RenderType renderType = RenderTypes.entityTranslucent(location);
-         submitNodeCollector.order(-1).submitModel(model, state, poseStack, renderType, lightCoords, overlayCoords, -1, null, state.outlineColor, null);
+            poseStack.translate(-0.5F, -0.518F, -0.5F);
+            state.containedBlock.submit(poseStack, submitNodeCollector, state.lightCoords, overlayCoords, state.outlineColor);
+            poseStack.popPose();
+         } else if (!state.isInvisible) {
+            Identifier location = state.isBaby ? SULFUR_CUBE_SMALL_INNER_LOCATION : SULFUR_CUBE_INNER_LOCATION;
+            SulfurCubeModel model = state.isBaby ? this.smallModel : this.normalModel;
+            RenderType renderType = RenderTypes.entityTranslucent(location);
+            submitNodeCollector.order(-1).submitModel(model, state, poseStack, renderType, lightCoords, overlayCoords, -1, null, state.outlineColor);
+         }
       }
    }
 }

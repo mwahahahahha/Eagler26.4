@@ -1,9 +1,9 @@
 package net.minecraft.world.entity;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Maps;
 import it.unimi.dsi.fastutil.objects.Object2IntMap.Entry;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +52,7 @@ import net.minecraft.world.entity.ai.control.BodyRotationControl;
 import net.minecraft.world.entity.ai.control.JumpControl;
 import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
@@ -69,6 +70,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.component.UseRemainder;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
@@ -126,6 +128,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
    public static final String TAG_PERSISTENCE_REQUIRED = "PersistenceRequired";
    public int ambientSoundTime;
    protected int xpReward;
+   protected boolean overrideLookControl;
    protected LookControl lookControl;
    protected MoveControl moveControl;
    protected JumpControl jumpControl;
@@ -138,7 +141,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
    private DropChances dropChances = DropChances.DEFAULT;
    private boolean canPickUpLoot = false;
    private boolean persistenceRequired = false;
-   private final Map<PathType, Float> pathfindingMalus = Maps.newEnumMap(PathType.class);
+   private final Map<PathType, Float> pathfindingMalus = new EnumMap<>(PathType.class);
    private Optional<ResourceKey<LootTable>> lootTable = Optional.empty();
    private long lootTableSeed;
    private Leashable.@Nullable LeashData leashData;
@@ -149,7 +152,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
       super(type, level);
       this.goalSelector = new GoalSelector();
       this.targetSelector = new GoalSelector();
-      this.lookControl = new LookControl(this);
+      this.lookControl = new StandardLookControl(this);
       this.moveControl = new MoveControl<>(this);
       this.jumpControl = new JumpControl(this);
       this.bodyRotationControl = this.createBodyControl();
@@ -215,6 +218,20 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
 
    public PathNavigation getNavigation() {
       return this.getControlledVehicle() instanceof Mob riding ? riding.getNavigation() : this.navigation;
+   }
+
+   public void disableLookControlThisTick() {
+      this.overrideLookControl = true;
+   }
+
+   public boolean isLookControlActive() {
+      return !this.overrideLookControl;
+   }
+
+   @Override
+   public void forceSetRotation(final float yRot, final boolean relativeY, final float xRot, final boolean relativeX) {
+      super.forceSetRotation(yRot, relativeY, xRot, relativeX);
+      this.disableLookControlThisTick();
    }
 
    @Override
@@ -331,7 +348,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 20) {
          this.spawnAnim();
       } else {
@@ -345,6 +362,8 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
       if (!this.level().isClientSide() && this.tickCount % 5 == 0) {
          this.updateControlFlags();
       }
+
+      this.overrideLookControl = false;
    }
 
    protected void updateControlFlags() {
@@ -447,7 +466,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
       this.setXxa(0.0F);
       this.setYya(0.0F);
       this.setSpeed(0.0F);
-      this.setDeltaMovement(0.0, 0.0, 0.0);
+      this.setDeltaMovement(Vec3.ZERO);
       this.resetAngularLeashMomentum();
    }
 
@@ -488,12 +507,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
          ItemStack sunBlocker = this.getItemBySlot(slot);
          if (!sunBlocker.isEmpty()) {
             if (sunBlocker.isDamageableItem()) {
-               Item sunBlockerItem = sunBlocker.getItem();
-               sunBlocker.setDamageValue(sunBlocker.getDamageValue() + this.random.nextInt(2));
-               if (sunBlocker.getDamageValue() >= sunBlocker.getMaxDamage()) {
-                  this.onEquippedItemBroken(sunBlockerItem, slot);
-                  this.setItemSlot(slot, ItemStack.EMPTY);
-               }
+               sunBlocker.hurtAndBreak(this.random.nextInt(2), this, slot);
             }
          } else {
             this.igniteForSeconds(8.0F);
@@ -575,9 +589,10 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
          Equippable equippable = itemStack.get(DataComponents.EQUIPPABLE);
          if (equippable != null
             && equippable.canBeSheared()
+            && equippable.slot() == slot
             && (!EnchantmentHelper.has(itemStack, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE) || player.isCreative())) {
             this.shearItem(player, hand, heldItem, slot, itemStack);
-            this.playSound(equippable.shearingSound().value());
+            equippable.shearingSound().ifPresent(this::playSound);
             return true;
          }
       }
@@ -592,8 +607,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
       Vec3 equipmentSpawnOffset = this.getAttachments().getAverage(EntityAttachment.PASSENGER);
       this.setItemSlot(slot, ItemStack.EMPTY);
       this.gameEvent(GameEvent.SHEAR, player);
-      if (this.level() instanceof ServerLevel serverLevel) {
-         this.spawnAtLocation(serverLevel, itemStackToShear, equipmentSpawnOffset);
+      if (this.level() instanceof ServerLevel serverLevel && this.spawnAtLocation(serverLevel, itemStackToShear, equipmentSpawnOffset) != null) {
          CriteriaTriggers.PLAYER_SHEARED_EQUIPMENT.trigger((ServerPlayer)player, itemStackToShear, this);
       }
    }
@@ -689,26 +703,25 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
    public void checkDespawn() {
       if (this.level().getDifficulty() == Difficulty.PEACEFUL && !this.getType().isAllowedInPeaceful()) {
          this.discard();
-      } else if (!this.isPersistenceRequired() && !this.requiresCustomPersistence()) {
+      } else {
+         boolean isPersistent = this.isPersistenceRequired() || this.requiresCustomPersistence();
          Entity player = this.level().getNearestPlayer(this, -1.0);
          if (player != null) {
             double distSqr = player.distanceToSqr(this);
             int instantDespawnDistance = this.getType().getCategory().getDespawnDistance();
             int despawnDistanceSqr = instantDespawnDistance * instantDespawnDistance;
-            if (distSqr > despawnDistanceSqr && this.removeWhenFarAway(distSqr)) {
+            if (!isPersistent && distSqr > despawnDistanceSqr && this.removeWhenFarAway(distSqr)) {
                this.discard();
             }
 
             int noDespawnDistance = this.getType().getCategory().getNoDespawnDistance();
             int noDespawnDistanceSqr = noDespawnDistance * noDespawnDistance;
-            if (this.noActionTime > 600 && this.random.nextInt(800) == 0 && distSqr > noDespawnDistanceSqr && this.removeWhenFarAway(distSqr)) {
+            if (!isPersistent && this.noActionTime > 600 && this.random.nextInt(800) == 0 && distSqr > noDespawnDistanceSqr && this.removeWhenFarAway(distSqr)) {
                this.discard();
             } else if (distSqr < noDespawnDistanceSqr) {
                this.noActionTime = 0;
             }
          }
-      } else {
-         this.noActionTime = 0;
       }
    }
 
@@ -745,8 +758,11 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
       profiler.push("controls");
       profiler.push("move");
       this.moveControl.tick();
-      profiler.popPush("look");
-      this.lookControl.tick();
+      if (this.isLookControlActive()) {
+         profiler.popPush("look");
+         this.lookControl.tick();
+      }
+
       profiler.popPush("jump");
       this.jumpControl.tick();
       profiler.pop();
@@ -764,11 +780,11 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
       return 75;
    }
 
-   protected void clampHeadRotationToBody() {
+   public void clampHeadRotationToBody() {
       float limit = this.getMaxHeadYRot();
       float headYRot = this.getYHeadRot();
       float delta = Mth.wrapDegrees(this.yBodyRot - headYRot);
-      float targetDelta = Mth.clamp(Mth.wrapDegrees(this.yBodyRot - headYRot), -limit, limit);
+      float targetDelta = Math.clamp(Mth.wrapDegrees(this.yBodyRot - headYRot), -limit, limit);
       float newHeadYRot = headYRot + delta - targetDelta;
       this.setYHeadRot(newHeadYRot);
    }
@@ -1406,11 +1422,11 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
    }
 
    @Override
-   protected void jumpInLiquid(final TagKey<Fluid> type) {
+   protected void jumpInLiquid(final List<Holder<Fluid>> fluidTypes) {
       if (this.getNavigation().canFloat()) {
-         super.jumpInLiquid(type);
+         super.jumpInLiquid(fluidTypes);
       } else {
-         this.setDeltaMovement(this.getDeltaMovement().add(0.0, 0.3, 0.0));
+         this.addDeltaMovement(0.0, 0.3, 0.0);
       }
    }
 
@@ -1457,10 +1473,15 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
 
    @Override
    public void registerDebugValues(final ServerLevel level, final DebugValueSource.Registration registration) {
-      registration.register(DebugSubscriptions.ENTITY_PATHS, () -> {
-         Path path = this.getNavigation().getPath();
-         return path != null && path.debugData() != null ? new DebugPathInfo(path.copy(), this.getNavigation().getMaxDistanceToWaypoint()) : null;
-      });
+      registration.register(
+         DebugSubscriptions.ENTITY_PATHS,
+         () -> {
+            Path path = this.getNavigation().getPath();
+            return path != null && path.debugData() != null
+               ? new DebugPathInfo(path.copy(), this.getNavigation().getMaxDistanceToWaypoint(), this.getNavigation().getStuckCountdown())
+               : null;
+         }
+      );
       registration.register(
          DebugSubscriptions.GOAL_SELECTORS,
          () -> {
@@ -1479,5 +1500,14 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
 
    public float chargeSpeedModifier() {
       return 1.0F;
+   }
+
+   public void swingForAttack(final InteractionHand hand) {
+      SwingAnimation swingAnimation = this.getItemInHand(hand).getAttackAnimation();
+      this.swing(hand, swingAnimation, false);
+   }
+
+   public void swing(final InteractionHand hand, final SwingAnimation animation) {
+      this.swing(hand, animation, false);
    }
 }

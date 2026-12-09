@@ -24,7 +24,6 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -48,6 +47,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.IceBall;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -271,7 +271,7 @@ public class WitherBoss extends Monster implements RangedAttackMob {
 
          this.setInvulnerableTicks(newCount);
          if (this.tickCount % 10 == 0) {
-            this.heal(10.0F);
+            this.healNaturally(10.0F);
          }
       } else {
          super.customServerAiStep(level);
@@ -338,14 +338,14 @@ public class WitherBoss extends Monster implements RangedAttackMob {
                   }
                }
 
-               if (destroyed) {
+               if (destroyed && !this.isSilent()) {
                   level.levelEvent(null, 1022, this.blockPosition(), 0);
                }
             }
          }
 
          if (this.tickCount % 20 == 0) {
-            this.heal(1.0F);
+            this.healNaturally(1.0F);
          }
 
          this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
@@ -463,7 +463,7 @@ public class WitherBoss extends Monster implements RangedAttackMob {
 
       if (this.isPowered()) {
          Entity directEntity = source.getDirectEntity();
-         if (directEntity instanceof AbstractArrow || directEntity instanceof WindCharge) {
+         if (directEntity instanceof AbstractArrow || directEntity instanceof WindCharge || directEntity instanceof IceBall) {
             return false;
          }
       }
@@ -552,11 +552,6 @@ public class WitherBoss extends Monster implements RangedAttackMob {
    @Override
    public boolean canUsePortal(final boolean ignorePassenger) {
       return false;
-   }
-
-   @Override
-   public boolean canBeAffected(final MobEffectInstance newEffect) {
-      return newEffect.is(MobEffects.WITHER) ? false : super.canBeAffected(newEffect);
    }
 
    private class WitherDoNothingGoal extends Goal {

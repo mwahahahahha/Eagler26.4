@@ -10,5 +10,4 @@ public class IllagerRenderState extends UndeadRenderState {
    public AbstractIllager.IllagerArmPose armPose = AbstractIllager.IllagerArmPose.NEUTRAL;
    public int maxCrossbowChargeDuration;
    public float ticksUsingItem;
-   public float attackAnim;
 }

@@ -4,7 +4,7 @@ import com.google.common.collect.ImmutableMap;
 import com.mojang.logging.LogUtils;
 import java.util.Map;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.util.Util;
+import net.minecraft.util.DevUtil;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -54,7 +54,7 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.ElderGuardian;
-import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.world.entity.monster.Endermite;
 import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.entity.monster.Giant;
@@ -85,6 +85,7 @@ import net.minecraft.world.entity.monster.spider.CaveSpider;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.zombie.Drowned;
+import net.minecraft.world.entity.monster.zombie.Frostbite;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -116,13 +117,14 @@ public class DefaultAttributes {
       .put(EntityTypes.DONKEY, AbstractChestedHorse.createBaseChestedHorseAttributes().build())
       .put(EntityTypes.DROWNED, Drowned.createAttributes().build())
       .put(EntityTypes.ELDER_GUARDIAN, ElderGuardian.createAttributes().build())
-      .put(EntityTypes.ENDERMAN, EnderMan.createAttributes().build())
+      .put(EntityTypes.ENDERMAN, Enderman.createAttributes().build())
       .put(EntityTypes.ENDERMITE, Endermite.createAttributes().build())
       .put(EntityTypes.ENDER_DRAGON, EnderDragon.createAttributes().build())
       .put(EntityTypes.EVOKER, Evoker.createAttributes().build())
       .put(EntityTypes.BREEZE, Breeze.createAttributes().build())
       .put(EntityTypes.FOX, Fox.createAttributes().build())
       .put(EntityTypes.FROG, Frog.createAttributes().build())
+      .put(EntityTypes.FROSTBITE, Frostbite.createAttributes().build())
       .put(EntityTypes.GHAST, Ghast.createAttributes().build())
       .put(EntityTypes.HAPPY_GHAST, HappyGhast.createAttributes().build())
       .put(EntityTypes.GIANT, Giant.createAttributes().build())
@@ -203,6 +205,6 @@ public class DefaultAttributes {
          .filter(entityType -> entityType.getCategory() != MobCategory.MISC)
          .filter(entityType -> !hasSupplier((EntityType<?>)entityType))
          .map(BuiltInRegistries.ENTITY_TYPE::getKey)
-         .forEach(id -> Util.logAndPauseIfInIde("Entity " + id + " has no attributes"));
+         .forEach(id -> DevUtil.logAndPauseIfInIde("Entity " + id + " has no attributes"));
    }
 }

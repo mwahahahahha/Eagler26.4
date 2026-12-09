@@ -28,7 +28,7 @@ public class EndCubeSpecialRenderer implements NoDataSpecialModelRenderer {
       final boolean hasFoil,
       final int outlineColor
    ) {
-      AbstractEndPortalRenderer.submitSpecial(this.renderType, poseStack, submitNodeCollector);
+      AbstractEndPortalRenderer.submitSpecial(this.renderType, poseStack, submitNodeCollector, outlineColor);
    }
 
    @Override

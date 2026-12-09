@@ -3,6 +3,7 @@ package net.minecraft.world.inventory;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -46,19 +47,19 @@ public class CartographyTableMenu extends AbstractContainerMenu {
    public CartographyTableMenu(final int containerId, final Inventory inventory, final ContainerLevelAccess access) {
       super(MenuType.CARTOGRAPHY_TABLE, containerId);
       this.access = access;
-      this.addSlot(new Slot(this.container, 0, 15, 15) {
+      this.addSlot(new Slot(this.container, 0, 15, 15, Slot.Section.INPUT) {
          @Override
          public boolean mayPlace(final ItemStack itemStack) {
             return itemStack.has(DataComponents.MAP_ID);
          }
       });
-      this.addSlot(new Slot(this.container, 1, 15, 52) {
+      this.addSlot(new Slot(this.container, 1, 15, 52, Slot.Section.SECOND_INPUT) {
          @Override
          public boolean mayPlace(final ItemStack itemStack) {
             return itemStack.is(Items.PAPER) || itemStack.is(Items.MAP) || itemStack.is(Items.GLASS_PANE);
          }
       });
-      this.addSlot(new Slot(this.resultContainer, 2, 145, 39) {
+      this.addSlot(new Slot(this.resultContainer, 2, 145, 39, Slot.Section.RESULT) {
          @Override
          public boolean mayPlace(final ItemStack itemStack) {
             return false;
@@ -72,7 +73,7 @@ public class CartographyTableMenu extends AbstractContainerMenu {
             access.execute((level, pos) -> {
                long gameTime = level.getGameTime();
                if (CartographyTableMenu.this.lastSoundTime != gameTime) {
-                  level.playSound(null, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.BLOCKS, 1.0F, 1.0F);
+                  level.playSound(null, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.BLOCKS);
                   CartographyTableMenu.this.lastSoundTime = gameTime;
                }
             });
@@ -113,7 +114,7 @@ public class CartographyTableMenu extends AbstractContainerMenu {
          MapItemSavedData mapData = MapItem.getSavedData(mapStack, level);
          if (mapData != null) {
             ItemStack result;
-            if (additionalStack.is(Items.PAPER) && !mapData.locked && mapData.scale < 4) {
+            if (additionalStack.is(Items.PAPER) && mapStack.is(ItemTags.EXTENDABLE_MAPS) && !mapData.locked && mapData.scale < 4) {
                result = mapStack.copyWithCount(1);
                result.set(DataComponents.MAP_POST_PROCESSING, MapPostProcessing.SCALE);
                this.broadcastChanges();

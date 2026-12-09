@@ -74,7 +74,7 @@ public class TagLoader<T> {
    }
 
    private Either<List<TagLoader.EntryWithSource>, List<T>> tryBuildTag(final TagEntry.Lookup<T> lookup, final List<TagLoader.EntryWithSource> entries) {
-      SequencedSet<T> values = new LinkedHashSet<T>();
+      SequencedSet<T> values = new LinkedHashSet<>();
       List<TagLoader.EntryWithSource> missingElements = new ArrayList<>();
 
       for (TagLoader.EntryWithSource entry : entries) {

@@ -28,8 +28,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.annotation.CheckReturnValue;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.NbtException;
 import net.minecraft.nbt.ReportedNbtException;
@@ -45,6 +43,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.output.CountingOutputStream;
 import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -113,30 +112,9 @@ public class FileDownload {
 
    @CheckReturnValue
    public static OptionalLong contentLength(final String downloadLink) {
-      try {
-         HttpClient client = createClient();
-
-         OptionalLong var3;
-         try {
-            HttpResponse<Void> response = client.send(createRequest(downloadLink).HEAD().build(), BodyHandlers.discarding());
-            var3 = response.headers().firstValueAsLong("Content-Length");
-         } catch (Throwable var5) {
-            if (client != null) {
-               try {
-                  client.close();
-               } catch (Throwable var4) {
-                  var5.addSuppressed(var4);
-               }
-            }
-
-            throw var5;
-         }
-
-         if (client != null) {
-            client.close();
-         }
-
-         return var3;
+      try (HttpClient client = createClient()) {
+         HttpResponse<Void> response = client.send(createRequest(downloadLink).HEAD().build(), BodyHandlers.discarding());
+         return response.headers().firstValueAsLong("Content-Length");
       } catch (Exception e) {
          LOGGER.error("Unable to get content length for download");
          return OptionalLong.empty();
@@ -151,16 +129,35 @@ public class FileDownload {
    ) {
       if (this.currentThread == null) {
          this.currentThread = new Thread(() -> {
-            HttpClient client = createClient();
-
-            label205: {
+            try (HttpClient client = createClient()) {
                try {
+                  this.tempFile = File.createTempFile("backup", ".tar.gz");
+                  this.download(downloadStatus, client, worldDownload.downloadLink(), this.tempFile);
+                  this.finishWorldDownload(worldName.trim(), this.tempFile, levelStorageSource, downloadStatus);
+               } catch (Exception e) {
+                  LOGGER.error("Caught exception while downloading world", e);
+                  this.error = true;
+               } finally {
+                  this.pendingRequest = null;
+                  if (this.tempFile != null) {
+                     this.tempFile.delete();
+                  }
+
+                  this.tempFile = null;
+               }
+
+               if (this.error) {
+                  return;
+               }
+
+               String resourcePackLink = worldDownload.resourcePackUrl();
+               if (!resourcePackLink.isEmpty() && !worldDownload.resourcePackHash().isEmpty()) {
                   try {
-                     this.tempFile = File.createTempFile("backup", ".tar.gz");
-                     this.download(downloadStatus, client, worldDownload.downloadLink(), this.tempFile);
-                     this.finishWorldDownload(worldName.trim(), this.tempFile, levelStorageSource, downloadStatus);
+                     this.tempFile = File.createTempFile("resources", ".tar.gz");
+                     this.download(downloadStatus, client, resourcePackLink, this.tempFile);
+                     this.finishResourcePackDownload(downloadStatus, this.tempFile, worldDownload);
                   } catch (Exception e) {
-                     LOGGER.error("Caught exception while downloading world", e);
+                     LOGGER.error("Caught exception while downloading resource pack", e);
                      this.error = true;
                   } finally {
                      this.pendingRequest = null;
@@ -170,52 +167,9 @@ public class FileDownload {
 
                      this.tempFile = null;
                   }
-
-                  if (this.error) {
-                     break label205;
-                  }
-
-                  String resourcePackLink = worldDownload.resourcePackUrl();
-                  if (!resourcePackLink.isEmpty() && !worldDownload.resourcePackHash().isEmpty()) {
-                     try {
-                        this.tempFile = File.createTempFile("resources", ".tar.gz");
-                        this.download(downloadStatus, client, resourcePackLink, this.tempFile);
-                        this.finishResourcePackDownload(downloadStatus, this.tempFile, worldDownload);
-                     } catch (Exception e) {
-                        LOGGER.error("Caught exception while downloading resource pack", e);
-                        this.error = true;
-                     } finally {
-                        this.pendingRequest = null;
-                        if (this.tempFile != null) {
-                           this.tempFile.delete();
-                        }
-
-                        this.tempFile = null;
-                     }
-                  }
-
-                  this.finished = true;
-               } catch (Throwable t$) {
-                  if (client != null) {
-                     try {
-                        client.close();
-                     } catch (Throwable x2) {
-                        t$.addSuppressed(x2);
-                     }
-                  }
-
-                  throw t$;
                }
 
-               if (client != null) {
-                  client.close();
-               }
-
-               return;
-            }
-
-            if (client != null) {
-               client.close();
+               this.finished = true;
             }
          }, "Realms world download");
          this.currentThread.setUncaughtExceptionHandler(new RealmsDefaultUncaughtExceptionHandler(LOGGER));
@@ -232,7 +186,7 @@ public class FileDownload {
       } catch (Error e) {
          throw e;
       } catch (Throwable e) {
-         LOGGER.error("Failed to download {}", url, e);
+         LOGGER.error("Failed to download file", e);
          this.error = true;
          return;
       }
@@ -294,7 +248,7 @@ public class FileDownload {
       Pattern namePattern = Pattern.compile(".*-([0-9]+)$");
       int number = 1;
 
-      for (char replacer : SharedConstants.ILLEGAL_FILE_CHARACTERS) {
+      for (char replacer : FileUtil.ILLEGAL_FILE_CHARACTERS) {
          name = name.replace(replacer, '_');
       }
 
@@ -429,7 +383,7 @@ public class FileDownload {
                this.error = true;
             }
          } catch (IOException e) {
-            LOGGER.error("Error copying resourcepack file: {}", e.getMessage());
+            LOGGER.error("Error copying resourcepack file", e);
             this.error = true;
          }
       }

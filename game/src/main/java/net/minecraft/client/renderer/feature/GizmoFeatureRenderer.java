@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.gizmos.TextGizmo;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -45,7 +44,7 @@ public class GizmoFeatureRenderer extends RenderTypeFeatureRenderer<GizmoFeature
             TextGizmo.Style style = text.style();
             this.poseStack.pushPose();
             this.poseStack.translate((float)(text.pos().x() - camX), (float)(text.pos().y() - camY), (float)(text.pos().z() - camZ));
-            this.poseStack.mulPose(camera.orientation);
+            this.poseStack.rotate(camera.orientation);
             this.poseStack.scale(style.scale() / 16.0F, -style.scale() / 16.0F, style.scale() / 16.0F);
             float fontX;
             if (style.adjustLeft().isEmpty()) {
@@ -72,7 +71,7 @@ public class GizmoFeatureRenderer extends RenderTypeFeatureRenderer<GizmoFeature
       final List<DrawableGizmoPrimitives.Line> lines, final CameraRenderState camera, final Matrix4fc modelViewMatrix, final boolean opaque
    ) {
       if (!lines.isEmpty()) {
-         VertexConsumer builder = this.getVertexBuilder(opaque ? RenderTypes.lines() : RenderTypes.linesTranslucent());
+         VertexConsumer builder = this.getVertexBuilder(opaque ? RenderTypes.lines() : RenderTypes.linesTranslucentNoDepthWrite());
          PoseStack.Pose pose = this.poseStack.last();
          Vector4f start = new Vector4f();
          Vector4f end = new Vector4f();
@@ -97,7 +96,7 @@ public class GizmoFeatureRenderer extends RenderTypeFeatureRenderer<GizmoFeature
                      continue;
                   }
 
-                  float intersection = Mth.clamp((-0.05F - startViewSpace.z) / denom, 0.0F, 1.0F);
+                  float intersection = Math.clamp((-0.05F - startViewSpace.z) / denom, 0.0F, 1.0F);
                   start.lerp(end, intersection, intersectionInWorld);
                   if (startIsBehindCamera) {
                      start.set(intersectionInWorld);

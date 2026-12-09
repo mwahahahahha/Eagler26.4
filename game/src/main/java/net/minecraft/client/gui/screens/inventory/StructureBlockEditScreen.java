@@ -285,18 +285,18 @@ public class StructureBlockEditScreen extends Screen {
       this.integrityEdit.setVisible(false);
       this.seedEdit.setVisible(false);
       this.dataEdit.setVisible(false);
-      this.saveButton.visible = false;
-      this.loadButton.visible = false;
-      this.detectButton.visible = false;
-      this.includeEntitiesButton.visible = false;
-      this.strictButton.visible = false;
-      this.mirrorButton.visible = false;
-      this.rot0Button.visible = false;
-      this.rot90Button.visible = false;
-      this.rot180Button.visible = false;
-      this.rot270Button.visible = false;
-      this.toggleAirButton.visible = false;
-      this.toggleBoundingBox.visible = false;
+      this.saveButton.setVisible(false);
+      this.loadButton.setVisible(false);
+      this.detectButton.setVisible(false);
+      this.includeEntitiesButton.setVisible(false);
+      this.strictButton.setVisible(false);
+      this.mirrorButton.setVisible(false);
+      this.rot0Button.setVisible(false);
+      this.rot90Button.setVisible(false);
+      this.rot180Button.setVisible(false);
+      this.rot270Button.setVisible(false);
+      this.toggleAirButton.setVisible(false);
+      this.toggleBoundingBox.setVisible(false);
       switch (mode) {
          case SAVE:
             this.nameEdit.setVisible(true);
@@ -306,11 +306,11 @@ public class StructureBlockEditScreen extends Screen {
             this.sizeXEdit.setVisible(true);
             this.sizeYEdit.setVisible(true);
             this.sizeZEdit.setVisible(true);
-            this.saveButton.visible = true;
-            this.detectButton.visible = true;
-            this.includeEntitiesButton.visible = true;
-            this.strictButton.visible = false;
-            this.toggleAirButton.visible = true;
+            this.saveButton.setVisible(true);
+            this.detectButton.setVisible(true);
+            this.includeEntitiesButton.setVisible(true);
+            this.strictButton.setVisible(false);
+            this.toggleAirButton.setVisible(true);
             break;
          case LOAD:
             this.nameEdit.setVisible(true);
@@ -319,15 +319,15 @@ public class StructureBlockEditScreen extends Screen {
             this.posZEdit.setVisible(true);
             this.integrityEdit.setVisible(true);
             this.seedEdit.setVisible(true);
-            this.loadButton.visible = true;
-            this.includeEntitiesButton.visible = true;
-            this.strictButton.visible = true;
-            this.mirrorButton.visible = true;
-            this.rot0Button.visible = true;
-            this.rot90Button.visible = true;
-            this.rot180Button.visible = true;
-            this.rot270Button.visible = true;
-            this.toggleBoundingBox.visible = true;
+            this.loadButton.setVisible(true);
+            this.includeEntitiesButton.setVisible(true);
+            this.strictButton.setVisible(true);
+            this.mirrorButton.setVisible(true);
+            this.rot0Button.setVisible(true);
+            this.rot90Button.setVisible(true);
+            this.rot180Button.setVisible(true);
+            this.rot270Button.setVisible(true);
+            this.toggleBoundingBox.setVisible(true);
             this.updateDirectionButtons();
             break;
          case CORNER:
@@ -413,51 +413,46 @@ public class StructureBlockEditScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       StructureMode mode = this.structure.getMode();
       graphics.centeredText(this.font, this.title, this.width / 2, 10, -1);
       if (mode != StructureMode.DATA) {
          graphics.text(this.font, NAME_LABEL, this.width / 2 - 153, 30, -6250336);
-         this.nameEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.nameEdit.extractRenderState(graphics);
       }
 
       if (mode == StructureMode.LOAD || mode == StructureMode.SAVE) {
          graphics.text(this.font, POSITION_LABEL, this.width / 2 - 153, 70, -6250336);
-         this.posXEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.posYEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.posZEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.posXEdit.extractRenderState(graphics);
+         this.posYEdit.extractRenderState(graphics);
+         this.posZEdit.extractRenderState(graphics);
          graphics.text(this.font, INCLUDE_ENTITIES_LABEL, this.width / 2 + 154 - this.font.width(INCLUDE_ENTITIES_LABEL), 150, -6250336);
       }
 
       if (mode == StructureMode.SAVE) {
          graphics.text(this.font, SIZE_LABEL, this.width / 2 - 153, 110, -6250336);
-         this.sizeXEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.sizeYEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.sizeZEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.sizeXEdit.extractRenderState(graphics);
+         this.sizeYEdit.extractRenderState(graphics);
+         this.sizeZEdit.extractRenderState(graphics);
          graphics.text(this.font, DETECT_SIZE_LABEL, this.width / 2 + 154 - this.font.width(DETECT_SIZE_LABEL), 110, -6250336);
          graphics.text(this.font, SHOW_AIR_LABEL, this.width / 2 + 154 - this.font.width(SHOW_AIR_LABEL), 70, -6250336);
       }
 
       if (mode == StructureMode.LOAD) {
          graphics.text(this.font, INTEGRITY_LABEL, this.width / 2 - 153, 110, -6250336);
-         this.integrityEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.seedEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.integrityEdit.extractRenderState(graphics);
+         this.seedEdit.extractRenderState(graphics);
          graphics.text(this.font, STRICT_LABEL, this.width / 2 + 154 - this.font.width(STRICT_LABEL), 110, -6250336);
          graphics.text(this.font, SHOW_BOUNDING_BOX_LABEL, this.width / 2 + 154 - this.font.width(SHOW_BOUNDING_BOX_LABEL), 70, -6250336);
       }
 
       if (mode == StructureMode.DATA) {
          graphics.text(this.font, CUSTOM_DATA_LABEL, this.width / 2 - 153, 110, -6250336);
-         this.dataEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.dataEdit.extractRenderState(graphics);
       }
 
       graphics.text(this.font, mode.getDisplayName(), this.width / 2 - 153, 174, -6250336);
-   }
-
-   @Override
-   public boolean isPauseScreen() {
-      return false;
    }
 
    @Override

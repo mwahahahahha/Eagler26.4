@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,14 +21,8 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class ChainBlock extends RotatedPillarBlock implements SimpleWaterloggedBlock {
-   public static final MapCodec<ChainBlock> CODEC = simpleCodec(ChainBlock::new);
    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
    private static final Map<Direction.Axis, VoxelShape> SHAPES = Shapes.rotateAllAxis(Block.cube(3.0, 3.0, 16.0));
-
-   @Override
-   public MapCodec<? extends ChainBlock> codec() {
-      return CODEC;
-   }
 
    public ChainBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -43,8 +36,8 @@ public class ChainBlock extends RotatedPillarBlock implements SimpleWaterloggedB
 
    @Override
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
-      boolean isWaterSource = replacedFluidState.is(Fluids.WATER);
+      FluidState replacedFluidState = context.getClickedFluidState();
+      boolean isWaterSource = replacedFluidState.isSourceOfType(Fluids.WATER);
       return super.getStateForPlacement(context).setValue(WATERLOGGED, isWaterSource);
    }
 
@@ -73,7 +66,7 @@ public class ChainBlock extends RotatedPillarBlock implements SimpleWaterloggedB
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override

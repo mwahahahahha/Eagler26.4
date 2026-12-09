@@ -19,8 +19,8 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.phases.DragonPhaseInstance;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
+import net.minecraft.world.level.dimension.end.EnderDragonFight;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.feature.EndPodiumFeature;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -48,8 +48,8 @@ public class EnderDragonRenderer extends EntityRenderer<EnderDragon, EnderDragon
       poseStack.pushPose();
       float yr = state.getHistoricalPos(7).yRot();
       float rot2 = (float)(state.getHistoricalPos(5).y() - state.getHistoricalPos(10).y());
-      poseStack.mulPose(Axis.YP.rotationDegrees(-yr));
-      poseStack.mulPose(Axis.XP.rotationDegrees(rot2 * 10.0F));
+      poseStack.rotateDegrees(Axis.YP, -yr);
+      poseStack.rotateDegrees(Axis.XP, rot2 * 10.0F);
       poseStack.translate(0.0F, 0.0F, 1.0F);
       poseStack.scale(-1.0F, -1.0F, 1.0F);
       poseStack.translate(0.0F, -1.501F, 0.0F);
@@ -57,13 +57,13 @@ public class EnderDragonRenderer extends EntityRenderer<EnderDragon, EnderDragon
       if (state.deathTime > 0.0F) {
          int color = ARGB.white(1.0F - state.deathTime / 200.0F);
          submitNodeCollector.submitModel(
-            this.model, state, poseStack, DYING_RENDER_TYPE, state.lightCoords, OverlayTexture.NO_OVERLAY, color, null, state.outlineColor, null
+            this.model, state, poseStack, DYING_RENDER_TYPE, state.lightCoords, OverlayTexture.NO_OVERLAY, color, null, state.outlineColor
          );
       } else {
-         submitNodeCollector.submitModel(this.model, state, poseStack, DRAGON_TEXTURE_LOCATION, state.lightCoords, overlayCoords, state.outlineColor, null);
+         submitNodeCollector.submitModel(this.model, state, poseStack, DRAGON_TEXTURE_LOCATION, state.lightCoords, overlayCoords, state.outlineColor);
       }
 
-      submitNodeCollector.submitModel(this.model, state, poseStack, EYES, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
+      submitNodeCollector.submitModel(this.model, state, poseStack, EYES, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
       if (state.deathTime > 0.0F) {
          float deathTime = state.deathTime / 200.0F;
          poseStack.pushPose();
@@ -146,8 +146,8 @@ public class EnderDragonRenderer extends EntityRenderer<EnderDragon, EnderDragon
       float length = Mth.sqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ);
       poseStack.pushPose();
       poseStack.translate(0.0F, 2.0F, 0.0F);
-      poseStack.mulPose(Axis.YP.rotation((float)(-Math.atan2(deltaZ, deltaX)) - (float) (Math.PI / 2)));
-      poseStack.mulPose(Axis.XP.rotation((float)(-Math.atan2(horizontalLength, deltaY)) - (float) (Math.PI / 2)));
+      poseStack.rotate(Axis.YP, (float)(-Math.atan2(deltaZ, deltaX)) - (float) (Math.PI / 2));
+      poseStack.rotate(Axis.XP, (float)(-Math.atan2(horizontalLength, deltaY)) - (float) (Math.PI / 2));
       float v0 = 0.0F - timeInTicks * 0.01F;
       float v1 = length / 32.0F - timeInTicks * 0.01F;
       submitNodeCollector.submitCustomGeometry(
@@ -216,7 +216,7 @@ public class EnderDragonRenderer extends EntityRenderer<EnderDragon, EnderDragon
       DragonPhaseInstance phase = entity.getPhaseManager().getCurrentPhase();
       state.isLandingOrTakingOff = phase == EnderDragonPhase.LANDING || phase == EnderDragonPhase.TAKEOFF;
       state.isSitting = phase.isSitting();
-      BlockPos egg = entity.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, EndPodiumFeature.getLocation(entity.getFightOrigin()));
+      BlockPos egg = entity.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, EnderDragonFight.getPodiumLocation(entity.getFightOrigin()));
       state.distanceToEgg = egg.distToCenterSqr(entity.position());
       state.partialTicks = entity.isDeadOrDying() ? 0.0F : partialTicks;
       state.flightHistory.copyFrom(entity.flightHistory);

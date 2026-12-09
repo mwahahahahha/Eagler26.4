@@ -216,7 +216,7 @@ public enum TrialSpawnerState implements StringRepresentable {
       if (eligibleEntities.isEmpty()) {
          return null;
       } else {
-         return eligibleEntities.size() == 1 ? (Entity)eligibleEntities.getFirst() : Util.getRandom(eligibleEntities, random);
+         return eligibleEntities.size() == 1 ? eligibleEntities.getFirst() : Util.getRandom(eligibleEntities, random);
       }
    }
 

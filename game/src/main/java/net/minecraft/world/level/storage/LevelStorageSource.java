@@ -1,6 +1,5 @@
 package net.minecraft.world.level.storage;
 
-import com.google.common.collect.Maps;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
@@ -23,6 +22,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +31,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,10 +40,9 @@ import java.util.zip.ZipOutputStream;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.ReportedException;
-import net.minecraft.SharedConstants;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtException;
@@ -84,7 +82,6 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.level.validation.ContentValidationException;
 import net.minecraft.world.level.validation.DirectoryValidator;
-import net.minecraft.world.level.validation.ForbiddenSymlinkInfo;
 import net.minecraft.world.level.validation.PathAllowList;
 import org.apache.commons.io.function.IORunnable;
 import org.jspecify.annotations.Nullable;
@@ -101,8 +98,6 @@ public class LevelStorageSource {
    private final Path backupDir;
    private final DataFixer fixerUpper;
    private final DirectoryValidator worldDirValidator;
-   private final Set<String> loggedCorruptHostedSummaries = ConcurrentHashMap.newKeySet();
-   private final Set<String> loggedHostedSummaryDfuFallbacks = ConcurrentHashMap.newKeySet();
 
    public LevelStorageSource(final Path baseDir, final Path backupDir, final DirectoryValidator worldDirValidator, final DataFixer fixerUpper) {
       this.fixerUpper = fixerUpper;
@@ -173,21 +168,20 @@ public class LevelStorageSource {
    }
 
    public static <T extends SavedData> DataResult<T> readExistingSavedData(
-      final LevelStorageSource.LevelStorageAccess access, final HolderLookup.Provider registryAccess, final SavedDataType<T> savedDataType
+      final LevelStorageSource.LevelStorageAccess access, final HolderGetter.Provider registryAccess, final SavedDataType<T> savedDataType
    ) {
       Path dataLocation = savedDataType.id().withSuffix(".dat").resolveAgainst(access.getLevelPath(LevelResource.DATA));
 
       CompoundTag fileContents;
       try {
-         // Eagler: global saved data lives on the VFS in hosted mode
-         fileContents = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-            ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.readSavedDataTag(access.getLevelId(), savedDataType.id())
-            : NbtIo.readCompressed(dataLocation, NbtAccounter.unlimitedHeap());
+         fileContents = NbtIo.readCompressed(dataLocation, NbtAccounter.unlimitedHeap());
       } catch (IOException e) {
          return DataResult.error(e::getMessage);
       }
 
-      return savedDataType.codec().parse(RegistryOps.create(NbtOps.INSTANCE, registryAccess), fileContents.getCompoundOrEmpty("data"));
+      int dataVersion = NbtUtils.getDataVersion(fileContents, 1343);
+      CompoundTag fixedContents = savedDataType.dataFixType().updateToCurrentVersion(DataFixers.getDataFixer(), fileContents, dataVersion);
+      return savedDataType.codec().parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), fixedContents.getCompoundOrEmpty("data"));
    }
 
    public static void writeGameRules(final WorldData worldData, final Path worldFolder, final GameRules gameRules) throws IOException {
@@ -195,8 +189,8 @@ public class LevelStorageSource {
       writeSavedData(worldFolder, NbtOps.INSTANCE, GameRuleMap.TYPE, codec, gameRules);
    }
 
-   public static void writeWorldGenSettings(final RegistryAccess registryAccess, final Path worldFolder, final WorldGenSettings worldGenSettings) throws IOException {
-      RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registryAccess);
+   public static void writeWorldGenSettings(final HolderGetter.Provider registryAccess, final Path worldFolder, final WorldGenSettings worldGenSettings) throws IOException {
+      RegistryOps<Tag> ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
       writeSavedData(worldFolder, ops, WorldGenSettings.TYPE, WorldGenSettings.CODEC, worldGenSettings);
    }
 
@@ -205,19 +199,6 @@ public class LevelStorageSource {
       CompoundTag fullTag = new CompoundTag();
       fullTag.put("data", encoded);
       NbtUtils.addCurrentDataVersion(fullTag);
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: global saved data lives on the VFS in hosted mode — mirror of the hosted read
-         // in readExistingSavedData (EaglerVFSWorldStorage.readSavedDataTag by levelId). Without
-         // this the vanilla writer's real-filesystem path silently no-ops on the browser VFS, so
-         // writeWorldGenSettings/writeGameRules never persist and a worker re-reading a fresh world
-         // finds no world_gen_settings.dat -> "Overworld settings missing". worldFolder is
-         // <baseDir>/<levelId>, and the hosted store keys by levelId (= the folder name).
-         String levelId = worldFolder.getFileName().toString();
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.writeSavedData(
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.getGlobalSavedDataPath(levelId),
-            type.id(), fullTag);
-         return;
-      }
       Path path = type.id().withSuffix(".dat").resolveAgainst(worldFolder.resolve("data"));
       FileUtil.createDirectoriesSafe(path.getParent());
       NbtIo.writeCompressed(fullTag, path);
@@ -228,23 +209,6 @@ public class LevelStorageSource {
    }
 
    public LevelStorageSource.LevelCandidates findLevelCandidates() throws LevelStorageException {
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: worlds_list.txt on the VFS is the world list in hosted mode
-         List<LevelStorageSource.LevelDirectory> eaglerCandidates = new ArrayList<>();
-
-         for (String eaglerLevelId : net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.getWorldsList()) {
-            try {
-               if (net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.hasLevelData(eaglerLevelId)) {
-                  eaglerCandidates.add(new LevelStorageSource.LevelDirectory(this.baseDir.resolve(eaglerLevelId)));
-               }
-            } catch (InvalidPathException e) {
-               LOGGER.warn("Skipping listed world with unrepresentable name: {}", eaglerLevelId);
-            }
-         }
-
-         return new LevelStorageSource.LevelCandidates(eaglerCandidates);
-      }
-
       if (!Files.exists(this.baseDir)) {
          try {
             Files.createDirectory(this.baseDir);
@@ -273,10 +237,7 @@ public class LevelStorageSource {
          futures.add(CompletableFuture.supplyAsync(() -> {
             boolean locked;
             try {
-               // Eagler: session locks are the in-process guard in hosted mode
-               locked = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-                  ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.isLevelLocked(level.directoryName())
-                  : DirectoryLock.isLocked(level.path());
+               locked = DirectoryLock.isLocked(level.path());
             } catch (Exception e) {
                LOGGER.warn("Failed to read {} lock", level.path(), e);
                return null;
@@ -287,7 +248,7 @@ public class LevelStorageSource {
             } catch (OutOfMemoryError e) {
                MemoryReserve.release();
                String detailedMessage = "Ran out of memory trying to read summary of world folder \"" + level.directoryName() + "\"";
-               LOGGER.error(LogUtils.FATAL_MARKER, detailedMessage);
+               LOGGER.error(LogUtils.FATAL_MARKER, "{}", detailedMessage);
                OutOfMemoryError detailedException = new OutOfMemoryError("Ran out of memory reading level data");
                detailedException.initCause(e);
                CrashReport crashReport = CrashReport.forThrowable(detailedException, detailedMessage);
@@ -319,97 +280,26 @@ public class LevelStorageSource {
 
    private LevelSummary readLevelSummary(final LevelStorageSource.LevelDirectory level, final boolean locked) {
       Path dataFile = level.dataFile();
-      // Eagler: hosted worlds read level.dat from the VFS (no symlinks there)
-      boolean eaglerHosted = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive();
-      boolean hasData = eaglerHosted
-         ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.hasLevelDat(level.directoryName(), false)
-            || net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.hasLevelDat(level.directoryName(), true)
-         : Files.exists(dataFile);
-      if (hasData) {
-         if (eaglerHosted) {
-            Exception currentFailure = null;
-
-            for (boolean fallback : new boolean[]{false, true}) {
-               if (!net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.hasLevelDat(level.directoryName(), fallback)) {
-                  continue;
-               }
-
-               try {
-                  Tag lightweightData = readLightweightDataEagler(level.directoryName(), fallback);
-                  LevelSummary summary = this.decodeLevelSummary(lightweightData, level, locked);
-                  if (summary != null) {
-                     this.loggedCorruptHostedSummaries.remove(level.directoryName());
-                     if (fallback && currentFailure != null) {
-                        LOGGER.warn("Recovered world summary for '{}' from level.dat_old", level.directoryName());
-                     }
-                     return summary;
-                  }
-               } catch (Exception exception) {
-                  if (currentFailure == null) {
-                     currentFailure = exception;
-                  }
-               }
-            }
-
-            if (this.loggedCorruptHostedSummaries.add(level.directoryName())) {
-               LOGGER.error("Exception reading ./saves/{}/level.dat (level.dat_old was also unavailable or invalid)", level.directoryName(), currentFailure);
-            }
-            return new LevelSummary.CorruptedLevelSummary(level.directoryName(), level.iconFile(), -1L);
-         }
-
+      if (Files.exists(dataFile)) {
          try {
-            if (Files.isSymbolicLink(dataFile)) {
-               List<ForbiddenSymlinkInfo> issues = this.worldDirValidator.validateSymlink(dataFile);
-               if (!issues.isEmpty()) {
-                  LOGGER.warn("{}", ContentValidationException.getMessage(dataFile, issues));
-                  return new LevelSummary.SymlinkLevelSummary(level.directoryName(), level.iconFile());
-               }
-            }
-
-            LevelSummary summary = this.decodeLevelSummary(readLightweightData(dataFile), level, locked);
-            if (summary != null) {
-               return summary;
+            this.worldDirValidator.validateAndResolveLink(dataFile);
+            if (readLightweightData(dataFile) instanceof CompoundTag root) {
+               CompoundTag tag = root.getCompoundOrEmpty("Data");
+               int dataVersion = NbtUtils.getDataVersion(tag);
+               Dynamic<?> updated = DataFixTypes.LEVEL_SUMMARY.updateToCurrentVersion(this.fixerUpper, new Dynamic(NbtOps.INSTANCE, tag), dataVersion);
+               return this.makeLevelSummary(updated, level, locked, dataVersion);
             }
 
             LOGGER.warn("Invalid root tag in {}", dataFile);
+         } catch (ContentValidationException e) {
+            LOGGER.warn("{}", e.getMessage());
+            return new LevelSummary.SymlinkLevelSummary(level.directoryName(), level.iconFile());
          } catch (Exception e) {
             LOGGER.error("Exception reading {}", dataFile, e);
          }
       }
 
-      return new LevelSummary.CorruptedLevelSummary(level.directoryName(), level.iconFile(), eaglerHosted ? -1L : getFileModificationTime(level));
-   }
-
-   private @Nullable LevelSummary decodeLevelSummary(
-      final @Nullable Tag lightweightData, final LevelStorageSource.LevelDirectory level, final boolean locked
-   ) {
-      if (lightweightData instanceof CompoundTag root) {
-         CompoundTag tag = root.getCompoundOrEmpty("Data");
-         int dataVersion = NbtUtils.getDataVersion(tag);
-         Dynamic<?> updated = this.updateLevelSummaryForWeb(new Dynamic(NbtOps.INSTANCE, tag), dataVersion, level.directoryName());
-         return this.makeLevelSummary(updated, level, locked, dataVersion);
-      }
-      return null;
-   }
-
-   private Dynamic<?> updateLevelSummaryForWeb(final Dynamic<?> data, final int dataVersion, final String levelId) {
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-         && dataVersion == SharedConstants.getCurrentVersion().dataVersion().version()) {
-         return data;
-      }
-
-      try {
-         return DataFixTypes.LEVEL_SUMMARY.updateToCurrentVersion(this.fixerUpper, data, dataVersion);
-      } catch (IllegalArgumentException exception) {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-            && exception.getMessage() != null && exception.getMessage().contains("TypeToken isn't parameterized")) {
-            if (this.loggedHostedSummaryDfuFallbacks.add(levelId)) {
-               LOGGER.warn("Using unmodified summary metadata for old world '{}' because browser DFU reflection is unavailable", levelId);
-            }
-            return data;
-         }
-         throw exception;
-      }
+      return new LevelSummary.CorruptedLevelSummary(level.directoryName(), level.iconFile(), getFileModificationTime(level));
    }
 
    private static long getFileModificationTime(final LevelStorageSource.LevelDirectory level) {
@@ -462,17 +352,6 @@ public class LevelStorageSource {
       return parser.getResult();
    }
 
-   // Eagler: readLightweightData against the VFS level.dat blob (hosted mode)
-   private static @Nullable Tag readLightweightDataEagler(final String levelId) throws IOException {
-      return readLightweightDataEagler(levelId, false);
-   }
-
-   private static @Nullable Tag readLightweightDataEagler(final String levelId, final boolean fallback) throws IOException {
-      SkipFields parser = new SkipFields(new FieldSelector("Data", CompoundTag.TYPE, "Player"), new FieldSelector("Data", CompoundTag.TYPE, "WorldGenSettings"));
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.parseLevelDat(levelId, fallback, parser);
-      return parser.getResult();
-   }
-
    public boolean isNewLevelIdAcceptable(final String levelId) {
       try {
          Path fullPath = this.getLevelPath(levelId);
@@ -485,11 +364,6 @@ public class LevelStorageSource {
    }
 
    public boolean levelExists(final String levelId) {
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: check the VFS worlds list + level data blobs
-         return net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.worldExists(levelId);
-      }
-
       try {
          return Files.isDirectory(this.getLevelPath(levelId));
       } catch (InvalidPathException e) {
@@ -511,17 +385,8 @@ public class LevelStorageSource {
 
    public LevelStorageSource.LevelStorageAccess validateAndCreateAccess(final String levelId) throws IOException, ContentValidationException {
       Path levelPath = this.getLevelPath(levelId);
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: no symlinks on the VFS, skip the real-FS directory walk
-         return new LevelStorageSource.LevelStorageAccess(levelId, levelPath);
-      }
-
-      List<ForbiddenSymlinkInfo> validationResults = this.worldDirValidator.validateDirectory(levelPath, true);
-      if (!validationResults.isEmpty()) {
-         throw new ContentValidationException(levelPath, validationResults);
-      } else {
-         return new LevelStorageSource.LevelStorageAccess(levelId, levelPath);
-      }
+      this.worldDirValidator.validateDirectory(levelPath, true);
+      return new LevelStorageSource.LevelStorageAccess(levelId, levelPath);
    }
 
    public LevelStorageSource.LevelStorageAccess createAccess(final String levelId) throws IOException {
@@ -582,7 +447,7 @@ public class LevelStorageSource {
       private DirectoryLock lock;
       private final LevelStorageSource.LevelDirectory levelDirectory;
       private final String levelId;
-      private final Map<LevelResource, Path> resources = Maps.newHashMap();
+      private final Map<LevelResource, Path> resources = new HashMap<>();
 
       private LevelStorageAccess(final String levelId, final Path path) throws IOException {
          this.levelId = levelId;
@@ -591,12 +456,6 @@ public class LevelStorageSource {
       }
 
       private void createLock() throws IOException {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: session.lock has no VFS analog; use the in-process guard
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.lockLevel(this.levelId);
-            return;
-         }
-
          this.lock = DirectoryLock.create(this.levelDirectory.path);
       }
 
@@ -611,11 +470,6 @@ public class LevelStorageSource {
       }
 
       public long estimateDiskSpace() {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: no quota API on the VFS, report unlimited space
-            return Long.MAX_VALUE;
-         }
-
          try {
             return Files.getFileStore(this.levelDirectory.path).getUsableSpace();
          } catch (Exception ignored) {
@@ -656,14 +510,6 @@ public class LevelStorageSource {
       }
 
       private void checkLock() {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            if (!net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.isLevelLocked(this.levelId)) {
-               throw new IllegalStateException("Lock is no longer valid");
-            }
-
-            return;
-         }
-
          if (!this.lock.isValid()) {
             throw new IllegalStateException("Lock is no longer valid");
          }
@@ -690,7 +536,7 @@ public class LevelStorageSource {
       public LevelSummary fixAndGetSummaryFromTag(final Dynamic<?> dataTag) {
          this.checkLock();
          int dataVersion = NbtUtils.getDataVersion(dataTag);
-         Dynamic<?> dataTagFixed = LevelStorageSource.this.updateLevelSummaryForWeb(dataTag, dataVersion, this.levelId);
+         Dynamic<?> dataTagFixed = DataFixTypes.LEVEL_SUMMARY.updateToCurrentVersion(LevelStorageSource.this.fixerUpper, dataTag, dataVersion);
          return LevelStorageSource.this.makeLevelSummary(dataTagFixed, this.levelDirectory, false, dataVersion);
       }
 
@@ -710,12 +556,6 @@ public class LevelStorageSource {
 
       public Dynamic<?> getUnfixedDataTag(final boolean useFallback) throws IOException {
          this.checkLock();
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: level.dat is a gzip NBT blob on the VFS in hosted mode
-            CompoundTag eaglerRoot = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.readLevelDat(this.levelId, useFallback);
-            return new Dynamic(NbtOps.INSTANCE, eaglerRoot.getCompoundOrEmpty("Data"));
-         }
-
          Path dataFile = this.getDataFile(useFallback);
          CompoundTag root = LevelStorageSource.readLevelDataTagRaw(dataFile);
          return new Dynamic(NbtOps.INSTANCE, root.getCompoundOrEmpty("Data"));
@@ -744,18 +584,6 @@ public class LevelStorageSource {
       }
 
       private void saveLevelData(final CompoundTag root) {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: blob write with .dat_old rotation; also keeps the world in
-            // worlds_list.txt (a fresh world becomes real on its first save)
-            try {
-               net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.writeLevelDat(this.levelId, root);
-            } catch (Exception e) {
-               LevelStorageSource.LOGGER.error("Failed to save level {}", this.levelId, e);
-            }
-
-            return;
-         }
-
          Path worldDir = this.levelDirectory.path();
 
          try {
@@ -770,25 +598,11 @@ public class LevelStorageSource {
       }
 
       public Optional<Path> getIconFile() {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: name-only path; the icon blob itself lives on the VFS
-            return !net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.isLevelLocked(this.levelId)
-               ? Optional.empty()
-               : Optional.of(this.levelDirectory.iconFile());
-         }
-
          return !this.lock.isValid() ? Optional.empty() : Optional.of(this.levelDirectory.iconFile());
       }
 
       public void deleteLevel() throws IOException {
          this.checkLock();
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: purge every blob under worlds/<id>/ and drop the list entry
-            LevelStorageSource.LOGGER.info("Deleting level {}", this.levelId);
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.deleteWorld(this.levelId);
-            return;
-         }
-
          final Path lockPath = this.levelDirectory.lockFile();
          LevelStorageSource.LOGGER.info("Deleting level {}", this.levelId);
 
@@ -849,24 +663,13 @@ public class LevelStorageSource {
 
       private void modifyLevelDataWithoutDatafix(final Consumer<CompoundTag> updater) throws IOException {
          this.checkLock();
-         // Eagler: read from the VFS blob in hosted mode; the save path is gated too
-         CompoundTag root = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-            ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.readLevelDat(this.levelId, false)
-            : LevelStorageSource.readLevelDataTagRaw(this.levelDirectory.dataFile());
+         CompoundTag root = LevelStorageSource.readLevelDataTagRaw(this.levelDirectory.dataFile());
          updater.accept(root.getCompoundOrEmpty("Data"));
          this.saveLevelData(root);
       }
 
       public long makeWorldBackup() throws IOException {
          this.checkLock();
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: a .zip backup needs a real-FS walk the VFS can't do; instead take a real
-            // in-VFS folder-copy backup (the 1.8 duplicateWorld primitive) to backups/<id>/<ts>/,
-            // restorable without a download. (The user-facing "Make Backup" button additionally
-            // offers an EPK download via EditWorldScreen.eaglerMakeEpkBackupAndShowToast.)
-            return net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.backupWorld(this.levelId);
-         }
-
          String zipFilePrefix = FileNameDateFormatter.FORMATTER.format(ZonedDateTime.now()) + "_" + this.levelId;
          Path root = LevelStorageSource.this.getBackupPath();
 
@@ -900,40 +703,21 @@ public class LevelStorageSource {
       }
 
       public boolean hasWorldData() {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            return net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.hasLevelData(this.levelId);
-         }
-
          return Files.exists(this.levelDirectory.dataFile()) || Files.exists(this.levelDirectory.oldDataFile());
       }
 
       @Override
       public void close() throws IOException {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: release the in-process session guard (idempotent)
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.unlockLevel(this.levelId);
-            return;
-         }
-
          this.lock.close();
       }
 
       public boolean restoreLevelDataFromOld() {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            return net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.restoreLevelDatFromOld(this.levelId);
-         }
-
          return Util.safeReplaceOrMoveFile(
             this.levelDirectory.dataFile(), this.levelDirectory.oldDataFile(), this.levelDirectory.corruptedDataFile(ZonedDateTime.now()), true
          );
       }
 
       public @Nullable Instant getFileModificationTime(final boolean fallback) {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: the VFS keeps no modification times
-            return null;
-         }
-
          return LevelStorageSource.getFileModificationTime(this.getDataFile(fallback));
       }
    }

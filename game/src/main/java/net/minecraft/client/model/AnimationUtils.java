@@ -5,7 +5,6 @@ import net.minecraft.client.renderer.entity.state.UndeadRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.SwingAnimationType;
 
 public class AnimationUtils {
    public static void animateCrossbowHold(final ModelPart rightArm, final ModelPart leftArm, final ModelPart head, final boolean holdingInRightArm) {
@@ -25,7 +24,7 @@ public class AnimationUtils {
       holdingArm.yRot = holdingInRightArm ? -0.8F : 0.8F;
       holdingArm.xRot = -0.97079635F;
       pullingArm.xRot = holdingArm.xRot;
-      float useTicks = Mth.clamp(ticksUsingItem, 0.0F, maxCrossbowChargeDuration);
+      float useTicks = Math.clamp(ticksUsingItem, 0.0F, maxCrossbowChargeDuration);
       float lerpAlpha = useTicks / maxCrossbowChargeDuration;
       pullingArm.yRot = Mth.lerp(lerpAlpha, 0.4F, 0.85F) * (holdingInRightArm ? 1 : -1);
       pullingArm.xRot = Mth.lerp(lerpAlpha, pullingArm.xRot, (float) (-Math.PI / 2));
@@ -68,28 +67,25 @@ public class AnimationUtils {
    public static <T extends UndeadRenderState> void animateZombieArms(
       final ModelPart leftArm, final ModelPart rightArm, final boolean aggressive, final T state
    ) {
-      boolean animateAttack = state.swingAnimationType != SwingAnimationType.STAB;
-      if (animateAttack) {
+      boolean usingSpear = state.rightArmPose == HumanoidModel.ArmPose.SPEAR || state.leftArmPose == HumanoidModel.ArmPose.SPEAR;
+      if (!usingSpear) {
          boolean raiseArms = !state.isBaby || state.getMainHandItemStack() == ItemStack.EMPTY;
          float armDrop = raiseArms ? (float) -Math.PI / (aggressive ? 1.5F : 2.25F) : 0.0F;
-         animateAttackArms(leftArm, rightArm, state.attackTime, raiseArms, armDrop);
+         float attackYRotModifier = (raiseArms ? 1.0F : -1.0F) * Mth.sin(state.swingAnimation * (float) Math.PI);
+         float attackXRotModifier = Mth.sin((1.0F - (1.0F - state.swingAnimation) * (1.0F - state.swingAnimation)) * (float) Math.PI);
+         float xRot = armDrop + attackYRotModifier * 1.2F - attackXRotModifier * 0.4F;
+         float yRot = 0.1F - attackYRotModifier * 0.6F;
+         if (state.rightArmPose != HumanoidModel.ArmPose.THROW_TRIDENT) {
+            rightArm.xRot = xRot;
+            rightArm.yRot = raiseArms ? -yRot : yRot;
+            rightArm.zRot = 0.0F;
+         }
+
+         if (state.leftArmPose != HumanoidModel.ArmPose.THROW_TRIDENT) {
+            leftArm.xRot = xRot;
+            leftArm.yRot = raiseArms ? yRot : -yRot;
+            leftArm.zRot = 0.0F;
+         }
       }
-
-      bobArms(rightArm, leftArm, state.ageInTicks);
-   }
-
-   private static void animateAttackArms(
-      final ModelPart leftArm, final ModelPart rightArm, final float attackTime, final boolean negateArmRotation, final float armDrop
-   ) {
-      float attackYRotModifier = (negateArmRotation ? 1.0F : -1.0F) * Mth.sin(attackTime * (float) Math.PI);
-      float attackXRotModifier = Mth.sin((1.0F - (1.0F - attackTime) * (1.0F - attackTime)) * (float) Math.PI);
-      float xRot = armDrop + attackYRotModifier * 1.2F - attackXRotModifier * 0.4F;
-      float yRot = 0.1F - attackYRotModifier * 0.6F;
-      rightArm.xRot = xRot;
-      rightArm.yRot = negateArmRotation ? -yRot : yRot;
-      rightArm.zRot = 0.0F;
-      leftArm.xRot = xRot;
-      leftArm.yRot = negateArmRotation ? yRot : -yRot;
-      leftArm.zRot = 0.0F;
    }
 }

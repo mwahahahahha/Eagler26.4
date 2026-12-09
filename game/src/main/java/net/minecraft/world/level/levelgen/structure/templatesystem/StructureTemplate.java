@@ -1,8 +1,8 @@
 package net.minecraft.world.level.levelgen.structure.templatesystem;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
+import com.google.common.base.Supplier;
+import com.google.common.base.Suppliers;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -29,6 +30,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.RandomizableContainer;
@@ -66,6 +68,7 @@ import org.slf4j.Logger;
 
 public class StructureTemplate {
    private static final Logger LOGGER = LogUtils.getLogger();
+   public static final StructureTemplate EMPTY = new StructureTemplate();
    public static final String PALETTE_TAG = "palette";
    public static final String PALETTE_LIST_TAG = "palettes";
    public static final String ENTITIES_TAG = "entities";
@@ -77,29 +80,42 @@ public class StructureTemplate {
    public static final String ENTITY_TAG_BLOCKPOS = "blockPos";
    public static final String ENTITY_TAG_NBT = "nbt";
    public static final String SIZE_TAG = "size";
-   private final List<StructureTemplate.Palette> palettes = Lists.newArrayList();
-   private final List<StructureTemplate.StructureEntityInfo> entityInfoList = Lists.newArrayList();
+   private final List<StructureTemplate.Palette> palettes = new ArrayList<>();
+   private final List<StructureTemplate.StructureEntityInfo> entityInfoList = new ArrayList<>();
    private Vec3i size = Vec3i.ZERO;
    private String author = "?";
 
-   public Vec3i getSize() {
-      return this.size;
+   private StructureTemplate() {
    }
 
-   public void setAuthor(final String author) {
-      this.author = author;
+   public Vec3i getSize() {
+      return this.size;
    }
 
    public String getAuthor() {
       return this.author;
    }
 
-   public void fillFromWorld(final Level level, final BlockPos position, final Vec3i size, final boolean inludeEntities, final List<Block> ignoreBlocks) {
+   public static StructureTemplate createFromWorld(
+      final ServerLevel level,
+      final BlockPos pos,
+      final Vec3i structureSize,
+      final String author,
+      final boolean includeEntities,
+      final List<Block> ignoreBlocks
+   ) {
+      StructureTemplate template = new StructureTemplate();
+      template.fillFromWorld(level, pos, structureSize, includeEntities, ignoreBlocks);
+      template.author = author;
+      return template;
+   }
+
+   private void fillFromWorld(final Level level, final BlockPos position, final Vec3i size, final boolean includeEntities, final List<Block> ignoreBlocks) {
       if (size.getX() >= 1 && size.getY() >= 1 && size.getZ() >= 1) {
          BlockPos corner2 = position.offset(size).offset(-1, -1, -1);
-         List<StructureTemplate.StructureBlockInfo> fullBlockList = Lists.newArrayList();
-         List<StructureTemplate.StructureBlockInfo> blockEntitiesList = Lists.newArrayList();
-         List<StructureTemplate.StructureBlockInfo> otherBlocksList = Lists.newArrayList();
+         List<StructureTemplate.StructureBlockInfo> fullBlockList = new ArrayList<>();
+         List<StructureTemplate.StructureBlockInfo> blockEntitiesList = new ArrayList<>();
+         List<StructureTemplate.StructureBlockInfo> otherBlocksList = new ArrayList<>();
          BlockPos minCorner = new BlockPos(
             Math.min(position.getX(), corner2.getX()), Math.min(position.getY(), corner2.getY()), Math.min(position.getZ(), corner2.getZ())
          );
@@ -109,28 +125,24 @@ public class StructureTemplate {
          this.size = size;
 
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(LOGGER)) {
-            for (BlockPos pos : BlockPos.betweenClosed(minCorner, maxCorner)) {
+            level.findBlocksIn(minCorner, maxCorner).filterState(state -> !ignoreBlocks.contains(state.getBlock())).forEach((pos, state) -> {
                BlockPos relativePos = pos.subtract(minCorner);
-               BlockState blockState = level.getBlockState(pos);
-               if (!ignoreBlocks.stream().anyMatch(blockState::is)) {
-                  BlockEntity blockEntity = level.getBlockEntity(pos);
-                  StructureTemplate.StructureBlockInfo info;
-                  if (blockEntity != null) {
-                     TagValueOutput output = TagValueOutput.createWithContext(reporter, level.registryAccess());
-                     blockEntity.saveWithId(output);
-                     info = new StructureTemplate.StructureBlockInfo(relativePos, blockState, output.buildResult());
-                  } else {
-                     info = new StructureTemplate.StructureBlockInfo(relativePos, blockState, null);
-                  }
-
-                  addToLists(info, fullBlockList, blockEntitiesList, otherBlocksList);
+               BlockEntity blockEntity = level.getBlockEntity(pos);
+               StructureTemplate.StructureBlockInfo info;
+               if (blockEntity != null) {
+                  TagValueOutput output = TagValueOutput.createWithContext(reporter, level.registryAccess());
+                  blockEntity.saveWithId(output);
+                  info = new StructureTemplate.StructureBlockInfo(relativePos, state, output.buildResult());
+               } else {
+                  info = new StructureTemplate.StructureBlockInfo(relativePos, state, null);
                }
-            }
 
+               addToLists(info, fullBlockList, blockEntitiesList, otherBlocksList);
+            });
             List<StructureTemplate.StructureBlockInfo> blockInfoList = buildInfoList(fullBlockList, blockEntitiesList, otherBlocksList);
             this.palettes.clear();
             this.palettes.add(new StructureTemplate.Palette(blockInfoList));
-            if (inludeEntities) {
+            if (includeEntities) {
                this.fillEntityList(level, minCorner, maxCorner, reporter);
             } else {
                this.entityInfoList.clear();
@@ -165,7 +177,7 @@ public class StructureTemplate {
       fullBlockList.sort(comparator);
       otherBlocksList.sort(comparator);
       blockEntitiesList.sort(comparator);
-      List<StructureTemplate.StructureBlockInfo> blockInfoList = Lists.newArrayList();
+      List<StructureTemplate.StructureBlockInfo> blockInfoList = new ArrayList<>();
       blockInfoList.addAll(fullBlockList);
       blockInfoList.addAll(otherBlocksList);
       blockInfoList.addAll(blockEntitiesList);
@@ -205,14 +217,7 @@ public class StructureTemplate {
       List<StructureTemplate.JigsawBlockInfo> result = new ArrayList<>(jigsaws.size());
 
       for (StructureTemplate.JigsawBlockInfo jigsaw : jigsaws) {
-         StructureTemplate.StructureBlockInfo blockInfo = jigsaw.info;
-         result.add(
-            jigsaw.withInfo(
-               new StructureTemplate.StructureBlockInfo(
-                  calculateRelativePosition(settings, blockInfo.pos()).offset(position), blockInfo.state.rotate(settings.getRotation()), blockInfo.nbt
-               )
-            )
-         );
+         result.add(jigsaw.withInfo(calculateRelativePosition(settings, jigsaw.pos).offset(position), jigsaw.state.rotate(settings.getRotation())));
       }
 
       return result;
@@ -267,9 +272,9 @@ public class StructureTemplate {
          && this.size.getY() >= 1
          && this.size.getZ() >= 1) {
          BoundingBox boundingBox = settings.getBoundingBox();
-         List<BlockPos> toFill = Lists.newArrayListWithCapacity(settings.shouldApplyWaterlogging() ? blockInfoList.size() : 0);
-         List<BlockPos> lockedFluids = Lists.newArrayListWithCapacity(settings.shouldApplyWaterlogging() ? blockInfoList.size() : 0);
-         List<Pair<BlockPos, CompoundTag>> placed = Lists.newArrayListWithCapacity(blockInfoList.size());
+         List<BlockPos> toFill = new ArrayList<>(settings.shouldApplyWaterlogging() ? blockInfoList.size() : 0);
+         List<BlockPos> lockedFluids = new ArrayList<>(settings.shouldApplyWaterlogging() ? blockInfoList.size() : 0);
+         List<Pair<BlockPos, CompoundTag>> placed = new ArrayList<>(blockInfoList.size());
          int minX = Integer.MAX_VALUE;
          int minY = Integer.MAX_VALUE;
          int minZ = Integer.MAX_VALUE;
@@ -503,6 +508,10 @@ public class StructureTemplate {
             posTag.add(DoubleTag.valueOf(pos.z));
             tag.put("Pos", posTag);
             tag.remove("UUID");
+            if (tag.contains("block_pos")) {
+               tag.store("block_pos", BlockPos.CODEC, blockPos);
+            }
+
             createEntityIgnoreException(problemReporter, level, tag).ifPresent(entity -> {
                float yRot = entity.rotate(rotation);
                yRot += entity.mirror(mirror) - entity.getYRot();
@@ -629,7 +638,7 @@ public class StructureTemplate {
          tag.put("blocks", new ListTag());
          tag.put("palette", new ListTag());
       } else {
-         List<StructureTemplate.SimplePalette> palettes = Lists.newArrayList();
+         List<StructureTemplate.SimplePalette> palettes = new ArrayList<>();
          StructureTemplate.SimplePalette mainPalette = new StructureTemplate.SimplePalette();
          palettes.add(mainPalette);
 
@@ -702,7 +711,13 @@ public class StructureTemplate {
       return NbtUtils.addCurrentDataVersion(tag);
    }
 
-   public void load(final HolderGetter<Block> blockLookup, final CompoundTag tag) {
+   public static StructureTemplate load(final HolderGetter<Block> blockLookup, final CompoundTag tag) {
+      StructureTemplate template = new StructureTemplate();
+      template.loadFrom(blockLookup, tag);
+      return template;
+   }
+
+   private void loadFrom(final HolderGetter<Block> blockLookup, final CompoundTag tag) {
       this.palettes.clear();
       this.entityInfoList.clear();
       ListTag sizeTag = tag.getListOrEmpty("size");
@@ -733,9 +748,9 @@ public class StructureTemplate {
          palette.addMapping(NbtUtils.readBlockState(blockLookup, paletteList.getCompoundOrEmpty(i)), i);
       }
 
-      List<StructureTemplate.StructureBlockInfo> fullBlockList = Lists.newArrayList();
-      List<StructureTemplate.StructureBlockInfo> blockEntitiesList = Lists.newArrayList();
-      List<StructureTemplate.StructureBlockInfo> otherBlocksList = Lists.newArrayList();
+      List<StructureTemplate.StructureBlockInfo> fullBlockList = new ArrayList<>();
+      List<StructureTemplate.StructureBlockInfo> blockEntitiesList = new ArrayList<>();
+      List<StructureTemplate.StructureBlockInfo> otherBlocksList = new ArrayList<>();
       blockList.compoundStream().forEach(blockTag -> {
          ListTag posTag = blockTag.getListOrEmpty("pos");
          BlockPos pos = new BlockPos(posTag.getIntOr(0, 0), posTag.getIntOr(1, 0), posTag.getIntOr(2, 0));
@@ -777,18 +792,20 @@ public class StructureTemplate {
    }
 
    public record JigsawBlockInfo(
-      StructureTemplate.StructureBlockInfo info,
+      BlockPos pos,
+      BlockState state,
       JigsawBlockEntity.JointType jointType,
-      Identifier name,
+      @Nullable Identifier name,
       ResourceKey<StructureTemplatePool> pool,
       Identifier target,
       int placementPriority,
       int selectionPriority
    ) {
-      public static StructureTemplate.JigsawBlockInfo of(final StructureTemplate.StructureBlockInfo info) {
+      public static StructureTemplate.JigsawBlockInfo parse(final StructureTemplate.StructureBlockInfo info) {
          CompoundTag nbt = Objects.requireNonNull(info.nbt(), () -> info + " nbt was null");
          return new StructureTemplate.JigsawBlockInfo(
-            info,
+            info.pos(),
+            info.state(),
             StructureTemplate.getJointType(nbt, info.state()),
             nbt.<Identifier>read("name", Identifier.CODEC).orElse(JigsawBlockEntity.EMPTY_ID),
             nbt.<ResourceKey<StructureTemplatePool>>read("pool", JigsawBlockEntity.POOL_CODEC).orElse(Pools.EMPTY),
@@ -802,38 +819,37 @@ public class StructureTemplate {
       public String toString() {
          return String.format(
             Locale.ROOT,
-            "<JigsawBlockInfo | %s | %s | name: %s | pool: %s | target: %s | placement: %d | selection: %d | %s>",
-            this.info.pos,
-            this.info.state,
+            "<JigsawBlockInfo | %s | %s | name: %s | pool: %s | target: %s | placement: %d | selection: %d>",
+            this.pos,
+            this.state,
             this.name,
             this.pool.identifier(),
             this.target,
             this.placementPriority,
-            this.selectionPriority,
-            this.info.nbt
+            this.selectionPriority
          );
       }
 
-      public StructureTemplate.JigsawBlockInfo withInfo(final StructureTemplate.StructureBlockInfo info) {
-         return new StructureTemplate.JigsawBlockInfo(info, this.jointType, this.name, this.pool, this.target, this.placementPriority, this.selectionPriority);
+      public StructureTemplate.JigsawBlockInfo withInfo(final BlockPos pos, final BlockState state) {
+         return new StructureTemplate.JigsawBlockInfo(
+            pos, state, this.jointType, this.name, this.pool, this.target, this.placementPriority, this.selectionPriority
+         );
       }
    }
 
    public static final class Palette {
       private final List<StructureTemplate.StructureBlockInfo> blocks;
-      private final Map<Block, List<StructureTemplate.StructureBlockInfo>> cache = Maps.newHashMap();
-      private @Nullable List<StructureTemplate.JigsawBlockInfo> cachedJigsaws;
+      private final Map<Block, List<StructureTemplate.StructureBlockInfo>> cache = new ConcurrentHashMap<>();
+      private final Supplier<List<StructureTemplate.JigsawBlockInfo>> jigsaws = Suppliers.memoize(
+         () -> this.blocks(Blocks.JIGSAW).stream().map(StructureTemplate.JigsawBlockInfo::parse).toList()
+      );
 
       private Palette(final List<StructureTemplate.StructureBlockInfo> blocks) {
          this.blocks = blocks;
       }
 
       public List<StructureTemplate.JigsawBlockInfo> jigsaws() {
-         if (this.cachedJigsaws == null) {
-            this.cachedJigsaws = this.blocks(Blocks.JIGSAW).stream().map(StructureTemplate.JigsawBlockInfo::of).toList();
-         }
-
-         return this.cachedJigsaws;
+         return (List<StructureTemplate.JigsawBlockInfo>)this.jigsaws.get();
       }
 
       public List<StructureTemplate.StructureBlockInfo> blocks() {

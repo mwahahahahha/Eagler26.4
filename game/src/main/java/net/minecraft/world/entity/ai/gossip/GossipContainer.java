@@ -1,6 +1,5 @@
 package net.minecraft.world.entity.ai.gossip;
 
-import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -41,7 +40,7 @@ public class GossipContainer {
 
    @VisibleForDebug
    public Map<UUID, Object2IntMap<GossipType>> getGossipEntries() {
-      Map<UUID, Object2IntMap<GossipType>> result = Maps.newHashMap();
+      Map<UUID, Object2IntMap<GossipType>> result = new HashMap<>();
       this.gossips.keySet().forEach(uuid -> {
          GossipContainer.EntityGossips entityGossips = this.gossips.get(uuid);
          result.put(uuid, entityGossips.entries);
@@ -95,7 +94,7 @@ public class GossipContainer {
       return this.gossips.computeIfAbsent(target, uuid -> new GossipContainer.EntityGossips());
    }
 
-   public void transferFrom(final GossipContainer source, final RandomSource random, final int maxCount) {
+   public int transferFrom(final GossipContainer source, final RandomSource random, final int maxCount) {
       Collection<GossipContainer.GossipEntry> newGossips = source.selectGossipsForTransfer(random, maxCount);
       newGossips.forEach(newGossip -> {
          int decayedValue = newGossip.value - newGossip.type.decayPerTransfer;
@@ -103,6 +102,7 @@ public class GossipContainer {
             this.getOrCreate(newGossip.target).entries.mergeInt(newGossip.type, decayedValue, GossipContainer::mergeValuesForTransfer);
          }
       });
+      return newGossips.size();
    }
 
    public int getReputation(final UUID entity, final Predicate<GossipType> types) {

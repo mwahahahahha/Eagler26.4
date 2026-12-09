@@ -1,7 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,19 +22,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class WallSignBlock extends SignBlock implements PlainSignBlock {
-   public static final MapCodec<WallSignBlock> CODEC = RecordCodecBuilder.mapCodec(
-      i -> i.group(WoodType.CODEC.fieldOf("wood_type").forGetter(SignBlock::type), propertiesCodec()).apply(i, WallSignBlock::new)
-   );
    public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
    private static final Map<Direction, VoxelShape> SHAPES = Shapes.rotateHorizontal(Block.boxZ(16.0, 4.5, 12.5, 14.0, 16.0));
 
-   @Override
-   public MapCodec<WallSignBlock> codec() {
-      return CODEC;
-   }
-
    public WallSignBlock(final WoodType type, final BlockBehaviour.Properties properties) {
-      super(type, properties.sound(type.soundType()));
+      super(type, properties.sound(type.blockSoundSet()));
       this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(WATERLOGGED, false));
    }
 
@@ -53,7 +43,7 @@ public class WallSignBlock extends SignBlock implements PlainSignBlock {
    @Override
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
       BlockState state = this.defaultBlockState();
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState replacedFluidState = context.getClickedFluidState();
       LevelReader level = context.getLevel();
       BlockPos pos = context.getClickedPos();
       Direction[] directions = context.getNearestLookingDirections();
@@ -63,7 +53,7 @@ public class WallSignBlock extends SignBlock implements PlainSignBlock {
             Direction facing = direction.getOpposite();
             state = state.setValue(FACING, facing);
             if (state.canSurvive(level, pos)) {
-               return state.setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+               return state.setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
             }
          }
       }

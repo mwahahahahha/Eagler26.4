@@ -3,6 +3,7 @@ package net.minecraft.server.network;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import io.netty.channel.ChannelFutureListener;
+import java.util.Map;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.ReportedException;
@@ -20,7 +21,11 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
 import net.minecraft.network.protocol.common.ServerboundPongPacket;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
+import net.minecraft.network.protocol.common.custom.BrandPayload;
+import net.minecraft.network.protocol.common.custom.ModListPayload;
+import net.minecraft.network.protocol.common.custom.PropertyMap;
 import net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.players.NameAndId;
@@ -35,6 +40,9 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    public static final int LATENCY_CHECK_INTERVAL = 15000;
    private static final int CLOSED_LISTENER_TIMEOUT = 15000;
    private static final Component TIMEOUT_DISCONNECTION_MESSAGE = Component.translatable("disconnect.timeout");
+   private static final DisconnectionDetails SHUTDOWN_DISCONNECTION_DETAILS = new DisconnectionDetails(
+      Component.translatable("multiplayer.disconnect.server_shutdown")
+   );
    static final Component DISCONNECT_UNEXPECTED_QUERY = Component.translatable("multiplayer.disconnect.unexpected_query_response");
    protected final MinecraftServer server;
    protected final Connection connection;
@@ -46,6 +54,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    private boolean closed = false;
    private int latency;
    private volatile boolean suspendFlushingOnServerThread = false;
+   private final ClientDebugInfo debugInfo;
 
    public ServerCommonPacketListenerImpl(final MinecraftServer server, final Connection connection, final CommonListenerCookie cookie) {
       this.server = server;
@@ -53,6 +62,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
       this.keepAliveTime = Util.getMillis();
       this.latency = cookie.latency();
       this.transferred = cookie.transferred();
+      this.debugInfo = cookie.debugInfo();
    }
 
    private void close() {
@@ -71,9 +81,10 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    }
 
    @Override
-   public void onPacketError(final Packet packet, final Exception e) throws ReportedException {
-      ServerCommonPacketListener.super.onPacketError(packet, e);
+   public void onPacketError(final Packet<?> packet, final Exception e) throws ReportedException {
+      LOGGER.error("Failed to handle packet {}, suppressing error", packet, e);
       this.server.reportPacketHandlingException(e, packet.type());
+      this.disconnect(Connection.PACKET_HANDLER_ERROR_DISCONNECT_REASON);
    }
 
    @Override
@@ -93,6 +104,16 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
 
    @Override
    public void handleCustomPayload(final ServerboundCustomPayloadPacket packet) {
+      PacketUtils.ensureRunningOnSameThread(packet, this, this.server.packetProcessor());
+      switch (packet.payload()) {
+         case BrandPayload(String brand):
+            this.debugInfo.setBrand(brand);
+            break;
+         case ModListPayload(Map<Identifier, PropertyMap> entries):
+            this.debugInfo.appendModInfo(entries);
+            break;
+         default:
+      }
    }
 
    @Override
@@ -118,15 +139,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    protected void keepConnectionAlive() {
       Profiler.get().push("keepAlive");
       long now = Util.getMillis();
-      // Eagler/web: a local in-process memory connection has no network to keep alive or time
-      // out on. On single-thread TeaVM the server can spend >30s preparing a normal-world spawn
-      // area, which starves the keep-alive/ack loop and would disconnect the local player with
-      // "Timed out" (isSingleplayerOwner can be false during the config phase, so its guard alone
-      // doesn't protect us). A relayed LAN guest has the same browser scheduling boundary: its
-      // WebRTC close/error event is authoritative, while a frozen host page must not look like a
-      // dead guest. Desktop-safe: real TCP LAN players still use keep-alive.
-      if (!this.isSingleplayerOwner() && !this.connection.isMemoryConnection()
-         && !this.connection.isRelayedLANConnection() && now - this.keepAliveTime >= 15000L) {
+      if (!this.isSingleplayerOwner() && now - this.keepAliveTime >= 15000L) {
          if (this.keepAlivePending) {
             this.disconnect(TIMEOUT_DISCONNECTION_MESSAGE);
          } else if (this.checkIfClosed(now)) {
@@ -189,22 +202,12 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    public void disconnect(final DisconnectionDetails details) {
       this.connection.send(new ClientboundDisconnectPacket(details.reason()), PacketSendListener.thenRun(() -> this.connection.disconnect(details)));
       this.connection.setReadOnly();
-      // stopServer() marks the server stopped before PlayerList.removeAll(). In
-      // the browser worker there is no independent JVM thread that can complete
-      // executeBlocking(...).join(), so process shutdown disconnection inline.
-      // A LAN unpublish is a second browser-only case: its IPC callback runs on
-      // the worker supervisor green thread, not the synthetic server green
-      // thread. Queue handleDisconnection without observing its future; the
-      // server tick (or the later stopped-state removeAll pass) will run it.
-      if (this.server.isStopped()) {
-         this.connection.handleDisconnection();
-      } else if (!this.server.isSameThread()
-         && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-            != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP) {
-         this.server.execute(this.connection::handleDisconnection);
-      } else {
-         this.server.executeBlocking(this.connection::handleDisconnection);
-      }
+   }
+
+   public void disconnectForShutdown() {
+      this.connection.send(new ClientboundDisconnectPacket(SHUTDOWN_DISCONNECTION_DETAILS.reason()));
+      this.connection.disconnectNonBlocking(SHUTDOWN_DISCONNECTION_DETAILS);
+      this.connection.handleDisconnectionOnShutdown();
    }
 
    protected boolean isSingleplayerOwner() {
@@ -222,7 +225,11 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
       return this.latency;
    }
 
+   public ClientDebugInfo debugInfo() {
+      return this.debugInfo;
+   }
+
    protected CommonListenerCookie createCookie(final ClientInformation clientInformation) {
-      return new CommonListenerCookie(this.playerProfile(), this.latency, clientInformation, this.transferred);
+      return new CommonListenerCookie(this.playerProfile(), this.latency, clientInformation, this.transferred, this.debugInfo);
    }
 }

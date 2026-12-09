@@ -1,6 +1,5 @@
 package net.minecraft.world.level.biome;
 
-import com.google.common.collect.Sets;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.MapCodec;
 import java.util.Set;
@@ -8,12 +7,12 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.levelgen.RandomState;
 import org.jspecify.annotations.Nullable;
 
-public class FixedBiomeSource extends BiomeSource implements BiomeManager.NoiseBiomeSource {
+public class FixedBiomeSource extends BiomeSource implements NoiseBiomeResolver {
    public static final MapCodec<FixedBiomeSource> CODEC = Biome.CODEC.fieldOf("biome").xmap(FixedBiomeSource::new, s -> s.biome).stable();
    private final Holder<Biome> biome;
 
@@ -27,13 +26,13 @@ public class FixedBiomeSource extends BiomeSource implements BiomeManager.NoiseB
    }
 
    @Override
-   protected MapCodec<? extends BiomeSource> codec() {
+   protected MapCodec<FixedBiomeSource> codec() {
       return CODEC;
    }
 
    @Override
-   public Holder<Biome> getNoiseBiome(final int quartX, final int quartY, final int quartZ, final Climate.Sampler sampler) {
-      return this.biome;
+   public NoiseBiomeResolver createResolver(final Climate.Sampler sampler) {
+      return this;
    }
 
    @Override
@@ -51,7 +50,7 @@ public class FixedBiomeSource extends BiomeSource implements BiomeManager.NoiseB
       final Predicate<Holder<Biome>> allowed,
       final RandomSource random,
       final boolean findClosest,
-      final Climate.Sampler sampler
+      final RandomState randomState
    ) {
       if (allowed.test(this.biome)) {
          return findClosest
@@ -69,14 +68,14 @@ public class FixedBiomeSource extends BiomeSource implements BiomeManager.NoiseB
       final int sampleResolutionHorizontal,
       final int sampleResolutionVertical,
       final Predicate<Holder<Biome>> allowed,
-      final Climate.Sampler sampler,
+      final RandomState randomState,
       final LevelReader level
    ) {
-      return allowed.test(this.biome) ? Pair.of(origin.atY(Mth.clamp(origin.getY(), level.getMinY() + 1, level.getMaxY() + 1)), this.biome) : null;
+      return allowed.test(this.biome) ? Pair.of(origin.atY(Math.clamp(origin.getY(), level.getMinY() + 1, level.getMaxY() + 1)), this.biome) : null;
    }
 
    @Override
-   public Set<Holder<Biome>> getBiomesWithin(final int x, final int y, final int z, final int r, final Climate.Sampler sampler) {
-      return Sets.newHashSet(Set.of(this.biome));
+   public Set<Holder<Biome>> getBiomesWithin(final int x, final int y, final int z, final int radius) {
+      return Set.of(this.biome);
    }
 }

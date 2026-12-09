@@ -10,9 +10,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
@@ -21,11 +20,8 @@ import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.commands.arguments.coordinates.RotationArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.TicketType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -40,12 +36,23 @@ public class TeleportCommand {
    private static final SimpleCommandExceptionType INVALID_POSITION = new SimpleCommandExceptionType(
       Component.translatable("commands.teleport.invalidPosition")
    );
-   private static final Map<ServerPlayer, Integer> EAGLER_PENDING_TELEPORTS = new WeakHashMap<>();
+   private static final CommandResponseTracker.MessagesWithArg<Entity, Entity> RESPONSE_TELEPORT_TO_ENTITY = CommandResponseTracker.messages(
+      (entity, var1, destination) -> Component.translatable("commands.teleport.success.entity.single", entity.getDisplayName(), destination.getDisplayName()),
+      (elementCount, var1, destination) -> Component.translatable("commands.teleport.success.entity.multiple", elementCount, destination.getDisplayName())
+   );
+   private static final CommandResponseTracker.MessagesWithArg<Entity, Vec3> RESPONSE_TELEPORT_TO_POS = CommandResponseTracker.messages(
+      (entity, var1, pos) -> Component.translatable(
+         "commands.teleport.success.location.single", entity.getDisplayName(), formatDouble(pos.x), formatDouble(pos.y), formatDouble(pos.z)
+      ),
+      (elementCount, var1, pos) -> Component.translatable(
+         "commands.teleport.success.location.multiple", elementCount, formatDouble(pos.x), formatDouble(pos.y), formatDouble(pos.z)
+      )
+   );
 
    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       LiteralCommandNode<CommandSourceStack> teleport = dispatcher.register(
          (LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("teleport")
-                     .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
+                     .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
                   .then(
                      Commands.argument("location", Vec3Argument.vec3())
                         .executes(
@@ -155,12 +162,14 @@ public class TeleportCommand {
             )
       );
       dispatcher.register(
-         (LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("tp").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
+         (LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("tp").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
             .redirect(teleport)
       );
    }
 
    private static int teleportToEntity(final CommandSourceStack source, final Collection<? extends Entity> entities, final Entity destination) throws CommandSyntaxException {
+      CommandResponseTracker<Entity> tracker = CommandResponseTracker.create();
+
       for (Entity entity : entities) {
          performTeleport(
             source,
@@ -174,18 +183,10 @@ public class TeleportCommand {
             destination.getXRot(),
             null
          );
+         tracker.track(entity);
       }
 
-      if (entities.size() == 1) {
-         source.sendSuccess(
-            () -> Component.translatable("commands.teleport.success.entity.single", entities.iterator().next().getDisplayName(), destination.getDisplayName()),
-            true
-         );
-      } else {
-         source.sendSuccess(() -> Component.translatable("commands.teleport.success.entity.multiple", entities.size(), destination.getDisplayName()), true);
-      }
-
-      return entities.size();
+      return tracker.sendFeedback(source, true, RESPONSE_TELEPORT_TO_ENTITY, destination);
    }
 
    private static int teleportToPos(
@@ -196,6 +197,7 @@ public class TeleportCommand {
       final @Nullable Coordinates rotation,
       final @Nullable LookAt lookAt
    ) throws CommandSyntaxException {
+      CommandResponseTracker<Entity> tracker = CommandResponseTracker.create();
       Vec3 pos = destination.getPosition(source);
       Vec2 rot = rotation == null ? null : rotation.getRotation(source);
 
@@ -206,29 +208,11 @@ public class TeleportCommand {
          } else {
             performTeleport(source, entity, level, pos.x, pos.y, pos.z, relatives, rot.y, rot.x, lookAt);
          }
+
+         tracker.track(entity);
       }
 
-      if (entities.size() == 1) {
-         source.sendSuccess(
-            () -> Component.translatable(
-               "commands.teleport.success.location.single",
-               entities.iterator().next().getDisplayName(),
-               formatDouble(pos.x),
-               formatDouble(pos.y),
-               formatDouble(pos.z)
-            ),
-            true
-         );
-      } else {
-         source.sendSuccess(
-            () -> Component.translatable(
-               "commands.teleport.success.location.multiple", entities.size(), formatDouble(pos.x), formatDouble(pos.y), formatDouble(pos.z)
-            ),
-            true
-         );
-      }
-
-      return entities.size();
+      return tracker.sendFeedback(source, true, RESPONSE_TELEPORT_TO_POS, pos);
    }
 
    private static Set<Relative> getRelatives(final Coordinates destination, final @Nullable Coordinates rotation, final boolean sameDimension) {
@@ -258,50 +242,6 @@ public class TeleportCommand {
       if (!Level.isInSpawnableBounds(blockPos)) {
          throw INVALID_POSITION.create();
       }
-
-      if (victim instanceof ServerPlayer player
-         && net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isBrowserRuntime()) {
-         int sequence = EAGLER_PENDING_TELEPORTS.getOrDefault(player, 0) + 1;
-         EAGLER_PENDING_TELEPORTS.put(player, sequence);
-         ChunkPos destinationChunk = ChunkPos.containing(blockPos);
-         if (level.getChunkSource().getChunkNow(destinationChunk.x(), destinationChunk.z()) == null) {
-            player.sendOverlayMessage(Component.literal("Preparing destination terrain..."));
-            level.getChunkSource()
-               .addTicketAndLoadWithRadius(TicketType.EAGLER_TELEPORT, destinationChunk, 0)
-               .whenCompleteAsync((ignored, failure) -> {
-                  if (!Integer.valueOf(sequence).equals(EAGLER_PENDING_TELEPORTS.get(player))) {
-                     return;
-                  }
-                  EAGLER_PENDING_TELEPORTS.remove(player);
-                  if (failure != null) {
-                     String message = failure.getMessage();
-                     source.sendFailure(Component.literal("Could not prepare destination terrain"
-                        + (message == null || message.isBlank() ? "" : ": " + message)));
-                  } else if (!player.isRemoved()) {
-                     performLoadedTeleport(source, victim, level, x, y, z, relatives, yRot, xRot, lookAt);
-                     player.sendOverlayMessage(Component.literal("Destination ready"));
-                  }
-               }, level.getServer());
-            return;
-         }
-         EAGLER_PENDING_TELEPORTS.remove(player);
-      }
-
-      performLoadedTeleport(source, victim, level, x, y, z, relatives, yRot, xRot, lookAt);
-   }
-
-   private static void performLoadedTeleport(
-      final CommandSourceStack source,
-      final Entity victim,
-      final ServerLevel level,
-      final double x,
-      final double y,
-      final double z,
-      final Set<Relative> relatives,
-      final float yRot,
-      final float xRot,
-      final @Nullable LookAt lookAt
-   ) {
 
       double relativeOrAbsoluteX = relatives.contains(Relative.X) ? x - victim.getX() : x;
       double relativeOrAbsoluteY = relatives.contains(Relative.Y) ? y - victim.getY() : y;

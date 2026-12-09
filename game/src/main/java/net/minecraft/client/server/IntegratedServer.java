@@ -1,7 +1,5 @@
 package net.minecraft.client.server;
 
-import com.google.common.base.MoreObjects;
-import com.google.common.collect.Lists;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
@@ -16,6 +14,8 @@ import net.minecraft.CrashReport;
 import net.minecraft.SharedConstants;
 import net.minecraft.SystemReport;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.screens.WorldOptionsScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gizmos.Gizmos;
@@ -30,6 +30,7 @@ import net.minecraft.server.level.progress.LevelLoadListener;
 import net.minecraft.server.notifications.NotificationManager;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.stats.Stats;
 import net.minecraft.util.ModCheck;
@@ -52,57 +53,21 @@ public class IntegratedServer extends MinecraftServer {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final int MIN_SIM_DISTANCE = 2;
    public static final int MAX_PLAYERS = 8;
-   // Eagler seam b: the IntegratedServer no longer holds a client Minecraft directly; every
-   // former this.minecraft read is funnelled through this host so the server can be built +
-   // ticked inside a Web Worker (no client object). Desktop/single-thread wrap Minecraft in a
-   // MinecraftBackedHost (byte-identical); the worker uses a WorkerIntegratedServerHost.
-   private final net.lax1dude.eaglercraft.v1_8.sp.server.EaglerIntegratedServerHost host;
+   private final Minecraft minecraft;
    private boolean paused = true;
    private int publishedPort = -1;
-   private @Nullable GameType gameTypeForOtherPlayers;
-   private @Nullable Boolean commandsAllowedForOtherPlayers;
    private @Nullable LanServerPinger lanPinger;
    private @Nullable UUID uuid;
    private int previousSimulationDistance = 0;
    private volatile List<SimpleGizmoCollector.GizmoInstance> latestTicksGizmos = new ArrayList<>();
    private final SimpleGizmoCollector gizmoCollector = new SimpleGizmoCollector();
    private MinecraftServer.MultiplayerScope multiplayerScope = MinecraftServer.MultiplayerScope.OFF;
+   private boolean guestCommandAccess = false;
+   private boolean forceGameMode = true;
 
-   /**
-    * Desktop hosted mode + single-thread web mode: the launch closure captures the client
-    * {@code Minecraft}; wrap it in a {@link net.lax1dude.eaglercraft.v1_8.sp.server.MinecraftBackedHost}
-    * so behaviour is byte-identical to the pre-seam-b class.
-    */
    public IntegratedServer(
       final Thread serverThread,
       final Minecraft minecraft,
-      final LevelStorageSource.LevelStorageAccess levelStorageAccess,
-      final PackRepository packRepository,
-      final WorldStem worldStem,
-      final Optional<GameRules> gameRules,
-      final Services services,
-      final LevelLoadListener levelLoadListener
-   ) {
-      this(
-         serverThread,
-         new net.lax1dude.eaglercraft.v1_8.sp.server.MinecraftBackedHost(minecraft),
-         levelStorageAccess,
-         packRepository,
-         worldStem,
-         gameRules,
-         services,
-         levelLoadListener
-      );
-   }
-
-   /**
-    * Eagler seam b: the host-based constructor. The dedicated integrated-server Web Worker
-    * uses this directly with a {@code WorkerIntegratedServerHost} — no client Minecraft object
-    * is required to build or run the server.
-    */
-   public IntegratedServer(
-      final Thread serverThread,
-      final net.lax1dude.eaglercraft.v1_8.sp.server.EaglerIntegratedServerHost host,
       final LevelStorageSource.LevelStorageAccess levelStorageAccess,
       final PackRepository packRepository,
       final WorldStem worldStem,
@@ -116,27 +81,24 @@ public class IntegratedServer extends MinecraftServer {
          packRepository,
          worldStem,
          gameRules,
-         host.getProxy(),
-         host.getFixerUpper(),
+         minecraft.getProxy(),
+         minecraft.getFixerUpper(),
          services,
          levelLoadListener,
          false,
-         new NotificationManager()
+         new NotificationManager(),
+         DEFAULT_MIN_REKEY_TIME_MS
       );
-      this.setSingleplayerProfile(host.getGameProfile());
-      this.setDemo(host.isDemo());
-	      this.setPlayerList(new IntegratedPlayerList(this, this.registries(), this.playerDataStorage));
-	      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-	         this.previousSimulationDistance = this.getPlayerList().getSimulationDistance();
-	      }
-	      this.host = host;
+      this.setSingleplayerProfile(minecraft.getGameProfile());
+      this.setDemo(minecraft.isDemo());
+      this.setPlayerList(new IntegratedPlayerList(this, this.registries(), this.playerDataStorage));
+      this.minecraft = minecraft;
    }
 
    @Override
    protected boolean initServer() {
       LOGGER.info("Starting integrated minecraft server version {}", SharedConstants.getCurrentVersion().name());
       this.setUsesAuthentication(true);
-      this.initializeKeyPair();
       this.loadLevel();
       GameProfile host = this.getSingleplayerProfile();
       String levelName = this.getWorldData().getLevelName();
@@ -152,7 +114,7 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    protected void processPacketsAndTick(final boolean sprinting) {
-      try (Gizmos.TemporaryCollection ignored = Gizmos.withCollector(this.gizmoCollector)) {
+      try (Gizmos.TemporaryCollection var2 = Gizmos.withCollector(this.gizmoCollector)) {
          super.processPacketsAndTick(sprinting);
       }
 
@@ -164,16 +126,8 @@ public class IntegratedServer extends MinecraftServer {
    @Override
    protected void tickServer(final BooleanSupplier haveTime) {
       boolean wasPaused = this.paused;
-      // Eagler worker split: pause comes over the IPC options snapshot, not a
-      // cross-thread read of client statics (browser-identical control plane)
-      this.paused = this.host.isPauseRequested() || this.getPlayerList().getPlayers().isEmpty();
-	      ProfilerFiller profiler = Profiler.get();
-	      // Browser worldgen runs on its own worker/coroutine. Keep applying the
-	      // ring-ramped distance snapshot while gameplay is paused or the tab is
-	      // occluded, so minimized loading does not resume to an empty outer ring.
-	      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-	         this.updateDistanceSettings();
-	      }
+      this.paused = Minecraft.getInstance().isPaused() || this.getPlayerList().getPlayers().isEmpty();
+      ProfilerFiller profiler = Profiler.get();
       if (!wasPaused && this.paused) {
          profiler.push("autoSave");
          LOGGER.info("Saving and pausing game...");
@@ -189,29 +143,30 @@ public class IntegratedServer extends MinecraftServer {
          }
 
          super.tickServer(haveTime);
-	         if (!net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-	            this.updateDistanceSettings();
-	         }
-	      }
-	   }
+         int serverViewDistance = Math.max(2, this.minecraft.options.renderDistance().get());
+         if (serverViewDistance != this.getPlayerList().getViewDistance()) {
+            LOGGER.info("Changing view distance to {}, from {}", serverViewDistance, this.getPlayerList().getViewDistance());
+            this.getPlayerList().setViewDistance(serverViewDistance);
+         }
 
-	   private void updateDistanceSettings() {
-	      int serverViewDistance = Math.max(2, this.host.getRenderDistance());
-	      if (serverViewDistance != this.getPlayerList().getViewDistance()) {
-	         LOGGER.info("Changing view distance to {}, from {}", serverViewDistance, this.getPlayerList().getViewDistance());
-	         this.getPlayerList().setViewDistance(serverViewDistance);
-	      }
-
-	      int serverSimulationDistance = Math.max(2, this.host.getSimulationDistance());
-	      if (serverSimulationDistance != this.previousSimulationDistance) {
-	         LOGGER.info("Changing simulation distance to {}, from {}", serverSimulationDistance, this.previousSimulationDistance);
-	         this.getPlayerList().setSimulationDistance(serverSimulationDistance);
-	         this.previousSimulationDistance = serverSimulationDistance;
-	      }
-	   }
+         int serverSimulationDistance = Math.max(2, this.minecraft.options.simulationDistance().get());
+         if (serverSimulationDistance != this.previousSimulationDistance) {
+            LOGGER.info("Changing simulation distance to {}, from {}", serverSimulationDistance, this.previousSimulationDistance);
+            this.getPlayerList().setSimulationDistance(serverSimulationDistance);
+            this.previousSimulationDistance = serverSimulationDistance;
+         }
+      }
+   }
 
    protected LocalSampleLogger getTickTimeLogger() {
-      return this.host.getTickTimeLogger();
+      return this.minecraft.getDebugOverlay().getTickTimeLogger();
+   }
+
+   @Override
+   protected void waitUntilNextTick() {
+      try (Gizmos.TemporaryCollection var1 = Gizmos.withCollector(this.gizmoCollector)) {
+         super.waitUntilNextTick();
+      }
    }
 
    @Override
@@ -239,7 +194,7 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public Path getServerDirectory() {
-      return this.host.getServerDirectory();
+      return this.minecraft.gameDirectory.toPath();
    }
 
    @Override
@@ -264,56 +219,44 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public boolean useNativeTransport() {
-      return this.host.useNativeTransport();
+      return this.minecraft.options.useNativeTransport();
    }
 
    @Override
    protected void onServerCrash(final CrashReport report) {
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler crash UX: report over IPC 0x15 — the client shows the crash screen
-         // and SURVIVES (vanilla relayDelayCrash would take the whole game down)
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerIntegratedServerWorker26
-               .reportCrash(report.getFriendlyReport(net.minecraft.ReportType.CRASH));
-      } else {
-         BlockableEventLoop.relayDelayCrash(report);
-      }
+      BlockableEventLoop.relayDelayCrash(report);
    }
 
    @Override
    public SystemReport fillServerSystemReport(final SystemReport systemReport) {
       systemReport.setDetail("Type", "Integrated Server");
       systemReport.setDetail("Is Modded", () -> this.getModdedStatus().fullDescription());
-      systemReport.setDetail("Launched Version", this.host::getLaunchedVersion);
+      systemReport.setDetail("Launched Version", this.minecraft::getLaunchedVersion);
       return systemReport;
    }
 
    @Override
    public ModCheck getModdedStatus() {
-      return this.host.getModdedStatus().merge(super.getModdedStatus());
+      return Minecraft.checkModStatus().merge(super.getModdedStatus());
    }
 
    @Override
-   public boolean publishServer(final MinecraftServer.MultiplayerScope scope, final @Nullable GameType gameMode, final boolean allowCommands, final int port) {
-      if (gameMode != null) {
-         this.setGameTypeForOtherPlayers(gameMode);
-      }
-
-      this.setCommandsAllowedForOtherPlayers(allowCommands);
+   public boolean publishServer(final MinecraftServer.MultiplayerScope scope, final boolean allowCommands, final int port) {
+      this.setGuestCommandAccess(allowCommands);
       return this.publishServer(scope, port);
    }
 
    public boolean publishServer(final MinecraftServer.MultiplayerScope scope, final int port) {
       if (scope != MinecraftServer.MultiplayerScope.OFF && !this.isPublished()) {
          try {
-            this.host.prepareForMultiplayer();
-            this.host.prepareClientKeyPair();
+            this.minecraft.prepareForMultiplayer();
+            this.minecraft.getConnection().prepareKeyPair();
             this.getConnection().startTcpServerListener(null, port);
             LOGGER.info("Published LAN server on port {}", port);
             this.publishedPort = port;
             this.lanPinger = new LanServerPinger(this.getMotd(), Integer.toString(port));
             this.lanPinger.start();
             this.setMultiplayerScope(scope);
-            this.updateCommandsAllowedForOtherPlayers();
             return true;
          } catch (IOException var4) {
             return false;
@@ -323,81 +266,93 @@ public class IntegratedServer extends MinecraftServer {
       }
    }
 
-   /**
-    * Eagler browser LAN publishes through an authenticated WebSocket relay rather than a TCP
-    * listening socket. The page owns the room socket; the server worker still owns all vanilla
-    * login/game connections and only needs the published policy state.
-    */
-   public boolean eaglerPublishRelayServer(final @Nullable GameType gameMode, final boolean allowCommands) {
-      if (gameMode != null) {
-         this.setGameTypeForOtherPlayers(gameMode);
-      }
-      this.setCommandsAllowedForOtherPlayers(allowCommands);
-      // Browser workers do not have the RSA KeyPairGenerator used by vanilla's
-      // online-mode login. Relay LAN is code-gated and intentionally supports
-      // offline/cracked clients, so do not enter the encryption/session-server
-      // branch with the browser's null keypair.
-      this.setUsesAuthentication(false);
-      if (this.isPublished()) {
-         this.updateCommandsAllowedForOtherPlayers();
-         return false;
-      }
-      this.publishedPort = 0;
-      this.setMultiplayerScope(MinecraftServer.MultiplayerScope.LAN);
-      this.updateCommandsAllowedForOtherPlayers();
-      LOGGER.info("Published integrated server through browser LAN relay");
-      return true;
-   }
-
    public void setWorldGameType(final GameType gameMode) {
       this.setDefaultGameType(gameMode);
-      this.applyGameTypeToPlayers(gameMode, true);
-      if (this.gameTypeForOtherPlayers == null) {
-         this.applyGameTypeToPlayers(gameMode, false);
-      }
+      this.updateGameModeBasedOnPermission();
    }
 
-   public GameType getGameTypeForOtherPlayers() {
-      return (GameType)MoreObjects.firstNonNull(this.gameTypeForOtherPlayers, this.worldData.getGameType());
-   }
-
-   public void setGameTypeForOtherPlayers(final GameType gameMode) {
-      this.gameTypeForOtherPlayers = gameMode;
-      this.applyGameTypeToPlayers(gameMode, false);
-   }
-
-   private void applyGameTypeToPlayers(final GameType gameMode, final boolean singleplayerOwner) {
-      for (ServerPlayer player : this.getPlayerList().getPlayers()) {
-         if (this.isSingleplayerOwner(player.nameAndId()) == singleplayerOwner) {
-            player.setGameMode(gameMode);
+   public void setPersonalGameType(final GameType gameMode) {
+      if (this.minecraft.player != null) {
+         ServerPlayer serverPlayer = this.getPlayerList().getPlayer(this.minecraft.player.getUUID());
+         if (serverPlayer != null) {
+            serverPlayer.setGameMode(gameMode);
          }
       }
    }
 
+   @Override
+   public int enforceGameTypeForPlayers(final @Nullable GameType gameType) {
+      return gameType == null ? 0 : this.updateGameModeBasedOnPermission();
+   }
+
    public void setWorldAllowCommands(final boolean allowCommands) {
       this.getWorldData().setAllowCommands(allowCommands);
-      this.updateCommandsAllowedForOtherPlayers();
+      this.updateGameModeBasedOnPermission();
+      this.updatePermissions();
    }
 
-   public boolean commandsAllowedForOtherPlayers() {
-      return (Boolean)MoreObjects.firstNonNull(this.commandsAllowedForOtherPlayers, this.worldData.isAllowCommands());
-   }
-
-   public void setCommandsAllowedForOtherPlayers(final boolean allowCommands) {
-      this.commandsAllowedForOtherPlayers = allowCommands;
-      this.updateCommandsAllowedForOtherPlayers();
-   }
-
-   private void updateCommandsAllowedForOtherPlayers() {
-      this.getPlayerList().setAllowCommandsForAllPlayers(this.commandsAllowedForOtherPlayers());
-
-      for (ServerPlayer player : this.getPlayerList().getPlayers()) {
-         this.getPlayerList().sendPlayerPermissionLevel(player);
+   public @Nullable GameType getPersonalGameMode() {
+      if (this.minecraft.player == null) {
+         return null;
       }
 
-      NameAndId localPlayer = this.host.getLocalPlayerNameAndId();
-      if (localPlayer != null) {
-         this.host.applyLocalPlayerPermissions(this.getProfilePermissions(localPlayer));
+      ServerPlayer serverPlayer = this.getPlayerList().getPlayer(this.minecraft.player.getUUID());
+      return serverPlayer == null ? null : serverPlayer.gameMode();
+   }
+
+   private int updateGameModeBasedOnPermission() {
+      if (!this.forceGameMode()) {
+         return 0;
+      }
+
+      int count = 0;
+
+      for (ServerPlayer player : this.getPlayerList().getPlayers()) {
+         if (!player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) && player.setGameMode(this.getWorldData().getGameType())) {
+            count++;
+         }
+      }
+
+      return count;
+   }
+
+   @Override
+   public LevelBasedPermissionSet getProfilePermissions(final NameAndId nameAndId) {
+      if (this.isSingleplayerOwner(nameAndId)) {
+         if (this.getPlayerList().isOp(nameAndId)) {
+            return LevelBasedPermissionSet.OWNER;
+         }
+      } else {
+         LevelBasedPermissionSet customPermissionLevel = this.getCustomPermissionLevel();
+         if (customPermissionLevel != null) {
+            return customPermissionLevel;
+         }
+      }
+
+      return super.getProfilePermissions(nameAndId);
+   }
+
+   protected @Nullable LevelBasedPermissionSet getCustomPermissionLevel() {
+      if (this.worldData.isAllowCommands()) {
+         return this.guestCommandAccess ? LevelBasedPermissionSet.GAMEMASTER : LevelBasedPermissionSet.ALL;
+      } else {
+         return null;
+      }
+   }
+
+   public boolean getGuestCommandAccess() {
+      return this.guestCommandAccess;
+   }
+
+   public void setGuestCommandAccess(final boolean commandAccess) {
+      this.guestCommandAccess = commandAccess;
+      this.updatePermissions();
+      this.updateGameModeBasedOnPermission();
+   }
+
+   private void updatePermissions() {
+      for (ServerPlayer player : this.getPlayerList().getPlayers()) {
+         this.getPlayerList().sendPlayerPermissionLevel(player);
       }
    }
 
@@ -405,7 +360,6 @@ public class IntegratedServer extends MinecraftServer {
       this.stopLanPinger();
       this.publishedPort = -1;
       this.setMultiplayerScope(MinecraftServer.MultiplayerScope.OFF);
-      this.updateCommandsAllowedForOtherPlayers();
    }
 
    private void stopLanPinger() {
@@ -428,13 +382,12 @@ public class IntegratedServer extends MinecraftServer {
       this.getConnection().stopTcpServerListener();
       Component reason = Component.translatable("multiplayer.disconnect.server_shutdown");
 
-      for (ServerPlayer player : Lists.newArrayList(this.getPlayerList().getPlayers())) {
+      for (ServerPlayer player : List.copyOf(this.getPlayerList().getPlayers())) {
          if (!player.getUUID().equals(this.uuid)) {
             player.connection.disconnect(reason);
          }
       }
 
-      this.getPlayerList().setAllowCommandsForAllPlayers(false);
       this.teardownPublishedState();
       return true;
    }
@@ -447,19 +400,13 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public void halt(final boolean wait) {
-      // The normal stop path has already entered MinecraftServer.stopServer().
-      // Do not create and synchronously observe a new server task from the
-      // owner's disconnect callback: browser workers cannot complete that
-      // future while the current shutdown stack is still running.
-      if (!this.isStopped()) {
-         this.executeBlocking(() -> {
-            for (ServerPlayer player : Lists.newArrayList(this.getPlayerList().getPlayers())) {
-               if (!player.getUUID().equals(this.uuid)) {
-                  this.getPlayerList().remove(player);
-               }
+      this.executeBlocking(() -> {
+         for (ServerPlayer player : List.copyOf(this.getPlayerList().getPlayers())) {
+            if (!player.getUUID().equals(this.uuid)) {
+               this.getPlayerList().remove(player);
             }
-         });
-      }
+         }
+      });
       super.halt(wait);
       this.stopLanPinger();
    }
@@ -467,6 +414,14 @@ public class IntegratedServer extends MinecraftServer {
    @Override
    public boolean isPublished() {
       return this.multiplayerScope != MinecraftServer.MultiplayerScope.OFF;
+   }
+
+   @Override
+   public void setDefaultGameType(final GameType gameType) {
+      super.setDefaultGameType(gameType);
+      if (this.minecraft.gui.screen() instanceof WorldOptionsScreen worldOptionsScreen) {
+         worldOptionsScreen.onDefaultGameModeChanged(gameType);
+      }
    }
 
    @Override
@@ -494,17 +449,28 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public int getScaledTrackingDistance(final int baseRange) {
-      return (int)(this.host.getEntityDistanceScaling() * baseRange);
+      return (int)(this.minecraft.options.entityDistanceScaling().get() * baseRange);
    }
 
    @Override
    public boolean forceSynchronousWrites() {
-      return this.host.forceSynchronousWrites();
+      return this.minecraft.options.syncWrites;
    }
 
    @Override
    public @Nullable GameType getForcedGameType() {
-      return this.isPublished() && !this.isHardcore() ? this.getGameTypeForOtherPlayers() : null;
+      return this.forceGameMode() && this.isPublished() && !this.isHardcore() ? this.worldData.getGameType() : null;
+   }
+
+   @Override
+   public boolean forceGameMode() {
+      return this.forceGameMode;
+   }
+
+   @Override
+   public void setForceGameMode(final boolean forceGameMode) {
+      this.forceGameMode = forceGameMode;
+      this.enforceGameTypeForPlayers(this.getDefaultGameType());
    }
 
    @Override
@@ -534,21 +500,21 @@ public class IntegratedServer extends MinecraftServer {
    @Override
    public void sendLowDiskSpaceWarning() {
       super.sendLowDiskSpaceWarning();
-      this.host.sendLowDiskSpaceWarning();
+      this.minecraft.sendLowDiskSpaceWarning();
    }
 
    @Override
    public void reportChunkLoadFailure(final Throwable throwable, final RegionStorageInfo storageInfo, final ChunkPos pos) {
       super.reportChunkLoadFailure(throwable, storageInfo, pos);
       this.warnOnLowDiskSpace();
-      this.host.onChunkLoadFailure(pos);
+      this.minecraft.execute(() -> SystemToast.onChunkLoadFailure(this.minecraft, pos));
    }
 
    @Override
    public void reportChunkSaveFailure(final Throwable throwable, final RegionStorageInfo storageInfo, final ChunkPos pos) {
       super.reportChunkSaveFailure(throwable, storageInfo, pos);
       this.warnOnLowDiskSpace();
-      this.host.onChunkSaveFailure(pos);
+      this.minecraft.execute(() -> SystemToast.onChunkSaveFailure(this.minecraft, pos));
    }
 
    @Override

@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,7 +11,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.entity.InsideBlockEffectType;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -33,9 +31,6 @@ public abstract class BaseFireBlock extends Block {
       super(properties);
       this.fireDamage = fireDamage;
    }
-
-   @Override
-   protected abstract MapCodec<? extends BaseFireBlock> codec();
 
    @Override
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
@@ -172,22 +167,9 @@ public abstract class BaseFireBlock extends Block {
       return level.dimension() == Level.OVERWORLD || level.dimension() == Level.NETHER;
    }
 
-   @Override
-   protected void spawnDestroyParticles(final Level level, final Player player, final BlockPos pos, final BlockState state) {
-   }
-
-   @Override
-   public BlockState playerWillDestroy(final Level level, final BlockPos pos, final BlockState state, final Player player) {
-      if (!level.isClientSide()) {
-         level.levelEvent(null, 1009, pos, 0);
-      }
-
-      return super.playerWillDestroy(level, pos, state, player);
-   }
-
    public static boolean canBePlacedAt(final Level level, final BlockPos pos, final Direction forwardDirection) {
       BlockState state = level.getBlockState(pos);
-      return !state.isAir() ? false : getState(level, pos).canSurvive(level, pos) || isPortal(level, pos, forwardDirection);
+      return !state.isAir() ? false : level.isInValidBounds(pos) && getState(level, pos).canSurvive(level, pos) || isPortal(level, pos, forwardDirection);
    }
 
    private static boolean isPortal(final Level level, final BlockPos pos, final Direction forwardDirection) {
@@ -196,22 +178,17 @@ public abstract class BaseFireBlock extends Block {
       }
 
       BlockPos.MutableBlockPos testPos = pos.mutable();
-      boolean hasObsidian = false;
 
       for (Direction face : Direction.values()) {
-         if (level.getBlockState(testPos.set(pos).move(face)).is(Blocks.OBSIDIAN)) {
-            hasObsidian = true;
-            break;
+         BlockState state = level.getBlockState(testPos.set(pos).move(face));
+         if (PortalShape.FRAME.test(state)) {
+            Direction.Axis preferredAxis = forwardDirection.getAxis().isHorizontal()
+               ? forwardDirection.getCounterClockWise().getAxis()
+               : Direction.Plane.HORIZONTAL.getRandomAxis(level.getRandom());
+            return PortalShape.findEmptyPortalShape(level, pos, preferredAxis).isPresent();
          }
       }
 
-      if (!hasObsidian) {
-         return false;
-      }
-
-      Direction.Axis preferredAxis = forwardDirection.getAxis().isHorizontal()
-         ? forwardDirection.getCounterClockWise().getAxis()
-         : Direction.Plane.HORIZONTAL.getRandomAxis(level.getRandom());
-      return PortalShape.findEmptyPortalShape(level, pos, preferredAxis).isPresent();
+      return false;
    }
 }

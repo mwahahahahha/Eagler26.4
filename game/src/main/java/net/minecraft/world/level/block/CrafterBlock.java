@@ -1,12 +1,11 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Optional;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.FrontAndTop;
-import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.dispenser.DropItemDispenseBehavior;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -41,7 +40,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public class CrafterBlock extends BaseEntityBlock {
-   public static final MapCodec<CrafterBlock> CODEC = simpleCodec(CrafterBlock::new);
    public static final BooleanProperty CRAFTING = BlockStateProperties.CRAFTING;
    public static final BooleanProperty TRIGGERED = BlockStateProperties.TRIGGERED;
    private static final EnumProperty<FrontAndTop> ORIENTATION = BlockStateProperties.ORIENTATION;
@@ -53,11 +51,6 @@ public class CrafterBlock extends BaseEntityBlock {
    public CrafterBlock(final BlockBehaviour.Properties properties) {
       super(properties);
       this.registerDefaultState(this.stateDefinition.any().setValue(ORIENTATION, FrontAndTop.NORTH_UP).setValue(TRIGGERED, false).setValue(CRAFTING, false));
-   }
-
-   @Override
-   protected MapCodec<CrafterBlock> codec() {
-      return CODEC;
    }
 
    @Override
@@ -106,7 +99,7 @@ public class CrafterBlock extends BaseEntityBlock {
    @Override
    public BlockEntity newBlockEntity(final BlockPos worldPosition, final BlockState blockState) {
       CrafterBlockEntity crafterBlockEntity = new CrafterBlockEntity(worldPosition, blockState);
-      crafterBlockEntity.setTriggered(blockState.hasProperty(TRIGGERED) && blockState.getValue(TRIGGERED));
+      crafterBlockEntity.setTriggered(blockState.getValueOrElse(TRIGGERED, false));
       return crafterBlockEntity;
    }
 
@@ -219,7 +212,7 @@ public class CrafterBlock extends BaseEntityBlock {
       if (!remaining.isEmpty()) {
          Vec3 centerPos = Vec3.atCenterOf(pos);
          Vec3 itemSpawnOffset = centerPos.relative(direction, 0.7);
-         DefaultDispenseItemBehavior.spawnItem(level, remaining, 6, direction, itemSpawnOffset);
+         DropItemDispenseBehavior.spawnItem(level, remaining, 6, direction, itemSpawnOffset);
 
          for (ServerPlayer player : level.getEntitiesOfClass(ServerPlayer.class, AABB.ofSize(centerPos, 17.0, 17.0, 17.0))) {
             CriteriaTriggers.CRAFTER_RECIPE_CRAFTED.trigger(player, recipe.id(), blockEntity.getItems());

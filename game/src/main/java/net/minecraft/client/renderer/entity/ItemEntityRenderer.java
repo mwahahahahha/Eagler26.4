@@ -48,7 +48,7 @@ public class ItemEntityRenderer extends EntityRenderer<ItemEntity, ItemEntityRen
          float bob = Mth.sin(state.ageInTicks / 10.0F + state.bobOffset) * 0.1F + 0.1F;
          poseStack.translate(0.0F, bob + minOffsetY, 0.0F);
          float spin = ItemEntity.getSpin(state.ageInTicks, state.bobOffset);
-         poseStack.mulPose(Axis.YP.rotation(spin));
+         poseStack.rotate(Axis.YP, spin);
          submitMultipleFromCount(poseStack, submitNodeCollector, state.lightCoords, state, this.random, boundingBox);
          poseStack.popPose();
          super.submit(state, poseStack, submitNodeCollector, camera);

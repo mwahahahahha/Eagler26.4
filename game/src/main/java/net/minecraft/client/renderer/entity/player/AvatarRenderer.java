@@ -27,9 +27,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Avatar;
@@ -41,8 +39,6 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.SwingAnimationType;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.phys.Vec3;
 
 public class AvatarRenderer<AvatarlikeEntity extends Avatar & ClientAvatarEntity> extends LivingEntityRenderer<AvatarlikeEntity, AvatarRenderState, PlayerModel> {
@@ -94,7 +90,7 @@ public class AvatarRenderer<AvatarlikeEntity extends Avatar & ClientAvatarEntity
          return HumanoidModel.ArmPose.EMPTY;
       }
 
-      if (!avatar.swinging && itemInHand.is(Items.CROSSBOW) && CrossbowItem.isCharged(itemInHand)) {
+      if (!avatar.isSwinging() && itemInHand.is(Items.CROSSBOW) && CrossbowItem.isCharged(itemInHand)) {
          return HumanoidModel.ArmPose.CROSSBOW_HOLD;
       }
 
@@ -133,12 +129,7 @@ public class AvatarRenderer<AvatarlikeEntity extends Avatar & ClientAvatarEntity
          }
       }
 
-      SwingAnimation attack = itemInHand.get(DataComponents.SWING_ANIMATION);
-      if (attack != null && attack.type() == SwingAnimationType.STAB && avatar.swinging) {
-         return HumanoidModel.ArmPose.SPEAR;
-      } else {
-         return itemInHand.is(ItemTags.SPEARS) ? HumanoidModel.ArmPose.SPEAR : HumanoidModel.ArmPose.ITEM;
-      }
+      return HumanoidMobRenderer.usesSpearPose(itemInHand, hand.asArm(avatar.getMainArm()), avatar) ? HumanoidModel.ArmPose.SPEAR : HumanoidModel.ArmPose.ITEM;
    }
 
    public Identifier getTextureLocation(final AvatarRenderState state) {
@@ -225,30 +216,30 @@ public class AvatarRenderer<AvatarlikeEntity extends Avatar & ClientAvatarEntity
       double forwardX = Mth.sin(yBodyRot * (float) (Math.PI / 180.0));
       double forwardZ = -Mth.cos(yBodyRot * (float) (Math.PI / 180.0));
       state.capeFlap = (float)deltaY * 10.0F;
-      state.capeFlap = Mth.clamp(state.capeFlap, -6.0F, 32.0F);
+      state.capeFlap = Math.clamp(state.capeFlap, -6.0F, 32.0F);
       state.capeLean = (float)(deltaX * forwardX + deltaZ * forwardZ) * 100.0F;
       state.capeLean = state.capeLean * (1.0F - state.fallFlyingScale());
-      state.capeLean = Mth.clamp(state.capeLean, 0.0F, 150.0F);
+      state.capeLean = Math.clamp(state.capeLean, 0.0F, 150.0F);
       state.capeLean2 = (float)(deltaX * forwardZ - deltaZ * forwardX) * 100.0F;
-      state.capeLean2 = Mth.clamp(state.capeLean2, -20.0F, 20.0F);
+      state.capeLean2 = Math.clamp(state.capeLean2, -20.0F, 20.0F);
       float pow = clientState.getInterpolatedBob(partialTicks);
       float walkDistance = clientState.getInterpolatedWalkDistance(partialTicks);
       state.capeFlap = state.capeFlap + Mth.sin(walkDistance * 6.0F) * 32.0F * pow;
    }
 
-   public void renderRightHand(
+   public void submitRightHand(
       final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final int lightCoords, final Identifier skinTexture, final boolean hasSleeve
    ) {
-      this.renderHand(poseStack, submitNodeCollector, lightCoords, skinTexture, this.model.rightArm, hasSleeve);
+      this.submitHand(poseStack, submitNodeCollector, lightCoords, skinTexture, this.model.rightArm, hasSleeve);
    }
 
-   public void renderLeftHand(
+   public void submitLeftHand(
       final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final int lightCoords, final Identifier skinTexture, final boolean hasSleeve
    ) {
-      this.renderHand(poseStack, submitNodeCollector, lightCoords, skinTexture, this.model.leftArm, hasSleeve);
+      this.submitHand(poseStack, submitNodeCollector, lightCoords, skinTexture, this.model.leftArm, hasSleeve);
    }
 
-   private void renderHand(
+   private void submitHand(
       final PoseStack poseStack,
       final SubmitNodeCollector submitNodeCollector,
       final int lightCoords,
@@ -273,17 +264,17 @@ public class AvatarRenderer<AvatarlikeEntity extends Avatar & ClientAvatarEntity
          super.setupRotations(state, poseStack, bodyRot, entityScale);
          float scale = state.fallFlyingScale();
          if (!state.isAutoSpinAttack) {
-            poseStack.mulPose(Axis.XP.rotationDegrees(scale * (-90.0F - xRot)));
+            poseStack.rotateDegrees(Axis.XP, scale * (-90.0F - xRot));
          }
 
          if (state.shouldApplyFlyingYRot) {
-            poseStack.mulPose(Axis.YP.rotation(state.flyingYRot));
+            poseStack.rotate(Axis.YP, state.flyingYRot);
          }
       } else if (swimAmount > 0.0F) {
          super.setupRotations(state, poseStack, bodyRot, entityScale);
          float targetXRot = state.isInWater ? -90.0F - xRot : -90.0F;
          float xAngle = Mth.lerp(swimAmount, 0.0F, targetXRot);
-         poseStack.mulPose(Axis.XP.rotationDegrees(xAngle));
+         poseStack.rotateDegrees(Axis.XP, xAngle);
          if (state.isVisuallySwimming) {
             poseStack.translate(0.0F, -1.0F, 0.3F);
          }

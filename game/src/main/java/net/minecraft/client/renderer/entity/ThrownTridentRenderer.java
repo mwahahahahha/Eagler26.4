@@ -27,23 +27,30 @@ public class ThrownTridentRenderer extends EntityRenderer<ThrownTrident, ThrownT
       final ThrownTridentRenderState state, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final CameraRenderState camera
    ) {
       poseStack.pushPose();
-      poseStack.mulPose(Axis.YP.rotationDegrees(state.yRot - 90.0F));
-      poseStack.mulPose(Axis.ZP.rotationDegrees(state.xRot + 90.0F));
-      submitNodeCollector.order(0)
-         .submitModel(this.model, Unit.INSTANCE, poseStack, TRIDENT_LOCATION, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
+      poseStack.rotateDegrees(Axis.YP, state.yRot - 90.0F);
+      poseStack.rotateDegrees(Axis.ZP, state.xRot + 90.0F);
       if (state.isFoil) {
-         submitNodeCollector.order(1)
-            .submitModel(
-               this.model, Unit.INSTANCE, poseStack, RenderTypes.entityGlint(), state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null
-            );
+         submitNodeCollector.submitModel(
+            this.model,
+            Unit.INSTANCE,
+            poseStack,
+            RenderTypes.entitySolidGlint(TRIDENT_LOCATION),
+            state.lightCoords,
+            OverlayTexture.NO_OVERLAY,
+            state.outlineColor
+         );
+      } else {
+         submitNodeCollector.submitModel(
+            this.model, Unit.INSTANCE, poseStack, TRIDENT_LOCATION, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor
+         );
       }
 
       poseStack.popPose();
       super.submit(state, poseStack, submitNodeCollector, camera);
    }
 
-   protected AABB getBoundingBoxForCulling(final ThrownTrident entity) {
-      return super.getBoundingBoxForCulling(entity).inflate(1.5);
+   protected AABB getBoundingBoxForCulling(final ThrownTrident entity, final float partialTicks) {
+      return super.getBoundingBoxForCulling(entity, partialTicks).inflate(1.5);
    }
 
    public ThrownTridentRenderState createRenderState() {

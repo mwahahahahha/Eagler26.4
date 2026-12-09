@@ -48,8 +48,8 @@ public class StructureManager {
       }
    }
 
-   public List<StructureStart> startsForStructure(final ChunkPos pos, final Predicate<Structure> matcher) {
-      Map<Structure, LongSet> allReferences = this.level.getChunk(pos.x(), pos.z(), ChunkStatus.STRUCTURE_REFERENCES).getAllReferences();
+   public List<StructureStart> startsForStructure(final int sectionX, final int sectionZ, final Predicate<Structure> matcher) {
+      Map<Structure, LongSet> allReferences = this.level.getChunk(sectionX, sectionZ, ChunkStatus.STRUCTURE_REFERENCES).getAllReferences();
       Builder<StructureStart> result = ImmutableList.builder();
 
       for (Entry<Structure, LongSet> entry : allReferences.entrySet()) {
@@ -62,8 +62,8 @@ public class StructureManager {
       return result.build();
    }
 
-   public List<StructureStart> startsForStructure(final SectionPos pos, final Structure structure) {
-      LongSet referencesForStructure = this.level.getChunk(pos.x(), pos.z(), ChunkStatus.STRUCTURE_REFERENCES).getReferencesForStructure(structure);
+   public List<StructureStart> startsForStructure(final int sectionX, final int sectionZ, final Structure structure) {
+      LongSet referencesForStructure = this.level.getChunk(sectionX, sectionZ, ChunkStatus.STRUCTURE_REFERENCES).getReferencesForStructure(structure);
       Builder<StructureStart> result = ImmutableList.builder();
       this.fillStartsForStructure(structure, referencesForStructure, result::add);
       return result.build();
@@ -74,25 +74,23 @@ public class StructureManager {
 
       while (var4.hasNext()) {
          long key = (Long)var4.next();
-         SectionPos sectionPos = SectionPos.of(ChunkPos.unpack(key), this.level.getMinSectionY());
-         StructureStart start = this.getStartForStructure(
-            sectionPos, structure, this.level.getChunk(sectionPos.x(), sectionPos.z(), ChunkStatus.STRUCTURE_STARTS)
-         );
-         if (start != null && start.isValid()) {
+         ChunkPos chunkPos = ChunkPos.unpack(key);
+         StructureStart start = this.getStartForStructure(structure, this.level.getChunk(chunkPos.x(), chunkPos.z(), ChunkStatus.STRUCTURE_STARTS));
+         if (start != null) {
             consumer.accept(start);
          }
       }
    }
 
-   public @Nullable StructureStart getStartForStructure(final SectionPos pos, final Structure structure, final StructureAccess chunk) {
+   public @Nullable StructureStart getStartForStructure(final Structure structure, final StructureAccess chunk) {
       return chunk.getStartForStructure(structure);
    }
 
-   public void setStartForStructure(final SectionPos pos, final Structure structure, final StructureStart start, final StructureAccess chunk) {
+   public void setStartForStructure(final Structure structure, final StructureStart start, final StructureAccess chunk) {
       chunk.setStartForStructure(structure, start);
    }
 
-   public void addReferenceForStructure(final SectionPos pos, final Structure structure, final long reference, final StructureAccess chunk) {
+   public void addReferenceForStructure(final Structure structure, final long reference, final StructureAccess chunk) {
       chunk.addReferenceForStructure(structure, reference);
    }
 
@@ -100,51 +98,78 @@ public class StructureManager {
       return this.worldOptions.generateStructures();
    }
 
-   public StructureStart getStructureAt(final BlockPos blockPos, final Structure structure) {
-      for (StructureStart structureStart : this.startsForStructure(SectionPos.of(blockPos), structure)) {
+   public @Nullable StructureStart getStructureAt(final BlockPos blockPos, final Structure structure) {
+      int sectionX = SectionPos.blockToSectionCoord(blockPos.getX());
+      int sectionZ = SectionPos.blockToSectionCoord(blockPos.getZ());
+
+      for (StructureStart structureStart : this.startsForStructure(sectionX, sectionZ, structure)) {
          if (structureStart.getBoundingBox().isInside(blockPos)) {
             return structureStart;
          }
       }
 
-      return StructureStart.INVALID_START;
+      return null;
    }
 
-   public StructureStart getStructureWithPieceAt(final BlockPos blockPos, final TagKey<Structure> structureTag) {
+   public @Nullable StructureStart getStructureAt(final BlockPos blockPos, final HolderSet<Structure> structures) {
+      int sectionX = SectionPos.blockToSectionCoord(blockPos.getX());
+      int sectionZ = SectionPos.blockToSectionCoord(blockPos.getZ());
+
+      for (StructureStart structureStart : this.startsForStructure(sectionX, sectionZ, this.matching(structures::contains))) {
+         if (structureStart.getBoundingBox().isInside(blockPos)) {
+            return structureStart;
+         }
+      }
+
+      return null;
+   }
+
+   public @Nullable StructureStart getStructureWithPieceAt(final BlockPos blockPos, final TagKey<Structure> structureTag) {
       return this.getStructureWithPieceAt(blockPos, structure -> structure.is(structureTag));
    }
 
-   public StructureStart getStructureWithPieceAt(final BlockPos blockPos, final HolderSet<Structure> structures) {
+   public @Nullable StructureStart getStructureWithPieceAt(final BlockPos blockPos, final HolderSet<Structure> structures) {
       return this.getStructureWithPieceAt(blockPos, structures::contains);
    }
 
-   public StructureStart getStructureWithPieceAt(final BlockPos blockPos, final Predicate<Holder<Structure>> predicate) {
-      Registry<Structure> structures = this.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+   public @Nullable StructureStart getStructureWithPieceAt(final BlockPos blockPos, final Predicate<Holder<Structure>> predicate) {
+      int sectionX = SectionPos.blockToSectionCoord(blockPos.getX());
+      int sectionZ = SectionPos.blockToSectionCoord(blockPos.getZ());
 
-      for (StructureStart structureStart : this.startsForStructure(
-         ChunkPos.containing(blockPos), s -> structures.get(structures.getId(s)).map(predicate::test).orElse(false)
-      )) {
+      for (StructureStart structureStart : this.startsForStructure(sectionX, sectionZ, this.matching(predicate))) {
          if (this.structureHasPieceAt(blockPos, structureStart)) {
             return structureStart;
          }
       }
 
-      return StructureStart.INVALID_START;
+      return null;
    }
 
-   public StructureStart getStructureWithPieceAt(final BlockPos blockPos, final Structure structure) {
-      for (StructureStart structureStart : this.startsForStructure(SectionPos.of(blockPos), structure)) {
-         if (this.structureHasPieceAt(blockPos, structureStart)) {
+   private Predicate<Structure> matching(final Predicate<Holder<Structure>> predicate) {
+      Registry<Structure> structures = this.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+      return structure -> structures.get(structures.getId(structure)).map(predicate::test).orElse(false);
+   }
+
+   public @Nullable StructureStart getStructureWithPieceAt(final int x, final int y, final int z, final Structure structure) {
+      int sectionX = SectionPos.blockToSectionCoord(x);
+      int sectionZ = SectionPos.blockToSectionCoord(z);
+
+      for (StructureStart structureStart : this.startsForStructure(sectionX, sectionZ, structure)) {
+         if (this.structureHasPieceAt(x, y, z, structureStart)) {
             return structureStart;
          }
       }
 
-      return StructureStart.INVALID_START;
+      return null;
    }
 
    public boolean structureHasPieceAt(final BlockPos blockPos, final StructureStart structureStart) {
+      return this.structureHasPieceAt(blockPos.getX(), blockPos.getY(), blockPos.getZ(), structureStart);
+   }
+
+   public boolean structureHasPieceAt(final int x, final int y, final int z, final StructureStart structureStart) {
       for (StructurePiece piece : structureStart.getPieces()) {
-         if (piece.getBoundingBox().isInside(blockPos)) {
+         if (piece.getBoundingBox().isInside(x, y, z)) {
             return true;
          }
       }
@@ -152,14 +177,14 @@ public class StructureManager {
       return false;
    }
 
-   public boolean hasAnyStructureAt(final BlockPos pos) {
-      SectionPos sectionPos = SectionPos.of(pos);
-      return this.level.getChunk(sectionPos.x(), sectionPos.z(), ChunkStatus.STRUCTURE_REFERENCES).hasAnyStructureReferences();
+   public Map<Structure, LongSet> getAllStructuresAt(final BlockPos pos) {
+      return this.getAllStructuresAt(pos.getX(), pos.getY(), pos.getZ());
    }
 
-   public Map<Structure, LongSet> getAllStructuresAt(final BlockPos pos) {
-      SectionPos sectionPos = SectionPos.of(pos);
-      return this.level.getChunk(sectionPos.x(), sectionPos.z(), ChunkStatus.STRUCTURE_REFERENCES).getAllReferences();
+   public Map<Structure, LongSet> getAllStructuresAt(final int x, final int y, final int z) {
+      int sectionX = SectionPos.blockToSectionCoord(x);
+      int sectionZ = SectionPos.blockToSectionCoord(z);
+      return this.level.getChunk(sectionX, sectionZ, ChunkStatus.STRUCTURE_REFERENCES).getAllReferences();
    }
 
    public StructureCheckResult checkStructurePresence(

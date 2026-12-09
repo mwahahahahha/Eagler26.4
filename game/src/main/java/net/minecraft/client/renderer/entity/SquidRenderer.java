@@ -33,9 +33,9 @@ public class SquidRenderer<T extends Squid> extends AgeableMobRenderer<T, SquidR
 
    protected void setupRotations(final SquidRenderState state, final PoseStack poseStack, final float bodyRot, final float entityScale) {
       poseStack.translate(0.0F, state.isBaby ? 0.25F : 0.5F, 0.0F);
-      poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
-      poseStack.mulPose(Axis.XP.rotationDegrees(state.xBodyRot));
-      poseStack.mulPose(Axis.YP.rotationDegrees(state.zBodyRot));
+      poseStack.rotateDegrees(Axis.YP, 180.0F - bodyRot);
+      poseStack.rotateDegrees(Axis.XP, state.xBodyRot);
+      poseStack.rotateDegrees(Axis.YP, state.zBodyRot);
       poseStack.translate(0.0F, state.isBaby ? -0.6F : -1.2F, 0.0F);
    }
 }

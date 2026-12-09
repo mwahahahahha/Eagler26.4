@@ -1,13 +1,13 @@
 package net.minecraft.world.level.levelgen.structure.structures;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -56,7 +56,7 @@ public class RuinedPortalPiece extends TemplateStructurePiece {
    private final RuinedPortalPiece.Properties properties;
 
    public RuinedPortalPiece(
-      final HolderLookup.Provider registries,
+      final HolderGetter.Provider registries,
       final StructureTemplateManager structureTemplateManager,
       final BlockPos templatePosition,
       final RuinedPortalPiece.VerticalPlacement verticalPlacement,
@@ -101,9 +101,9 @@ public class RuinedPortalPiece extends TemplateStructurePiece {
    }
 
    private static StructurePlaceSettings makeSettings(
-      final HolderLookup.Provider registries, final StructureTemplateManager structureTemplateManager, final CompoundTag tag, final Identifier location
+      final HolderGetter.Provider registries, final StructureTemplateManager structureTemplateManager, final CompoundTag tag, final Identifier location
    ) {
-      StructureTemplate template = structureTemplateManager.getOrCreate(location);
+      StructureTemplate template = structureTemplateManager.getOrEmpty(location);
       BlockPos pivot = new BlockPos(template.getSize().getX() / 2, 0, template.getSize().getZ() / 2);
       return makeSettings(
          registries,
@@ -116,16 +116,16 @@ public class RuinedPortalPiece extends TemplateStructurePiece {
    }
 
    private static StructurePlaceSettings makeSettings(
-      final HolderLookup.Provider registries,
+      final HolderGetter.Provider registries,
       final Mirror mirror,
       final Rotation rotation,
       final RuinedPortalPiece.VerticalPlacement verticalPlacement,
       final BlockPos pivot,
       final RuinedPortalPiece.Properties properties
    ) {
-      HolderLookup.RegistryLookup<Block> blocks = registries.lookupOrThrow(Registries.BLOCK);
+      HolderGetter<Block> blocks = registries.lookupOrThrow(Registries.BLOCK);
       BlockIgnoreProcessor ignoreProcessor = properties.airPocket ? BlockIgnoreProcessor.STRUCTURE_BLOCK : BlockIgnoreProcessor.STRUCTURE_AND_AIR;
-      List<ProcessorRule> rules = Lists.newArrayList();
+      List<ProcessorRule> rules = new ArrayList<>();
       rules.add(getBlockReplaceRule(Blocks.GOLD_BLOCK, 0.3F, Blocks.AIR));
       rules.add(getLavaProcessorRule(verticalPlacement, properties));
       if (!properties.cold) {
@@ -201,7 +201,7 @@ public class RuinedPortalPiece extends TemplateStructurePiece {
          if (neighourState.isAir()) {
             if (Block.isFaceFull(state.getCollisionShape(level, pos), direction)) {
                BooleanProperty vineDir = VineBlock.getPropertyForFace(direction.getOpposite());
-               level.setBlock(neighbourPos, Blocks.VINE.defaultBlockState().setValue(vineDir, true), 3);
+               level.setBlockAndUpdate(neighbourPos, Blocks.VINE.defaultBlockState().setValue(vineDir, true));
             }
          }
       }
@@ -209,7 +209,7 @@ public class RuinedPortalPiece extends TemplateStructurePiece {
 
    private void maybeAddLeavesAbove(final RandomSource random, final LevelAccessor level, final BlockPos pos) {
       if (random.nextFloat() < 0.5F && level.getBlockState(pos).is(Blocks.NETHERRACK) && level.getBlockState(pos.above()).isAir()) {
-         level.setBlock(pos.above(), Blocks.JUNGLE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true), 3);
+         level.setBlockAndUpdate(pos.above(), Blocks.JUNGLE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
       }
    }
 
@@ -274,7 +274,10 @@ public class RuinedPortalPiece extends TemplateStructurePiece {
    }
 
    private boolean canBlockBeReplacedByNetherrackOrMagma(final LevelAccessor level, final BlockPos pos) {
-      BlockState state = level.getBlockState(pos);
+      return this.canBlockBeReplacedByNetherrackOrMagma(level.getBlockState(pos));
+   }
+
+   private boolean canBlockBeReplacedByNetherrackOrMagma(final BlockState state) {
       return !state.is(Blocks.AIR)
          && !state.is(Blocks.OBSIDIAN)
          && !state.is(BlockTags.FEATURES_CANNOT_REPLACE)
@@ -282,10 +285,12 @@ public class RuinedPortalPiece extends TemplateStructurePiece {
    }
 
    private void placeNetherrackOrMagma(final RandomSource random, final LevelAccessor level, final BlockPos pos) {
-      if (!this.properties.cold && random.nextFloat() < 0.07F) {
-         level.setBlock(pos, Blocks.MAGMA_BLOCK.defaultBlockState(), 3);
-      } else {
-         level.setBlock(pos, Blocks.NETHERRACK.defaultBlockState(), 3);
+      if (this.canBlockBeReplacedByNetherrackOrMagma(level, pos)) {
+         if (!this.properties.cold && random.nextFloat() < 0.07F) {
+            level.setBlockAndUpdate(pos, Blocks.MAGMA_BLOCK.defaultBlockState());
+         } else {
+            level.setBlockAndUpdate(pos, Blocks.NETHERRACK.defaultBlockState());
+         }
       }
    }
 

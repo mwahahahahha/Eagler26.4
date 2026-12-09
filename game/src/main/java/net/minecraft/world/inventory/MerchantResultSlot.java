@@ -13,7 +13,7 @@ public class MerchantResultSlot extends Slot {
    private final Merchant merchant;
 
    public MerchantResultSlot(final Player player, final Merchant merchant, final MerchantContainer slots, final int id, final int x, final int y) {
-      super(slots, id, x, y);
+      super(slots, id, x, y, Slot.Section.RESULT);
       this.player = player;
       this.merchant = merchant;
       this.slots = slots;
@@ -43,6 +43,18 @@ public class MerchantResultSlot extends Slot {
    protected void checkTakeAchievements(final ItemStack carried) {
       carried.onCraftedBy(this.player, this.removeCount);
       this.removeCount = 0;
+   }
+
+   @Override
+   public boolean mayPickup(final Player player) {
+      MerchantOffer offer = this.slots.getActiveOffer();
+      if (offer == null) {
+         return false;
+      }
+
+      ItemStack buyA = this.slots.getItem(0);
+      ItemStack buyB = this.slots.getItem(1);
+      return (offer.satisfiedBy(buyA, buyB) || offer.satisfiedBy(buyB, buyA)) && super.mayPickup(player);
    }
 
    @Override

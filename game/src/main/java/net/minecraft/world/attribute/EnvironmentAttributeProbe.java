@@ -27,12 +27,7 @@ public class EnvironmentAttributeProbe {
       this.level = level;
       this.position = position;
       this.valueProbes.values().removeIf(EnvironmentAttributeProbe.ValueProbe::tick);
-      this.biomeInterpolator.clear();
-      GaussianSampler.sample(
-         position.scale(0.25),
-         level.getBiomeManager()::getNoiseBiomeAtQuart,
-         (weight, biome) -> this.biomeInterpolator.accumulate(weight, biome.value().getAttributes())
-      );
+      this.biomeInterpolator.sampleBiomes(level, position);
    }
 
    public <Value> Value getValue(final EnvironmentAttribute<Value> attribute, final float partialTicks) {

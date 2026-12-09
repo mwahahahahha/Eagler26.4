@@ -1,16 +1,22 @@
 package net.minecraft.client.gui.screens.dialog.input;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.MapCodec;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.CommonLayouts;
 import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.screens.Screen;
@@ -18,8 +24,8 @@ import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.dialog.action.Action;
 import net.minecraft.server.dialog.input.BooleanInput;
 import net.minecraft.server.dialog.input.InputControl;
@@ -31,6 +37,8 @@ import org.slf4j.Logger;
 
 public class InputControlHandlers {
    private static final Logger LOGGER = LogUtils.getLogger();
+   @VisibleForTesting
+   public static final Predicate<String> EMAIL_PREDICATE = Pattern.compile("\\S*\\w@\\w\\S*\\.\\S+").asPredicate();
    private static final Map<MapCodec<? extends InputControl>, InputControlHandler<?>> HANDLERS = new HashMap<>();
 
    private static <T extends InputControl> void register(final MapCodec<T> type, final InputControlHandler<? super T> handler) {
@@ -55,6 +63,19 @@ public class InputControlHandlers {
       register(SingleOptionInput.MAP_CODEC, new InputControlHandlers.SingleOptionHandler());
       register(BooleanInput.MAP_CODEC, new InputControlHandlers.BooleanHandler());
       register(NumberRangeInput.MAP_CODEC, new InputControlHandlers.NumberRangeHandler());
+   }
+
+   private static void checkForSignsOfPII(final AbstractWidget widget, final String input) {
+      if (EMAIL_PREDICATE.test(input)) {
+         if (widget instanceof EditBox editBox) {
+            editBox.setTextColor(-65536);
+         } else if (widget instanceof MultiLineEditBox editBox) {
+            editBox.setTextColor(-65536);
+         }
+
+         MutableComponent tooltip = Component.translatable("menu.custom_screen_info.input.tooltip").withStyle(ChatFormatting.RED);
+         widget.setTooltip(Tooltip.create(tooltip));
+      }
    }
 
    private static class BooleanHandler implements InputControlHandler<BooleanInput> {
@@ -138,7 +159,7 @@ public class InputControlHandlers {
 
    private static class SingleOptionHandler implements InputControlHandler<SingleOptionInput> {
       public void addControl(final SingleOptionInput input, final Screen screen, final InputControlHandler.Output output) {
-         SingleOptionInput.Entry initial = input.initial().orElse((SingleOptionInput.Entry)input.entries().getFirst());
+         SingleOptionInput.Entry initial = input.initial().orElse(input.entries().getFirst());
          CycleButton.Builder<SingleOptionInput.Entry> controlBuilder = CycleButton.builder(SingleOptionInput.Entry::displayOrDefault, initial)
             .withValues(input.entries())
             .displayState(!input.labelVisible() ? CycleButton.DisplayState.VALUE : CycleButton.DisplayState.NAME_AND_VALUE);
@@ -158,18 +179,20 @@ public class InputControlHandlers {
                int lineCountToFit = multiline.maxLines().orElse(4);
                return Math.min(9 * lineCountToFit + 8, 512);
             });
-            MultiLineEditBox editBox = MultiLineEditBox.builder().build(font, input.width(), computedHeight, CommonComponents.EMPTY);
+            MultiLineEditBox editBox = MultiLineEditBox.builder().build(font, input.width(), computedHeight, input.label());
             editBox.setCharacterLimit(input.maxLength());
             multiline.maxLines().ifPresent(editBox::setLineLimit);
             editBox.setValue(input.initial());
             control = editBox;
             getter = editBox::getValue;
+            editBox.setValueListener(text -> InputControlHandlers.checkForSignsOfPII(editBox, text));
          } else {
             EditBox editBox = new EditBox(font, input.width(), 20, input.label());
             editBox.setMaxLength(input.maxLength());
             editBox.setValue(input.initial());
             control = editBox;
             getter = editBox::getValue;
+            editBox.setResponder(text -> InputControlHandlers.checkForSignsOfPII(editBox, text));
          }
 
          LayoutElement wrappedControl = input.labelVisible() ? CommonLayouts.labeledElement(font, control, input.label()) : control;

@@ -1,15 +1,11 @@
 package net.minecraft.data.recipes;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Sets;
 import com.mojang.datafixers.util.Pair;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.advancements.AdvancementHolder;
@@ -19,20 +15,18 @@ import net.minecraft.advancements.triggers.BredAnimalsTrigger;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.advancements.triggers.Criterion;
 import net.minecraft.advancements.triggers.EnterBlockTrigger;
-import net.minecraft.advancements.triggers.ImpossibleTrigger;
 import net.minecraft.advancements.triggers.InventoryChangeTrigger;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.BlockFamilies;
 import net.minecraft.data.BlockFamily;
-import net.minecraft.data.CachedOutput;
-import net.minecraft.data.DataProvider;
-import net.minecraft.data.PackOutput;
+import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.ItemTags;
@@ -58,10 +52,11 @@ import net.minecraft.world.level.block.SuspiciousEffectHolder;
 import org.jspecify.annotations.Nullable;
 
 public abstract class RecipeProvider {
-   protected final HolderLookup.Provider registries;
    private final HolderGetter<Item> items;
+   private final HolderGetter<TrimPattern> trimPatterns;
    protected final RecipeOutput output;
-   private static final Map<BlockFamily.Variant, RecipeProvider.FamilyCraftingRecipeProvider> SHAPE_BUILDERS = ImmutableMap.<BlockFamily.Variant, RecipeProvider.FamilyCraftingRecipeProvider>builder()
+   protected final BootstrapContext<Advancement> advancementOutput;
+   private static final Map<BlockFamily.Variant, RecipeProvider.FamilyCraftingRecipeProvider> SHAPE_BUILDERS = ImmutableMap.builder()
       .put(
          BlockFamily.Variant.BUTTON, (RecipeProvider.FamilyCraftingRecipeProvider)(context, result, base) -> context.buttonBuilder(result, Ingredient.of(base))
       )
@@ -70,6 +65,10 @@ public abstract class RecipeProvider {
          (RecipeProvider.FamilyCraftingRecipeProvider)(context, result, base) -> context.chiseledBuilder(
             RecipeCategory.BUILDING_BLOCKS, result, Ingredient.of(base)
          )
+      )
+      .put(
+         BlockFamily.Variant.CARPET,
+         (RecipeProvider.FamilyCraftingRecipeProvider)(context, result, base) -> context.carpetBuilder(RecipeCategory.DECORATIONS, result, Ingredient.of(base))
       )
       .put(
          BlockFamily.Variant.CUT,
@@ -146,7 +145,7 @@ public abstract class RecipeProvider {
          )
       )
       .build();
-   private static final Map<BlockFamily.Variant, RecipeProvider.FamilyStonecutterRecipeProvider> STONECUTTER_RECIPE_BUILDERS = ImmutableMap.<BlockFamily.Variant, RecipeProvider.FamilyStonecutterRecipeProvider>builder()
+   private static final Map<BlockFamily.Variant, RecipeProvider.FamilyStonecutterRecipeProvider> STONECUTTER_RECIPE_BUILDERS = ImmutableMap.builder()
       .put(
          BlockFamily.Variant.SLAB,
          (RecipeProvider.FamilyStonecutterRecipeProvider)(context, result, base) -> context.stonecutterResultFromBase(
@@ -209,10 +208,39 @@ public abstract class RecipeProvider {
       )
       .build();
 
-   protected RecipeProvider(final HolderLookup.Provider registries, final RecipeOutput output) {
-      this.registries = registries;
-      this.items = registries.lookupOrThrow(Registries.ITEM);
-      this.output = output;
+   protected RecipeProvider(final BootstrapContext<Recipe<?>> recipeOutput, final BootstrapContext<Advancement> advancementOutput) {
+      this.advancementOutput = advancementOutput;
+      this.output = new RecipeOutput() {
+         @Override
+         public void accept(final ResourceKey<Recipe<?>> id, final Recipe<?> recipe, final @Nullable AdvancementHolder advancementHolder) {
+            recipeOutput.register(id, recipe);
+            if (advancementHolder != null) {
+               this.acceptAdvancement(advancementHolder);
+            }
+         }
+
+         private void acceptAdvancement(final AdvancementHolder advancementHolder) {
+            advancementHolder.register(advancementOutput);
+         }
+
+         @Override
+         public Advancement.Builder advancement() {
+            return Advancement.Builder.recipeAdvancement().parent(RecipeBuilder.ROOT_RECIPE_ADVANCEMENT);
+         }
+
+         @Override
+         public <S> HolderGetter<S> lookup(final ResourceKey<? extends Registry<? extends S>> key) {
+            return recipeOutput.lookup(key);
+         }
+
+         @Deprecated
+         @Override
+         public <S> Stream<Holder.Reference<S>> listContextElements(final ResourceKey<? extends Registry<? extends S>> key) {
+            return recipeOutput.listContextElements(key);
+         }
+      };
+      this.items = recipeOutput.lookup(Registries.ITEM);
+      this.trimPatterns = recipeOutput.lookup(Registries.TRIM_PATTERN);
    }
 
    protected abstract void buildRecipes();
@@ -284,13 +312,14 @@ public abstract class RecipeProvider {
          .save(this.output, getItemName(result) + "_smithing");
    }
 
-   protected void trimSmithing(final Item trimTemplate, final ResourceKey<TrimPattern> patternId, final ResourceKey<Recipe<?>> id) {
-      Holder.Reference<TrimPattern> pattern = this.registries.lookupOrThrow(Registries.TRIM_PATTERN).getOrThrow(patternId);
+   protected void trimSmithing(final ResourceKey<Item> trimTemplateId, final ResourceKey<TrimPattern> patternId, final ResourceKey<Recipe<?>> recipeId) {
+      Holder.Reference<TrimPattern> pattern = this.trimPatterns.getOrThrow(patternId);
+      Holder.Reference<Item> trimTemplate = this.items.getOrThrow(trimTemplateId);
       SmithingTrimRecipeBuilder.smithingTrim(
             Ingredient.of(trimTemplate), this.tag(ItemTags.TRIMMABLE_ARMOR), this.tag(ItemTags.TRIM_MATERIALS), pattern, RecipeCategory.MISC
          )
-         .unlocks("has_smithing_trim_template", this.has(trimTemplate))
-         .save(this.output, id);
+         .unlocks("has_smithing_trim_template", has(trimTemplate))
+         .save(this.output, recipeId);
    }
 
    protected void twoByTwoPacker(final RecipeCategory category, final ItemLike result, final ItemLike ingredient) {
@@ -617,6 +646,10 @@ public abstract class RecipeProvider {
       return this.shaped(category, result).define('#', base).pattern("#").pattern("#");
    }
 
+   protected ShapedRecipeBuilder carpetBuilder(final RecipeCategory category, final ItemLike result, final Ingredient base) {
+      return this.shaped(category, result, 3).define('#', base).pattern("##").group("carpet");
+   }
+
    protected void stonecutterResultFromBase(final RecipeCategory category, final ItemLike result, final ItemLike base) {
       this.stonecutterResultFromBase(category, result, base, 1);
    }
@@ -802,8 +835,8 @@ public abstract class RecipeProvider {
       );
       this.shapeless(RecipeCategory.FOOD, stew)
          .requires(Items.BOWL)
-         .requires(Items.BROWN_MUSHROOM)
-         .requires(Items.RED_MUSHROOM)
+         .requires(ItemTags.MUSHROOMS)
+         .requires(ItemTags.MUSHROOMS)
          .requires(item)
          .group("suspicious_stew")
          .unlockedBy(getHasName(item), this.has(item))
@@ -831,6 +864,15 @@ public abstract class RecipeProvider {
       TransmuteRecipeBuilder.transmute(RecipeCategory.TOOLS, this.tag(ItemTags.BUNDLES), Ingredient.of(dye), dyedResult)
          .group("bundle_dye")
          .unlockedBy(getHasName(dye), this.has(dye))
+         .save(this.output);
+   }
+
+   protected void cushionRecipe(final Item woolSlab, final Item result) {
+      this.shaped(RecipeCategory.DECORATIONS, result, 1)
+         .define('#', woolSlab)
+         .group("cushion")
+         .unlockedBy(getHasName(woolSlab), this.has(woolSlab))
+         .pattern("###")
          .save(this.output);
    }
 
@@ -912,7 +954,9 @@ public abstract class RecipeProvider {
 
    private static Criterion<EnterBlockTrigger.TriggerInstance> insideOf(final Block block) {
       return CriteriaTriggers.ENTER_BLOCK
-         .createCriterion(new EnterBlockTrigger.TriggerInstance(Optional.empty(), Optional.of(block.builtInRegistryHolder()), Optional.empty()));
+         .createCriterion(
+            new EnterBlockTrigger.TriggerInstance(Optional.empty(), Optional.of(HolderSet.direct(block.builtInRegistryHolder())), Optional.empty())
+         );
    }
 
    protected Criterion<BredAnimalsTrigger.TriggerInstance> bredAnimal() {
@@ -926,6 +970,10 @@ public abstract class RecipeProvider {
 
    protected Criterion<InventoryChangeTrigger.TriggerInstance> has(final ItemLike item) {
       return inventoryTrigger(ItemPredicate.Builder.item().of(this.items, item));
+   }
+
+   protected static Criterion<InventoryChangeTrigger.TriggerInstance> has(final Holder<Item> item) {
+      return inventoryTrigger(ItemPredicate.Builder.item().of(HolderSet.direct(item)));
    }
 
    protected Criterion<InventoryChangeTrigger.TriggerInstance> has(final TagKey<Item> tag) {
@@ -997,70 +1045,5 @@ public abstract class RecipeProvider {
    @FunctionalInterface
    private interface FamilyStonecutterRecipeProvider {
       void create(RecipeProvider context, ItemLike result, ItemLike base);
-   }
-
-   protected abstract static class Runner implements DataProvider {
-      private final PackOutput packOutput;
-      private final CompletableFuture<HolderLookup.Provider> registries;
-
-      protected Runner(final PackOutput packOutput, final CompletableFuture<HolderLookup.Provider> registries) {
-         this.packOutput = packOutput;
-         this.registries = registries;
-      }
-
-      @Override
-      public final CompletableFuture<?> run(final CachedOutput cache) {
-         return this.registries
-            .thenCompose(
-               registries -> {
-                  final PackOutput.PathProvider recipePathProvider = this.packOutput.createRegistryElementsPathProvider(Registries.RECIPE);
-                  final PackOutput.PathProvider advancementPathProvider = this.packOutput.createRegistryElementsPathProvider(Registries.ADVANCEMENT);
-                  final Set<ResourceKey<Recipe<?>>> allRecipes = Sets.newHashSet();
-                  final List<CompletableFuture<?>> tasks = new ArrayList<>();
-                  RecipeOutput recipeOutput = new RecipeOutput() {
-                     @Override
-                     public void accept(final ResourceKey<Recipe<?>> id, final Recipe<?> recipe, final @Nullable AdvancementHolder advancementHolder) {
-                        if (!allRecipes.add(id)) {
-                           throw new IllegalStateException("Duplicate recipe " + id.identifier());
-                        }
-
-                        this.saveRecipe(id, recipe);
-                        if (advancementHolder != null) {
-                           this.saveAdvancement(advancementHolder);
-                        }
-                     }
-
-                     @Override
-                     public Advancement.Builder advancement() {
-                        return Advancement.Builder.recipeAdvancement().parent(RecipeBuilder.ROOT_RECIPE_ADVANCEMENT);
-                     }
-
-                     @Override
-                     public void includeRootAdvancement() {
-                        AdvancementHolder root = Advancement.Builder.recipeAdvancement()
-                           .addCriterion("impossible", CriteriaTriggers.IMPOSSIBLE.createCriterion(new ImpossibleTrigger.TriggerInstance()))
-                           .build(RecipeBuilder.ROOT_RECIPE_ADVANCEMENT);
-                        this.saveAdvancement(root);
-                     }
-
-                     private void saveRecipe(final ResourceKey<Recipe<?>> id, final Recipe<?> recipe) {
-                        tasks.add(DataProvider.saveStable(cache, registries, Recipe.CODEC, recipe, recipePathProvider.json(id.identifier())));
-                     }
-
-                     private void saveAdvancement(final AdvancementHolder advancementHolder) {
-                        tasks.add(
-                           DataProvider.saveStable(
-                              cache, registries, Advancement.CODEC, advancementHolder.value(), advancementPathProvider.json(advancementHolder.id())
-                           )
-                        );
-                     }
-                  };
-                  this.createRecipeProvider(registries, recipeOutput).buildRecipes();
-                  return CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new));
-               }
-            );
-      }
-
-      protected abstract RecipeProvider createRecipeProvider(HolderLookup.Provider registries, RecipeOutput output);
    }
 }

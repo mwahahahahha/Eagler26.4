@@ -1,17 +1,15 @@
 package net.minecraft.client.gui.screens;
 
-import java.util.List;
+import com.google.common.util.concurrent.Runnables;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.Map.Entry;
 import java.util.function.Supplier;
-import net.lax1dude.eaglercraft.v1_8.sp.gui.RelaySettingsLink;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CommonButtons;
+import net.minecraft.client.gui.components.FriendsButton;
 import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
@@ -21,16 +19,21 @@ import net.minecraft.client.gui.layouts.GridLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.achievement.StatsScreen;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
+import net.minecraft.client.gui.screens.friends.FriendsListActions;
+import net.minecraft.client.gui.screens.friends.FriendsOverlayScreen;
+import net.minecraft.client.gui.screens.options.OnlineOptionsScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.reporting.DraftIconButton;
+import net.minecraft.client.gui.screens.social.SocialInteractionsScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.client.multiplayer.chat.report.Report;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.ServerLinks;
 import net.minecraft.server.dialog.Dialog;
 import net.minecraft.server.dialog.Dialogs;
@@ -40,6 +43,9 @@ import net.minecraft.util.CommonLinks;
 import org.jspecify.annotations.Nullable;
 
 public class PauseScreen extends Screen {
+   public static final Identifier OTHER_PLAYERS_SPRITE = Identifier.withDefaultNamespace("pause_menu/other_players");
+   private static final Identifier SEND_FEEDBACK_SPRITE = Identifier.withDefaultNamespace("pause_menu/feedback");
+   private static final Identifier REPORT_BUGS_SPRITE = Identifier.withDefaultNamespace("pause_menu/bug");
    private static final int COLUMNS = 2;
    private static final int MENU_PADDING_TOP = 50;
    private static final int BUTTON_PADDING = 4;
@@ -51,22 +57,33 @@ public class PauseScreen extends Screen {
    private static final Component SEND_FEEDBACK = Component.translatable("menu.sendFeedback");
    private static final Component REPORT_BUGS = Component.translatable("menu.reportBugs");
    private static final Component OPTIONS = Component.translatable("menu.options");
-   private static final Component MULTIPLAYER_OPTIONS = Component.translatable("menu.multiplayerOptions.button");
-   private static final Component PLAYER_REPORTING = Component.translatable("menu.playerReporting");
+   private static final Component WORLD_OPTIONS = Component.translatable("options.worldOptions.button");
+   private static final Component OTHER_PLAYERS = Component.translatable("menu.other_players");
    private static final Component GAME = Component.translatable("menu.game");
    private static final Component PAUSED = Component.translatable("menu.paused");
    private static final Tooltip CUSTOM_OPTIONS_TOOLTIP = Tooltip.create(Component.translatable("menu.custom_options.tooltip"));
-   private static final Tooltip NO_PLAYERS_TO_REPORT_TOOLTIP = Tooltip.create(Component.translatable("menu.playerReporting.no_players"));
+   private static final Tooltip NO_OTHER_PLAYERS_TOOLTIP = Tooltip.create(Component.translatable("menu.other_players.no_players"));
+   public static final Tooltip DRAFT_REPORT_TOOLTIP = Tooltip.create(Component.translatable("menu.disconnect.draft_report.tooltip"));
+   private final FriendsListActions friendsListActions;
+   private @Nullable FriendsButton friends;
    private final boolean showPauseMenu;
-   private @Nullable Button disconnectButton;
 
    public PauseScreen(final boolean showPauseMenu) {
       super(showPauseMenu ? GAME : PAUSED);
       this.showPauseMenu = showPauseMenu;
+      this.friendsListActions = new FriendsListActions(this.minecraft);
    }
 
    public boolean showsPauseMenu() {
       return this.showPauseMenu;
+   }
+
+   @Override
+   public void added() {
+      super.added();
+      if (this.showPauseMenu && this.minecraft.getPlayerSocialManager().isFriendListEnabled()) {
+         this.friendsListActions.addFriendListUpdateListener(Runnables.doNothing(), this::onFriendListUpdate);
+      }
    }
 
    @Override
@@ -77,9 +94,6 @@ public class PauseScreen extends Screen {
 
       int textWidth = this.font.width(this.title);
       this.addRenderableWidget(new StringWidget(this.width / 2 - textWidth / 2, this.showPauseMenu ? 40 : 10, textWidth, 9, this.title, this.font));
-      if (this.showPauseMenu && net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         this.addRenderableWidget(new RelaySettingsLink(this));
-      }
    }
 
    private void createPauseMenu() {
@@ -92,29 +106,69 @@ public class PauseScreen extends Screen {
       }).width(204).build(), 2, gridLayout.newCellSettings().paddingTop(50));
       helper.addChild(this.openScreenButton(ADVANCEMENTS, () -> new AdvancementsScreen(this.minecraft.player.connection.getAdvancements(), this)));
       helper.addChild(this.openScreenButton(STATS, () -> new StatsScreen(this, this.minecraft.player.getStats())));
-      Optional<? extends Holder<Dialog>> additions = this.getCustomAdditions();
-      additions.ifPresent(dialogHolder -> this.addCustomDialogButtons(this.minecraft, (Holder<Dialog>)dialogHolder, helper));
-      boolean browserIntegratedWorld = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-         && net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldReady();
-      if (this.minecraft.hasSingleplayerServer() || browserIntegratedWorld) {
-         helper.addChild(this.openScreenButton(OPTIONS, () -> new OptionsScreen(this, this.minecraft.options, true)));
-         helper.addChild(this.openScreenButton(MULTIPLAYER_OPTIONS, () -> new MultiplayerOptionsScreen(this)));
-      } else {
-         helper.addChild(
-            Button.builder(OPTIONS, var1x -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options, true))).width(204).build(), 2
-         );
+      LinearLayout iconButtonRow = LinearLayout.horizontal().spacing(4);
+      this.friends = CommonButtons.friends(
+         20,
+         var1x -> OnlineOptionsScreen.confirmFriendsListEnabled(
+            this.minecraft, () -> this.minecraft.gui.setScreen(new FriendsOverlayScreen(this.minecraft, this, this.friendsListActions)), this
+         ),
+         !this.minecraft.isDemo() && !this.minecraft.isOfflineDeveloperMode()
+      );
+      iconButtonRow.addChild(this.friends);
+      SpriteIconButton playerReportingButton = SpriteIconButton.builder(
+            OTHER_PLAYERS, var1x -> this.minecraft.gui.setScreen(new SocialInteractionsScreen(this)), true
+         )
+         .width(20)
+         .sprite(OTHER_PLAYERS_SPRITE, 16, 16)
+         .withTootip()
+         .build();
+      iconButtonRow.addChild(playerReportingButton);
+      if (!this.minecraft.isMultiplayerServer()) {
+         playerReportingButton.active = false;
+         playerReportingButton.setTooltip(NO_OTHER_PLAYERS_TOOLTIP);
       }
 
-      this.disconnectButton = helper.addChild(
-         Button.builder(
-               CommonComponents.disconnectButtonLabel(this.minecraft.isLocalServer()),
-               button -> {
-                  button.active = false;
-                  this.minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
-               }
-            )
-            .width(204)
-            .build(),
+      SpriteIconButton reportBugsButton = SpriteIconButton.builder(REPORT_BUGS, ConfirmLinkScreen.confirmLink(this, CommonLinks.SNAPSHOT_BUGS_FEEDBACK), true)
+         .width(20)
+         .sprite(REPORT_BUGS_SPRITE, 13, 13)
+         .withTootip()
+         .build();
+      reportBugsButton.active = !SharedConstants.getCurrentVersion().dataVersion().isSideSeries();
+      iconButtonRow.addChild(reportBugsButton);
+      SpriteIconButton feedbackButton = SpriteIconButton.builder(
+            SEND_FEEDBACK,
+            ConfirmLinkScreen.confirmLink(this, SharedConstants.getCurrentVersion().stable() ? CommonLinks.RELEASE_FEEDBACK : CommonLinks.SNAPSHOT_FEEDBACK),
+            true
+         )
+         .width(20)
+         .sprite(SEND_FEEDBACK_SPRITE, 20, 20)
+         .withTootip()
+         .build();
+      iconButtonRow.addChild(feedbackButton);
+      helper.addChild(iconButtonRow, 2, gridLayout.newCellSettings().alignHorizontallyCenter());
+      Optional<? extends Holder<Dialog>> additions = this.getCustomAdditions();
+      additions.ifPresent(dialogHolder -> this.addCustomDialogButtons(this.minecraft, (Holder<Dialog>)dialogHolder, helper));
+      if (this.minecraft.level != null) {
+         helper.addChild(this.openScreenButton(OPTIONS, () -> new OptionsScreen(this, this.minecraft.options)));
+         helper.addChild(this.openScreenButton(WORLD_OPTIONS, () -> new WorldOptionsScreen(this, this.minecraft.level)));
+      }
+
+      helper.addChild(
+         new DraftIconButton(
+            204,
+            20,
+            CommonComponents.disconnectButtonLabel(this.minecraft.isLocalServer()),
+            button -> {
+               button.active = false;
+               this.minecraft
+                  .getReportingContext()
+                  .draftReportHandled(
+                     this.minecraft, this, () -> this.minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE), true, Report::isUnreportableLater
+                  );
+            },
+            DRAFT_REPORT_TOOLTIP,
+            Report::isUnreportableLater
+         ),
          2
       );
       gridLayout.arrangeElements();
@@ -158,27 +212,29 @@ public class PauseScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       if (this.rendersNowPlayingToast()) {
          NowPlayingToast.extractToast(graphics, this.font);
       }
    }
 
    @Override
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
       if (this.showPauseMenu) {
-         // The full-screen box blur is disproportionately expensive on browser
-         // GPUs (and especially SwiftShader/Chromebook-class devices). The
-         // existing textured dim background keeps the menu readable and matches
-         // the lighter Eaglercraft 1.8 presentation. Desktop retains vanilla.
-         if (this.isTopmostScreen() && !net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
+         if (this.isTopmostScreen()) {
             this.extractBlurredBackground(graphics);
          }
 
          this.extractMenuBackground(graphics);
          this.minecraft.gui.hud.extractDeferredSubtitles();
       }
+   }
+
+   @Override
+   public void removed() {
+      this.friendsListActions.removeFriendListUpdateListener();
+      super.removed();
    }
 
    public boolean rendersNowPlayingToast() {
@@ -192,5 +248,11 @@ public class PauseScreen extends Screen {
 
    private Button openScreenButton(final Component message, final Supplier<Screen> newScreen) {
       return Button.builder(message, var2 -> this.minecraft.gui.setScreen(newScreen.get())).width(98).build();
+   }
+
+   private void onFriendListUpdate() {
+      if (this.friends != null) {
+         this.friends.refreshIncomingRequestCount();
+      }
    }
 }

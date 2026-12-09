@@ -3,14 +3,16 @@ package net.minecraft.world.level.storage.loot.functions;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Map.Entry;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public class ToggleTooltips extends LootItemConditionalFunction {
@@ -21,8 +23,8 @@ public class ToggleTooltips extends LootItemConditionalFunction {
    );
    private final Map<DataComponentType<?>, Boolean> values;
 
-   private ToggleTooltips(final List<LootItemCondition> predicates, final Map<DataComponentType<?>, Boolean> values) {
-      super(predicates);
+   private ToggleTooltips(final Optional<Holder<LootItemCondition>> condition, final Map<DataComponentType<?>, Boolean> values) {
+      super(condition);
       this.values = values;
    }
 
@@ -42,5 +44,9 @@ public class ToggleTooltips extends LootItemConditionalFunction {
    @Override
    public MapCodec<ToggleTooltips> codec() {
       return MAP_CODEC;
+   }
+
+   @Override
+   protected void validateCustom(final ValidationContext context) {
    }
 }

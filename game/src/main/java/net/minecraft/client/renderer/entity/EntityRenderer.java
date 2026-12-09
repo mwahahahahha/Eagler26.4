@@ -58,7 +58,7 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
       return entity.isOnFire() ? 15 : entity.level().getBrightness(LightLayer.BLOCK, blockPos);
    }
 
-   public boolean shouldRender(final T entity, final Frustum culler, final double camX, final double camY, final double camZ) {
+   public boolean shouldRender(final T entity, final Frustum culler, final double camX, final double camY, final double camZ, final float partialTicks) {
       if (!entity.shouldRender(camX, camY, camZ)) {
          return false;
       }
@@ -67,7 +67,7 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
          return true;
       }
 
-      AABB boundingBox = this.getBoundingBoxForCulling(entity).inflate(0.5);
+      AABB boundingBox = this.getBoundingBoxForCulling(entity, partialTicks).inflate(0.5);
       if (boundingBox.hasNaN() || boundingBox.getSize() == 0.0) {
          boundingBox = new AABB(entity.getX() - 2.0, entity.getY() - 2.0, entity.getZ() - 2.0, entity.getX() + 2.0, entity.getY() + 2.0, entity.getZ() + 2.0);
       }
@@ -79,7 +79,7 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
       if (entity instanceof Leashable leashable) {
          Entity leashHolder = leashable.getLeashHolder();
          if (leashHolder != null) {
-            AABB leasherBox = this.entityRenderDispatcher.getRenderer(leashHolder).getBoundingBoxForCulling(leashHolder);
+            AABB leasherBox = this.entityRenderDispatcher.getRenderer(leashHolder).getBoundingBoxForCulling(leashHolder, partialTicks);
             return culler.isVisible(leasherBox) || culler.isVisible(boundingBox.minmax(leasherBox));
          }
       }
@@ -87,8 +87,8 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
       return false;
    }
 
-   protected AABB getBoundingBoxForCulling(final T entity) {
-      return entity.getBoundingBox();
+   protected AABB getBoundingBoxForCulling(final T entity, final float partialTicks) {
+      return entity.getInterpolatedBoundingBox(partialTicks);
    }
 
    protected boolean affectedByCulling(final T entity) {
@@ -222,7 +222,7 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
             }
          } else {
             Vec3 rotatedAttachOffset = attachOffset.yRot(-entityYRot);
-            EntityRenderState.LeashState leashState = (EntityRenderState.LeashState)state.leashStates.getFirst();
+            EntityRenderState.LeashState leashState = state.leashStates.getFirst();
             leashState.offset = rotatedAttachOffset;
             leashState.start = entity.getPosition(partialTicks).add(rotatedAttachOffset);
             leashState.end = roper.getRopeHoldPosition(partialTicks);
@@ -249,19 +249,27 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
    protected final void extractNameTags(final T entity, final S state, final float partialTicks, final double nameTagDistance, final double belowNameDistance) {
       if (this.entityRenderDispatcher.camera != null) {
          state.distanceToCameraSq = this.entityRenderDispatcher.distanceToSqr(entity);
-         boolean shouldShowName = state.distanceToCameraSq < Mth.square(nameTagDistance) && this.shouldShowName(entity, state.distanceToCameraSq);
-         if (shouldShowName) {
-            state.nameTag = this.getNameTag(entity);
-            state.nameTagAttachment = entity.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, entity.getYRot(partialTicks));
-         } else {
-            state.nameTag = null;
-         }
+         if (this.shouldShowName(entity, state.distanceToCameraSq)) {
+            if (state.distanceToCameraSq < Mth.square(nameTagDistance)) {
+               state.nameTag = this.getNameTag(entity);
+               this.setNameTagAttachment(entity, state, partialTicks);
+            } else {
+               state.nameTag = null;
+            }
 
-         if (state.distanceToCameraSq < Mth.square(belowNameDistance)) {
-            state.scoreText = entity.belowNameDisplay();
-         } else {
-            state.scoreText = null;
+            if (state.distanceToCameraSq < Mth.square(belowNameDistance)) {
+               state.scoreText = entity.belowNameDisplay();
+               this.setNameTagAttachment(entity, state, partialTicks);
+            } else {
+               state.scoreText = null;
+            }
          }
+      }
+   }
+
+   private void setNameTagAttachment(final T entity, final S state, final float partialTicks) {
+      if (state.nameTagAttachment == null) {
+         state.nameTagAttachment = entity.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, entity.getYRot(partialTicks));
       }
    }
 
@@ -271,7 +279,7 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
       this.extractShadow(state, minecraft, level);
    }
 
-   private void extractShadow(final S state, final Minecraft minecraft, final Level level) {
+   public final void extractShadow(final S state, final Minecraft minecraft, final Level level) {
       state.shadowPieces.clear();
       if (minecraft.options.entityShadows().get() && !state.isInvisible) {
          float shadowRadius = Math.min(this.getShadowRadius(state), 32.0F);
@@ -317,7 +325,7 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
             if (belowState.isCollisionShapeFullBlock(chunk, belowPos)) {
                VoxelShape belowShape = belowState.getShape(chunk, belowPos);
                if (!belowShape.isEmpty()) {
-                  float alpha = Mth.clamp(powerAtDepth * 0.5F * Lightmap.getBrightness(level.dimensionType(), brightness), 0.0F, 1.0F);
+                  float alpha = Math.clamp(powerAtDepth * 0.5F * Lightmap.getBrightness(level.dimensionType(), brightness), 0.0F, 1.0F);
                   float relativeX = (float)(pos.getX() - state.x);
                   float relativeY = (float)(pos.getY() - state.y);
                   float relativeZ = (float)(pos.getZ() - state.z);

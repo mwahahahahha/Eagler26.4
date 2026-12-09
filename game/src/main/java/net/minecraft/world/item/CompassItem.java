@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -49,7 +50,7 @@ public class CompassItem extends Item {
          return super.useOn(context);
       }
 
-      level.playSound(null, blockPos, SoundEvents.LODESTONE_COMPASS_LOCK, SoundSource.PLAYERS, 1.0F, 1.0F);
+      level.playSound(null, blockPos, SoundEvents.LODESTONE_COMPASS_LOCK, SoundSource.PLAYERS);
       Player player = context.getPlayer();
       ItemStack itemStack = context.getItemInHand();
       boolean replaceExistingStack = !player.hasInfiniteMaterials() && itemStack.getCount() == 1;
@@ -61,7 +62,7 @@ public class CompassItem extends Item {
          itemStack.consume(1, player);
          lodestoneCompass.set(DataComponents.LODESTONE_TRACKER, target);
          if (!player.getInventory().add(lodestoneCompass)) {
-            player.drop(lodestoneCompass, false);
+            player.drop(lodestoneCompass, false, Prediction.PREDICTED);
          }
       }
 

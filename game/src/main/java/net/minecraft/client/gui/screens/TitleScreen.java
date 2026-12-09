@@ -1,7 +1,10 @@
 package net.minecraft.client.gui.screens;
 
+import com.google.common.base.Predicates;
 import com.mojang.authlib.minecraft.BanDetails;
 import com.mojang.logging.LogUtils;
+import com.mojang.realmsclient.RealmsMainScreen;
+import com.mojang.realmsclient.gui.screens.RealmsNotificationsScreen;
 import java.io.IOException;
 import java.util.Objects;
 import net.minecraft.SharedConstants;
@@ -9,28 +12,33 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CommonButtons;
+import net.minecraft.client.gui.components.FriendsButton;
 import net.minecraft.client.gui.components.LogoRenderer;
 import net.minecraft.client.gui.components.PlainTextButton;
 import net.minecraft.client.gui.components.SplashRenderer;
 import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.screens.friends.FriendsOverlayScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.multiplayer.SafetyScreen;
 import net.minecraft.client.gui.screens.options.AccessibilityOptionsScreen;
 import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
+import net.minecraft.client.gui.screens.options.OnlineOptionsScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.reporting.DraftIconButton;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.Panorama;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProvider2d;
 import net.minecraft.client.resources.language.I18n;
-import net.minecraft.client.quickplay.QuickPlay;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.levelgen.WorldOptions;
@@ -45,6 +53,8 @@ public class TitleScreen extends Screen {
    private static final Component COPYRIGHT_TEXT = Component.translatable("title.credits");
    private static final String DEMO_LEVEL_ID = "Demo_World";
    private @Nullable SplashRenderer splash;
+   private @Nullable RealmsNotificationsScreen realmsNotificationsScreen;
+   private @Nullable FriendsButton friends;
    private boolean fading;
    private long fadeInStart;
    private final LogoRenderer logoRenderer;
@@ -64,10 +74,25 @@ public class TitleScreen extends Screen {
       this.minecraft.gameRenderer.panorama().startSpin();
    }
 
+   private boolean realmsNotificationsEnabled() {
+      return this.realmsNotificationsScreen != null;
+   }
+
+   @Override
+   public void tick() {
+      if (this.realmsNotificationsEnabled()) {
+         this.realmsNotificationsScreen.tick();
+      }
+
+      if (this.minecraft.getPlayerSocialManager().isFriendListEnabled() && this.friends != null) {
+         this.friends.refreshIncomingRequestCount();
+      }
+   }
+
    public static void registerTextures(final TextureManager textureManager) {
-      textureManager.registerForNextReload(LogoRenderer.MINECRAFT_LOGO);
-      textureManager.registerForNextReload(LogoRenderer.MINECRAFT_EDITION);
-      textureManager.registerForNextReload(Panorama.PANORAMA_OVERLAY);
+      textureManager.registerProvider(LogoRenderer.MINECRAFT_LOGO, TextureProvider2d.INSTANCE);
+      textureManager.registerProvider(LogoRenderer.MINECRAFT_EDITION, TextureProvider2d.INSTANCE);
+      textureManager.registerProvider(Panorama.PANORAMA_OVERLAY, TextureProvider2d.INSTANCE);
    }
 
    @Override
@@ -96,44 +121,46 @@ public class TitleScreen extends Screen {
          topPos = this.createNormalMenuOptions(topPos, 24);
       }
 
-      int numberOfButtons = this.minecraft.isDemo() ? 2 : 3;
+      int numberOfButtons = 3;
       int currentButton = 0;
       topPos += 24;
-      if (!this.minecraft.isDemo()) {
-         SpriteIconButton profile = this.addRenderableWidget(
-            CommonButtons.profile(
-               20,
-               var1x -> this.minecraft.gui.setScreen(new net.lax1dude.eaglercraft.v1_8.profile.EaglerProfileScreen26(this)),
-               true
-            )
-         );
-         profile.setPosition(this.getHorizontalPosition(++currentButton, numberOfButtons, 20), topPos);
-      }
+      this.friends = this.addRenderableWidget(
+         CommonButtons.friends(
+            20,
+            var1x -> OnlineOptionsScreen.confirmFriendsListEnabled(
+               this.minecraft, () -> this.minecraft.gui.setScreen(new FriendsOverlayScreen(this.minecraft, this)), this
+            ),
+            !this.minecraft.isDemo() && !this.minecraft.isOfflineDeveloperMode()
+         )
+      );
+      this.friends.setPosition(this.getHorizontalPosition(++currentButton, 3, 20), topPos);
       SpriteIconButton language = this.addRenderableWidget(
          CommonButtons.language(
             20, var1x -> this.minecraft.gui.setScreen(new LanguageSelectScreen(this, this.minecraft.options, this.minecraft.getLanguageManager())), true
          )
       );
-      language.setPosition(this.getHorizontalPosition(++currentButton, numberOfButtons, 20), topPos);
+      language.setPosition(this.getHorizontalPosition(++currentButton, 3, 20), topPos);
       SpriteIconButton accessibility = this.addRenderableWidget(
          CommonButtons.accessibility(20, var1x -> this.minecraft.gui.setScreen(new AccessibilityOptionsScreen(this, this.minecraft.options)), true)
       );
-      accessibility.setPosition(this.getHorizontalPosition(++currentButton, numberOfButtons, 20), topPos);
+      accessibility.setPosition(this.getHorizontalPosition(++currentButton, 3, 20), topPos);
       Button.Builder var10001 = Button.builder(
-         Component.translatable("menu.options"), var1x -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options, false))
+         Component.translatable("menu.options"), var1x -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))
       );
       int var10002 = this.width / 2 - 100;
       topPos += 24;
       this.addRenderableWidget(var10001.bounds(var10002, topPos, 98, 20).build());
-      boolean eaglerHosted = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive();
       this.addRenderableWidget(
-         Button.builder(eaglerHosted ? Component.translatableWithFallback("menu.credits", "Credits") : Component.translatable("menu.quit"), var1x -> {
-            if (eaglerHosted) {
-               this.minecraft.gui.setScreen(new EaglerCreditsScreen(this));
-            } else {
-               this.minecraft.stop();
-            }
-         }).bounds(this.width / 2 + 2, topPos, 98, 20).build()
+         new DraftIconButton(
+            this.width / 2 + 2,
+            topPos,
+            98,
+            20,
+            Component.translatable("menu.quit"),
+            var1x -> this.minecraft.getReportingContext().draftReportHandled(this.minecraft, this, this.minecraft::stop, true),
+            PauseScreen.DRAFT_REPORT_TOOLTIP,
+            Predicates.alwaysTrue()
+         )
       );
       this.addRenderableWidget(
          new PlainTextButton(
@@ -146,53 +173,13 @@ public class TitleScreen extends Screen {
             this.font
          )
       );
-      // Keep the title screen cold. A stopped integrated-server worker owns a
-      // private Wasm-GC heap, and starting fresh mesh workers here immediately
-      // after Save and Quit defeats deterministic world teardown. The selected
-      // play mode starts only the workers it actually needs below.
-      // Eagler headless autotest: __eaglerAutoTest='sp' (set by a CDP probe before boot)
-      // auto-creates a world to validate the integrated-server path without UI input.
-      // Use a NORMAL world (openFresh), not the FLAT testWorld — a flat world skips
-      // structure/feature generation and so does NOT exercise the gen steps that a real
-      // player's normal world hits (e.g. the gap #14 chunk-gen crash).
-      String startupServer = this.minecraft.gui.screen() == this ? pendingStartupServer() : null;
-      if (startupServer != null) {
-         this.minecraft.execute(() -> {
-            if (this.minecraft.gui.screen() == this && consumeStartupServer(startupServer)) {
-               QuickPlay.connectStartupServer(this.minecraft, this, startupServer);
-            }
-         });
-      } else if (!autoTestFired && net.lax1dude.eaglercraft.v1_8.internal.PlatformBootSignal.autoTestSp()) {
-	         autoTestFired = true;
-	         net.minecraft.client.gui.screens.worldselection.CreateWorldScreen.openFresh(this.minecraft, () -> {});
-	      }
-   }
-
-   // Eagler headless autotest latch (init() re-runs on resize)
-   private static boolean autoTestFired = false;
-   private static boolean startupServerLoaded = false;
-   private static boolean startupServerConsumed = false;
-   private static @Nullable String startupServerPending = null;
-
-   private static @Nullable String pendingStartupServer() {
-      if (startupServerConsumed) {
-         return null;
+      if (this.realmsNotificationsScreen == null) {
+         this.realmsNotificationsScreen = new RealmsNotificationsScreen();
       }
-      if (!startupServerLoaded) {
-         startupServerLoaded = true;
-         String value = net.lax1dude.eaglercraft.v1_8.EagRuntime.getConfiguration().getServerToJoin();
-         startupServerPending = value == null || value.isBlank() ? null : value.trim();
-      }
-      return startupServerPending;
-   }
 
-   private static boolean consumeStartupServer(final String expected) {
-      if (startupServerConsumed || startupServerPending == null || !startupServerPending.equals(expected)) {
-         return false;
+      if (this.realmsNotificationsEnabled()) {
+         this.realmsNotificationsScreen.init(this.width, this.height);
       }
-      startupServerConsumed = true;
-      startupServerPending = null;
-      return true;
    }
 
    private int getHorizontalPosition(final int currentButton, final int numberOfButtons, final int buttonWidth) {
@@ -202,26 +189,11 @@ public class TitleScreen extends Screen {
 
    private int createNormalMenuOptions(int topPos, final int spacing) {
       Button singleplayerButton = this.addRenderableWidget(
-	         Button.builder(Component.translatable("menu.singleplayer"), var1 -> {
-	            if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-	               net.lax1dude.eaglercraft.v1_8.mesh.MeshWorkerRuntime.prewarm();
-	               net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.prewarmServerWorker();
-	            }
-	            if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-	                  && net.lax1dude.eaglercraft.v1_8.sp.internal.ClientPlatformSingleplayer.isServerWorkerModeRequested()
-	                  && net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getState()
-	                     != net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.STATE_WORKER_IDLE) {
-	               this.minecraft.gui.setScreen(
-	                  new net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerIntegratedServerStartupScreen(this)
-	               );
-	            } else {
-	               this.minecraft.gui.setScreen(new SelectWorldScreen(this));
-	            }
-	         })
+         Button.builder(Component.translatable("menu.singleplayer"), var1 -> this.minecraft.gui.setScreen(new SelectWorldScreen(this)))
             .bounds(this.width / 2 - 100, topPos, 200, 20)
             .build()
       );
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
+      if (DevUtil.IS_RUNNING_IN_IDE) {
          this.addRenderableWidget(
             Button.builder(Component.literal("TW"), var1 -> CreateWorldScreen.testWorld(this.minecraft, () -> this.minecraft.gui.setScreen(this)))
                .bounds(singleplayerButton.getX() + singleplayerButton.getWidth() + 2, topPos, 20, 20)
@@ -234,13 +206,17 @@ public class TitleScreen extends Screen {
       Tooltip tooltip = multiplayerDisabledReason != null ? Tooltip.create(multiplayerDisabledReason) : null;
       int var7;
       this.addRenderableWidget(Button.builder(Component.translatable("menu.multiplayer"), button -> {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.prepareForRemoteMultiplayer();
-         }
          Screen screen = this.minecraft.options.skipMultiplayerWarning ? new JoinMultiplayerScreen(this) : new SafetyScreen(this);
          this.minecraft.gui.setScreen(screen);
       }).bounds(this.width / 2 - 100, var7 = topPos + spacing, 200, 20).tooltip(tooltip).build()).active = multiplayerAllowed;
-      return var7;
+      this.addRenderableWidget(
+            Button.builder(Component.translatable("menu.online"), var1 -> this.minecraft.gui.setScreen(new RealmsMainScreen(this)))
+               .bounds(this.width / 2 - 100, topPos = var7 + spacing, 200, 20)
+               .tooltip(tooltip)
+               .build()
+         )
+         .active = multiplayerAllowed;
+      return topPos;
    }
 
    private @Nullable Component getMultiplayerDisabledReason() {
@@ -325,7 +301,7 @@ public class TitleScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       if (this.fadeInStart == 0L && this.fading) {
          this.fadeInStart = Util.getMillis();
       }
@@ -336,15 +312,15 @@ public class TitleScreen extends Screen {
          if (fade > 1.0F) {
             this.fading = false;
          } else {
-            fade = Mth.clamp(fade, 0.0F, 1.0F);
+            fade = Math.clamp(fade, 0.0F, 1.0F);
             widgetFade = Mth.clampedMap(fade, 0.5F, 1.0F, 0.0F, 1.0F);
          }
 
          this.fadeWidgets(widgetFade);
       }
 
-      this.extractPanorama(graphics, a);
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+      this.extractPanorama(graphics);
+      super.extractRenderState(graphics);
       this.logoRenderer.extractRenderState(graphics, this.width, this.logoRenderer.keepLogoThroughFade() ? 1.0F : widgetFade);
       if (this.splash != null && !this.minecraft.options.hideSplashTexts().get()) {
          this.splash.extractRenderState(graphics, this.width, this.font, widgetFade);
@@ -359,21 +335,36 @@ public class TitleScreen extends Screen {
          versionString = versionString + I18n.get("menu.modded");
       }
 
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler branding (kept minimal per Matej)
-         graphics.text(this.font, Component.translatableWithFallback("eagler.menu.brand", "Eaglercraft %s",
-                  net.lax1dude.eaglercraft.v1_8.EaglercraftVersion.projectForkVersion),
-            2, this.height - 20, ARGB.white(widgetFade));
-         graphics.text(this.font, Component.translatableWithFallback("eagler.menu.rewrittenBy", "Rewritten by %s",
-                  net.lax1dude.eaglercraft.v1_8.EaglercraftVersion.projectForkVendor),
-            2, this.height - 10, ARGB.white(widgetFade));
-      } else {
-         graphics.text(this.font, versionString, 2, this.height - 10, ARGB.white(widgetFade));
+      graphics.text(this.font, versionString, 2, this.height - 10, ARGB.white(widgetFade));
+      if (this.realmsNotificationsEnabled() && widgetFade >= 1.0F) {
+         this.realmsNotificationsScreen.extractRenderState(graphics);
       }
    }
 
    @Override
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
+   }
+
+   @Override
+   public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
+      return super.mouseClicked(event, doubleClick)
+         ? true
+         : this.realmsNotificationsEnabled() && this.realmsNotificationsScreen.mouseClicked(event, doubleClick);
+   }
+
+   @Override
+   public void removed() {
+      if (this.realmsNotificationsScreen != null) {
+         this.realmsNotificationsScreen.removed();
+      }
+   }
+
+   @Override
+   public void added() {
+      super.added();
+      if (this.realmsNotificationsScreen != null) {
+         this.realmsNotificationsScreen.added();
+      }
    }
 
    private void confirmDemo(final boolean result) {

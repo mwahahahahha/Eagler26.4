@@ -15,7 +15,7 @@ import net.minecraft.world.entity.ExperienceOrb;
 
 public class ExperienceOrbRenderer extends EntityRenderer<ExperienceOrb, ExperienceOrbRenderState> {
    private static final Identifier EXPERIENCE_ORB_LOCATION = Identifier.withDefaultNamespace("textures/entity/experience/experience_orb.png");
-   private static final RenderType RENDER_TYPE = RenderTypes.entityTranslucentCullItemTarget(EXPERIENCE_ORB_LOCATION);
+   private static final RenderType RENDER_TYPE = RenderTypes.entityTranslucent(EXPERIENCE_ORB_LOCATION);
 
    public ExperienceOrbRenderer(final EntityRendererProvider.Context context) {
       super(context);
@@ -24,7 +24,7 @@ public class ExperienceOrbRenderer extends EntityRenderer<ExperienceOrb, Experie
    }
 
    protected int getBlockLightLevel(final ExperienceOrb entity, final BlockPos blockPos) {
-      return Mth.clamp(super.getBlockLightLevel(entity, blockPos) + 7, 0, 15);
+      return Math.clamp(super.getBlockLightLevel(entity, blockPos) + 7, 0, 15);
    }
 
    public void submit(
@@ -45,7 +45,7 @@ public class ExperienceOrbRenderer extends EntityRenderer<ExperienceOrb, Experie
       int gc = 255;
       int bc = (int)((Mth.sin(rr + (float) (Math.PI * 4.0 / 3.0)) + 1.0F) * 0.1F * 255.0F);
       poseStack.translate(0.0F, 0.1F, 0.0F);
-      poseStack.mulPose(camera.orientation);
+      poseStack.rotate(camera.orientation);
       float s = 0.3F;
       poseStack.scale(0.3F, 0.3F, 0.3F);
       submitNodeCollector.submitCustomGeometry(poseStack, RENDER_TYPE, (pose, buffer) -> {

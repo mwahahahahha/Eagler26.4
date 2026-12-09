@@ -3,6 +3,7 @@ package com.mojang.realmsclient.dto;
 import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 import com.mojang.realmsclient.util.JsonUtils;
+import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -11,9 +12,9 @@ public record WorldTemplate(
    String name,
    String version,
    String author,
-   String link,
+   @Nullable URI link,
    @Nullable String image,
-   String trailer,
+   @Nullable URI trailer,
    String recommendedPlayers,
    WorldTemplate.WorldTemplateType type
 ) {
@@ -27,9 +28,9 @@ public record WorldTemplate(
             JsonUtils.getStringOr("name", node, ""),
             JsonUtils.getStringOr("version", node, ""),
             JsonUtils.getStringOr("author", node, ""),
-            JsonUtils.getStringOr("link", node, ""),
+            JsonUtils.getUriNullable("link", node),
             JsonUtils.getStringOr("image", node, null),
-            JsonUtils.getStringOr("trailer", node, ""),
+            JsonUtils.getUriNullable("trailer", node),
             JsonUtils.getStringOr("recommendedPlayers", node, ""),
             templateTypeName == null ? WorldTemplate.WorldTemplateType.WORLD_TEMPLATE : WorldTemplate.WorldTemplateType.valueOf(templateTypeName)
          );

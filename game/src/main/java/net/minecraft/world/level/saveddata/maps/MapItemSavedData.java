@@ -1,14 +1,15 @@
 package net.minecraft.world.level.saveddata.maps;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,7 +33,6 @@ import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.MapDecorations;
-import net.minecraft.world.item.component.MapItemColor;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -69,11 +69,11 @@ public class MapItemSavedData extends SavedData {
    public final byte scale;
    public byte[] colors = new byte[16384];
    public final boolean locked;
-   private final List<MapItemSavedData.HoldingPlayer> carriedBy = Lists.newArrayList();
-   private final Map<Player, MapItemSavedData.HoldingPlayer> carriedByPlayers = Maps.newHashMap();
-   private final Map<String, MapBanner> bannerMarkers = Maps.newHashMap();
-   private final Map<String, MapDecoration> decorations = Maps.newLinkedHashMap();
-   private final Map<String, MapFrame> frameMarkers = Maps.newHashMap();
+   private final List<MapItemSavedData.HoldingPlayer> carriedBy = new ArrayList<>();
+   private final Map<Player, MapItemSavedData.HoldingPlayer> carriedByPlayers = new HashMap<>();
+   private final Map<String, MapBanner> bannerMarkers = new HashMap<>();
+   private final Map<String, MapDecoration> decorations = new LinkedHashMap<>();
+   private final Map<String, MapFrame> frameMarkers = new HashMap<>();
    private int trackedDecorationCount;
 
    public static SavedDataType<MapItemSavedData> type(final MapId id) {
@@ -112,7 +112,7 @@ public class MapItemSavedData extends SavedData {
       final List<MapBanner> banners,
       final List<MapFrame> frames
    ) {
-      this(centerX, centerZ, (byte)Mth.clamp(scale, 0, 4), trackingPosition, unlimitedTracking, locked, dimension);
+      this(centerX, centerZ, (byte)Math.clamp(scale, 0, 4), trackingPosition, unlimitedTracking, locked, dimension);
       if (colors.array().length == 16384) {
          this.colors = colors.array();
       }
@@ -160,7 +160,7 @@ public class MapItemSavedData extends SavedData {
    }
 
    public MapItemSavedData scaled() {
-      return createFresh(this.centerX, this.centerZ, (byte)Mth.clamp(this.scale + 1, 0, 4), this.trackingPosition, this.unlimitedTracking, this.dimension);
+      return createFresh(this.centerX, this.centerZ, (byte)Math.clamp(this.scale + 1, 0, 4), this.trackingPosition, this.unlimitedTracking, this.dimension);
    }
 
    private static Predicate<ItemStack> mapMatcher(final ItemStack mapStack) {
@@ -258,9 +258,6 @@ public class MapItemSavedData extends SavedData {
    public static void addTargetDecoration(final ItemStack itemStack, final BlockPos position, final String key, final Holder<MapDecorationType> decorationType) {
       MapDecorations.Entry newDecoration = new MapDecorations.Entry(decorationType, position.getX(), position.getZ(), 180.0F);
       itemStack.update(DataComponents.MAP_DECORATIONS, MapDecorations.EMPTY, decorations -> decorations.withDecoration(key, newDecoration));
-      if (decorationType.value().hasMapColor()) {
-         itemStack.set(DataComponents.MAP_COLOR, new MapItemColor(decorationType.value().mapColor()));
-      }
    }
 
    private void addDecoration(
@@ -324,7 +321,7 @@ public class MapItemSavedData extends SavedData {
       }
 
       Holder<MapDecorationType> outsideMapDecorationType = this.decorationTypeForPlayerOutsideMap(xDeltaFromCenter, yDeltaFromCenter);
-      return outsideMapDecorationType == null ? null : Pair.of(outsideMapDecorationType, (byte)0);
+      return outsideMapDecorationType == null ? null : Pair.of(outsideMapDecorationType, this.calculateRotation(level, yRot));
    }
 
    private byte calculateRotation(final @Nullable LevelAccessor level, final double yRot) {
@@ -458,16 +455,6 @@ public class MapItemSavedData extends SavedData {
    public void setColor(final int x, final int y, final byte newColor) {
       this.colors[x + y * 128] = newColor;
       this.setColorsDirty(x, y);
-   }
-
-   public boolean isExplorationMap() {
-      for (MapDecoration decoration : this.decorations.values()) {
-         if (decoration.type().value().explorationMapElement()) {
-            return true;
-         }
-      }
-
-      return false;
    }
 
    public void addClientSideDecorations(final List<MapDecoration> decorations) {

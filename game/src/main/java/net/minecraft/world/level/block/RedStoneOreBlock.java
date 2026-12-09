@@ -1,12 +1,11 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.valueproviders.UniformInt;
+import net.minecraft.util.valueproviders.IntProvider;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -21,17 +20,11 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
-public class RedStoneOreBlock extends Block {
-   public static final MapCodec<RedStoneOreBlock> CODEC = simpleCodec(RedStoneOreBlock::new);
+public class RedStoneOreBlock extends DropExperienceBlock {
    public static final BooleanProperty LIT = RedstoneTorchBlock.LIT;
 
-   @Override
-   public MapCodec<RedStoneOreBlock> codec() {
-      return CODEC;
-   }
-
-   public RedStoneOreBlock(final BlockBehaviour.Properties properties) {
-      super(properties);
+   public RedStoneOreBlock(final IntProvider xpRange, final BlockBehaviour.Properties properties) {
+      super(xpRange, properties);
       this.registerDefaultState(this.defaultBlockState().setValue(LIT, false));
    }
 
@@ -74,7 +67,7 @@ public class RedStoneOreBlock extends Block {
    private static void interact(final BlockState state, final Level level, final BlockPos pos) {
       spawnParticles(level, pos);
       if (!state.getValue(LIT)) {
-         level.setBlock(pos, state.setValue(LIT, true), 3);
+         level.setBlockAndUpdate(pos, state.setValue(LIT, true));
       }
    }
 
@@ -86,15 +79,7 @@ public class RedStoneOreBlock extends Block {
    @Override
    protected void randomTick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
       if (state.getValue(LIT)) {
-         level.setBlock(pos, state.setValue(LIT, false), 3);
-      }
-   }
-
-   @Override
-   protected void spawnAfterBreak(final BlockState state, final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience) {
-      super.spawnAfterBreak(state, level, pos, tool, dropExperience);
-      if (dropExperience) {
-         this.tryDropExperience(level, pos, tool, UniformInt.of(1, 5));
+         level.setBlockAndUpdate(pos, state.setValue(LIT, false));
       }
    }
 

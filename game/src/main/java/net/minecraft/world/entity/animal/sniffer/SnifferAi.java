@@ -101,7 +101,6 @@ public class SnifferAi {
                }
             }),
             Pair.of(1, new FollowTemptation(sniffer -> 1.25F, sniffer -> sniffer.isBaby() ? 2.5 : 3.5) {
-               @Override
                protected void start(final ServerLevel level, final PathfinderMob body, final long timestamp) {
                   SnifferAi.resetSniffing((Sniffer)body);
                   super.start(level, body, timestamp);

@@ -40,8 +40,8 @@ public interface HolderLookup<T> extends HolderGetter<T> {
          return this.lookup(key).orElseThrow(() -> new IllegalStateException("Registry " + key.identifier() + " not found"));
       }
 
-      default <V> RegistryOps<V> createSerializationContext(final DynamicOps<V> parent) {
-         return RegistryOps.create(parent, this);
+      default HolderLookup.Provider filterFeatures(final FeatureFlagSet enabledFeatures) {
+         return create(this.listRegistries().map(r -> r.filterFeatures(enabledFeatures)));
       }
 
       static HolderLookup.Provider create(final Stream<HolderLookup.RegistryLookup<?>> lookups) {
@@ -61,12 +61,17 @@ public interface HolderLookup<T> extends HolderGetter<T> {
          };
       }
 
+      @Override
+      default <V> RegistryOps<V> createSerializationContext(final DynamicOps<V> parent) {
+         return HolderGetter.Provider.super.createSerializationContext(parent);
+      }
+
       default Lifecycle allRegistriesLifecycle() {
          return this.listRegistries().map(HolderLookup.RegistryLookup::registryLifecycle).reduce(Lifecycle.stable(), Lifecycle::add);
       }
    }
 
-   interface RegistryLookup<T> extends HolderLookup<T>, HolderOwner<T> {
+   interface RegistryLookup<T> extends HolderLookup<T> {
       ResourceKey<? extends Registry<? extends T>> key();
 
       Lifecycle registryLifecycle();
@@ -125,6 +130,11 @@ public interface HolderLookup<T> extends HolderGetter<T> {
          @Override
          default Stream<HolderSet.Named<T>> listTags() {
             return this.parent().listTags();
+         }
+
+         @Override
+         default boolean canSerialize(final HolderOwner<T> owner) {
+            return this.parent().canSerialize(owner);
          }
       }
    }

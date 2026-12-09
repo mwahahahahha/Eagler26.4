@@ -1,10 +1,7 @@
 package net.minecraft.world.level.block.piston;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -44,9 +41,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class PistonBaseBlock extends DirectionalBlock {
-   public static final MapCodec<PistonBaseBlock> CODEC = RecordCodecBuilder.mapCodec(
-      i -> i.group(Codec.BOOL.fieldOf("sticky").forGetter(b -> b.isSticky), propertiesCodec()).apply(i, PistonBaseBlock::new)
-   );
    public static final BooleanProperty EXTENDED = BlockStateProperties.EXTENDED;
    public static final int TRIGGER_EXTEND = 0;
    public static final int TRIGGER_CONTRACT = 1;
@@ -54,11 +48,6 @@ public class PistonBaseBlock extends DirectionalBlock {
    public static final int PLATFORM_THICKNESS = 4;
    private static final Map<Direction, VoxelShape> SHAPES = Shapes.rotateAll(Block.boxZ(16.0, 4.0, 16.0));
    private final boolean isSticky;
-
-   @Override
-   public MapCodec<PistonBaseBlock> codec() {
-      return CODEC;
-   }
 
    public PistonBaseBlock(final boolean isSticky, final BlockBehaviour.Properties properties) {
       super(properties);
@@ -204,7 +193,7 @@ public class PistonBaseBlock extends DirectionalBlock {
                if (b0 != 1
                   || movingState.isAir()
                   || !isPushable(movingState, level, twoPos, direction.getOpposite(), false, direction)
-                  || movingState.getPistonPushReaction() != PushReaction.NORMAL && !movingState.is(Blocks.PISTON) && !movingState.is(Blocks.STICKY_PISTON)) {
+                  || movingState.getPistonPushReaction() != PushReaction.PUSH_PULL && !movingState.is(Blocks.PISTON) && !movingState.is(Blocks.STICKY_PISTON)) {
                   level.removeBlock(pos.relative(direction), false);
                } else {
                   this.moveBlocks(level, pos, direction, false);
@@ -237,10 +226,6 @@ public class PistonBaseBlock extends DirectionalBlock {
          return true;
       }
 
-      if (state.is(Blocks.OBSIDIAN) || state.is(Blocks.CRYING_OBSIDIAN) || state.is(Blocks.RESPAWN_ANCHOR) || state.is(Blocks.REINFORCED_DEEPSLATE)) {
-         return false;
-      }
-
       if (direction == Direction.DOWN && pos.getY() == level.getMinY()) {
          return false;
       }
@@ -255,11 +240,11 @@ public class PistonBaseBlock extends DirectionalBlock {
          }
 
          switch (state.getPistonPushReaction()) {
-            case BLOCK:
+            case IMMOVEABLE:
                return false;
-            case DESTROY:
+            case POPPED:
                return allowDestroyable;
-            case PUSH_ONLY:
+            case PUSH:
                return direction == connectionDirection;
          }
       } else if (state.getValue(EXTENDED)) {
@@ -280,9 +265,9 @@ public class PistonBaseBlock extends DirectionalBlock {
          return false;
       }
 
-      Map<BlockPos, BlockState> deleteAfterMove = Maps.newHashMap();
+      Map<BlockPos, BlockState> deleteAfterMove = new HashMap<>();
       List<BlockPos> toPush = resolver.getToPush();
-      List<BlockState> toPushShapes = Lists.newArrayList();
+      List<BlockState> toPushShapes = new ArrayList<>();
 
       for (BlockPos pos : toPush) {
          BlockState state = level.getBlockState(pos);

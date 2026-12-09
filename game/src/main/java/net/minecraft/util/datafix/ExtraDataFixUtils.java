@@ -8,19 +8,22 @@ import com.mojang.datafixers.Typed;
 import com.mojang.datafixers.View;
 import com.mojang.datafixers.functions.PointFreeRule;
 import com.mojang.datafixers.types.Type;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.DynamicOps;
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
-import net.minecraft.util.Util;
+import java.util.stream.Stream;
+import net.minecraft.CrashReport;
+import net.minecraft.CrashReportCategory;
+import net.minecraft.ReportedException;
+import net.minecraft.util.datafix.schemas.NamespacedSchema;
 
 public class ExtraDataFixUtils {
    public static Dynamic<?> fixBlockPos(final Dynamic<?> pos) {
@@ -56,14 +59,14 @@ public class ExtraDataFixUtils {
    }
 
    private static <A, B> TypeRewriteRule typePatcher(final Type<A> inputEntityType, final Type<B> outputEntityType) {
-      RewriteResult<A, B> view = RewriteResult.create(View.create("Patcher", inputEntityType, outputEntityType, ops -> a -> {
+      RewriteResult<A, B> view = RewriteResult.create(View.create("Patcher", inputEntityType, outputEntityType, var0 -> var0x -> {
          throw new UnsupportedOperationException();
       }), new BitSet());
       return TypeRewriteRule.everywhere(TypeRewriteRule.ifSame(inputEntityType, view), PointFreeRule.nop(), true, true);
    }
 
    @SafeVarargs
-   public static <T> Function<Typed<?>, Typed<?>> chainAllFilters(final Function<Typed<?>, Typed<?>>... fixers) {
+   public static Function<Typed<?>, Typed<?>> chainAllFilters(final Function<Typed<?>, Typed<?>>... fixers) {
       return typed -> {
          for (Function<Typed<?>, Typed<?>> fixer : fixers) {
             typed = fixer.apply(typed);
@@ -73,29 +76,12 @@ public class ExtraDataFixUtils {
       };
    }
 
-   public static Dynamic<?> blockState(final String id, final Map<String, String> properties) {
-      Dynamic<Tag> dynamic = new Dynamic(NbtOps.INSTANCE, new CompoundTag());
-      Dynamic<Tag> blockState = dynamic.set("Name", dynamic.createString(id));
-      if (!properties.isEmpty()) {
-         blockState = blockState.set(
-            "Properties",
-            dynamic.createMap(
-               properties.entrySet()
-                  .stream()
-                  .collect(Collectors.toMap(entry -> dynamic.createString(entry.getKey()), entry -> dynamic.createString(entry.getValue())))
-            )
-         );
-      }
-
-      return blockState;
-   }
-
-   public static Dynamic<?> blockState(final String id) {
-      return blockState(id, Map.of());
-   }
-
    public static Dynamic<?> fixStringField(final Dynamic<?> dynamic, final String fieldName, final UnaryOperator<String> fix) {
       return dynamic.update(fieldName, field -> (Dynamic)DataFixUtils.orElse(field.asString().map(fix).map(dynamic::createString).result(), field));
+   }
+
+   public static Optional<String> getPlainTranslationKey(final Dynamic<?> textComponent) {
+      return textComponent.getMapValues().result().filter(fields -> fields.size() == 1).flatMap(var1 -> textComponent.get("translate").asString().result());
    }
 
    public static String dyeColorIdToName(final int id) {
@@ -120,6 +106,89 @@ public class ExtraDataFixUtils {
    }
 
    public static <T> Typed<?> readAndSet(final Typed<?> target, final OpticFinder<T> optic, final Dynamic<?> value) {
-      return target.set(optic, Util.readTypedOrThrow(optic.type(), value, true));
+      return target.set(optic, readTypedOrThrow(optic.type(), value, true));
+   }
+
+   public static <A, B> Typed<B> writeAndReadTypedOrThrow(final Typed<A> typed, final Type<B> newType, final UnaryOperator<Dynamic<?>> function) {
+      Dynamic<?> dynamic = (Dynamic<?>)typed.write().getOrThrow();
+      return readTypedOrThrow(newType, function.apply(dynamic), true);
+   }
+
+   public static <T> Typed<T> readTypedOrThrow(final Type<T> type, final Dynamic<?> dynamic) {
+      return readTypedOrThrow(type, dynamic, false);
+   }
+
+   public static <T> Typed<T> readTypedOrThrow(final Type<T> type, final Dynamic<?> dynamic, final boolean acceptPartial) {
+      DataResult<Typed<T>> result = type.readTyped(dynamic).map(Pair::getFirst);
+
+      try {
+         return acceptPartial ? (Typed)result.getPartialOrThrow(IllegalStateException::new) : (Typed)result.getOrThrow(IllegalStateException::new);
+      } catch (IllegalStateException e) {
+         CrashReport report = CrashReport.forThrowable(e, "Reading type");
+         CrashReportCategory category = report.addCategory("Info");
+         category.setDetail("Data", dynamic);
+         category.setDetail("Type", type);
+         throw new ReportedException(report);
+      }
+   }
+
+   public static <T> Dynamic<T> fixComponentsIds(
+      Dynamic<T> remainder, final ExtraDataFixUtils.ComponentIdManipulator manipulator, final boolean renameValuesInRemainder
+   ) {
+      remainder = remainder.update("minecraft:tooltip_display", tooltipDisplay -> fixComponentIdsInTooltipDisplay(tooltipDisplay, manipulator));
+      return fixRemovedComponentIds(remainder, manipulator, renameValuesInRemainder);
+   }
+
+   private static <T> Dynamic<T> fixComponentIdsInTooltipDisplay(final Dynamic<T> tooltipDisplay, final ExtraDataFixUtils.ComponentIdManipulator manipulator) {
+      return tooltipDisplay.update(
+         "hidden_components",
+         hiddenComponents -> (Dynamic)DataFixUtils.orElse(
+            hiddenComponents.asStreamOpt().result().map(stream -> hiddenComponents.createList(stream.flatMap(id -> {
+               Optional<String> maybeId = id.asString().result();
+               return maybeId.isPresent() ? manipulator.apply(NamespacedSchema.ensureNamespaced(maybeId.get())).map(id::createString) : Stream.of(id);
+            }))), hiddenComponents
+         )
+      );
+   }
+
+   private static <T> Dynamic<T> fixRemovedComponentIds(
+      final Dynamic<T> remainder, final ExtraDataFixUtils.ComponentIdManipulator manipulator, final boolean renameValuesInRemainder
+   ) {
+      Optional<Map<Dynamic<T>, Dynamic<T>>> maybeRemainderMap = remainder.getMapValues().result();
+      if (maybeRemainderMap.isPresent()) {
+         Map<Dynamic<T>, Dynamic<T>> newRemainderMap = new HashMap<>();
+         maybeRemainderMap.get().forEach((key, value) -> {
+            Optional<String> maybeStringKey = key.asString().result();
+            if (maybeStringKey.isPresent()) {
+               String stringKey = maybeStringKey.get();
+               if (stringKey.startsWith("!")) {
+                  String componentId = stringKey.substring(1);
+                  manipulator.apply(NamespacedSchema.ensureNamespaced(componentId)).forEach(newId -> newRemainderMap.put(key.createString("!" + newId), value));
+               } else if (renameValuesInRemainder) {
+                  manipulator.apply(NamespacedSchema.ensureNamespaced(stringKey)).forEach(newId -> newRemainderMap.put(key.createString(newId), value));
+               } else {
+                  newRemainderMap.put((Dynamic<T>)key, (Dynamic<T>)value);
+               }
+            } else {
+               newRemainderMap.put((Dynamic<T>)key, (Dynamic<T>)value);
+            }
+         });
+         return remainder.createMap(newRemainderMap);
+      } else {
+         return remainder;
+      }
+   }
+
+   @FunctionalInterface
+   public interface ComponentIdManipulator {
+      Stream<String> apply(String componentName);
+
+      static ExtraDataFixUtils.ComponentIdManipulator rename(final String from, final String to) {
+         return name -> name.equals(from) ? Stream.of(to) : Stream.of(name);
+      }
+
+      static ExtraDataFixUtils.ComponentIdManipulator remove(final String id) {
+         return name -> name.equals(id) ? Stream.empty() : Stream.of(name);
+      }
    }
 }

@@ -3,6 +3,7 @@ package net.minecraft.network.protocol.game;
 import com.google.common.base.MoreObjects;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.PropertyMap;
+import io.netty.buffer.ByteBuf;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
@@ -54,28 +55,34 @@ public class ClientboundPlayerInfoUpdatePacket implements Packet<ClientGamePacke
       return new ClientboundPlayerInfoUpdatePacket(actions, players);
    }
 
-   private ClientboundPlayerInfoUpdatePacket(final RegistryFriendlyByteBuf input) {
-      this.actions = input.readEnumSet(ClientboundPlayerInfoUpdatePacket.Action.class);
-      this.entries = input.readList(buf -> {
-         ClientboundPlayerInfoUpdatePacket.EntryBuilder builder = new ClientboundPlayerInfoUpdatePacket.EntryBuilder(buf.readUUID());
+   private static StreamCodec<RegistryFriendlyByteBuf, ClientboundPlayerInfoUpdatePacket.Entry> entryCodec(
+      final EnumSet<ClientboundPlayerInfoUpdatePacket.Action> actions
+   ) {
+      return StreamCodec.of((output, entry) -> {
+         output.writeUUID(entry.profileId());
 
-         for (ClientboundPlayerInfoUpdatePacket.Action action : this.actions) {
-            action.reader.read(builder, (RegistryFriendlyByteBuf)buf);
+         for (ClientboundPlayerInfoUpdatePacket.Action action : actions) {
+            action.writer.write(output, entry);
+         }
+      }, input -> {
+         ClientboundPlayerInfoUpdatePacket.EntryBuilder builder = new ClientboundPlayerInfoUpdatePacket.EntryBuilder(input.readUUID());
+
+         for (ClientboundPlayerInfoUpdatePacket.Action action : actions) {
+            action.reader.read(builder, input);
          }
 
          return builder.build();
       });
    }
 
+   private ClientboundPlayerInfoUpdatePacket(final RegistryFriendlyByteBuf input) {
+      this.actions = input.readEnumSet(ClientboundPlayerInfoUpdatePacket.Action.class);
+      this.entries = entryCodec(this.actions).apply(ByteBufCodecs.list()).decode(input);
+   }
+
    private void write(final RegistryFriendlyByteBuf output) {
       output.writeEnumSet(this.actions, ClientboundPlayerInfoUpdatePacket.Action.class);
-      output.writeCollection(this.entries, (buf, entry) -> {
-         buf.writeUUID(entry.profileId());
-
-         for (ClientboundPlayerInfoUpdatePacket.Action action : this.actions) {
-            action.writer.write((RegistryFriendlyByteBuf)buf, entry);
-         }
-      });
+      entryCodec(this.actions).apply(ByteBufCodecs.list()).encode(output, this.entries);
    }
 
    @Override
@@ -105,7 +112,7 @@ public class ClientboundPlayerInfoUpdatePacket implements Packet<ClientGamePacke
    }
 
    public enum Action {
-      ADD_PLAYER((entry, input) -> {
+      ADD_PLAYER(0, (entry, input) -> {
          String name = ByteBufCodecs.PLAYER_NAME.decode(input);
          PropertyMap properties = ByteBufCodecs.GAME_PROFILE_PROPERTIES.decode(input);
          entry.profile = new GameProfile(entry.profileId, name, properties);
@@ -115,23 +122,32 @@ public class ClientboundPlayerInfoUpdatePacket implements Packet<ClientGamePacke
          ByteBufCodecs.GAME_PROFILE_PROPERTIES.encode(output, profile.properties());
       }),
       INITIALIZE_CHAT(
-         (entry, input) -> entry.chatSession = input.readNullable(RemoteChatSession.Data::read),
-         (output, entry) -> output.writeNullable(entry.chatSession, RemoteChatSession.Data::write)
+         1,
+         (entry, input) -> entry.chatSession = input.readNullable(RemoteChatSession.Data.STREAM_CODEC),
+         (output, entry) -> output.writeNullable(entry.chatSession, RemoteChatSession.Data.STREAM_CODEC)
       ),
-      UPDATE_GAME_MODE((entry, input) -> entry.gameMode = GameType.byId(input.readVarInt()), (output, entry) -> output.writeVarInt(entry.gameMode().getId())),
-      UPDATE_LISTED((entry, input) -> entry.listed = input.readBoolean(), (output, entry) -> output.writeBoolean(entry.listed())),
-      UPDATE_LATENCY((entry, input) -> entry.latency = input.readVarInt(), (output, entry) -> output.writeVarInt(entry.latency())),
+      UPDATE_GAME_MODE(
+         2, (entry, input) -> entry.gameMode = GameType.STREAM_CODEC.decode(input), (output, entry) -> GameType.STREAM_CODEC.encode(output, entry.gameMode)
+      ),
+      UPDATE_LISTED(3, (entry, input) -> entry.listed = input.readBoolean(), (output, entry) -> output.writeBoolean(entry.listed())),
+      UPDATE_LATENCY(4, (entry, input) -> entry.latency = input.readVarInt(), (output, entry) -> output.writeVarInt(entry.latency())),
       UPDATE_DISPLAY_NAME(
+         5,
          (entry, input) -> entry.displayName = FriendlyByteBuf.readNullable(input, ComponentSerialization.TRUSTED_STREAM_CODEC),
          (output, entry) -> FriendlyByteBuf.writeNullable(output, entry.displayName(), ComponentSerialization.TRUSTED_STREAM_CODEC)
       ),
-      UPDATE_LIST_ORDER((entry, input) -> entry.listOrder = input.readVarInt(), (output, entry) -> output.writeVarInt(entry.listOrder)),
-      UPDATE_HAT((entry, input) -> entry.showHat = input.readBoolean(), (output, entry) -> output.writeBoolean(entry.showHat));
+      UPDATE_LIST_ORDER(6, (entry, input) -> entry.listOrder = input.readVarInt(), (output, entry) -> output.writeVarInt(entry.listOrder)),
+      UPDATE_HAT(7, (entry, input) -> entry.showHat = input.readBoolean(), (output, entry) -> output.writeBoolean(entry.showHat));
 
+      private final int id;
       private final ClientboundPlayerInfoUpdatePacket.Action.Reader reader;
       private final ClientboundPlayerInfoUpdatePacket.Action.Writer writer;
+      public static final StreamCodec<ByteBuf, ClientboundPlayerInfoUpdatePacket.Action> STREAM_CODEC = ByteBufCodecs.enumCodec(
+         ClientboundPlayerInfoUpdatePacket.Action.class, a -> a.id
+      );
 
-      Action(final ClientboundPlayerInfoUpdatePacket.Action.Reader reader, final ClientboundPlayerInfoUpdatePacket.Action.Writer writer) {
+      Action(final int id, final ClientboundPlayerInfoUpdatePacket.Action.Reader reader, final ClientboundPlayerInfoUpdatePacket.Action.Writer writer) {
+         this.id = id;
          this.reader = reader;
          this.writer = writer;
       }

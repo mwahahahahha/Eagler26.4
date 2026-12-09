@@ -2,17 +2,17 @@ package net.minecraft.client.renderer.texture;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableList.Builder;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.platform.TextureUtil;
-import com.mojang.blaze3d.systems.GpuDevice;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.logging.LogUtils;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.io.IOException;
 import java.io.Writer;
 import java.nio.ByteBuffer;
@@ -23,17 +23,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Map.Entry;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 
-public class TextureAtlas extends AbstractTexture implements TickableTexture, Dumpable {
+public class TextureAtlas implements AutoCloseable {
    private static final Logger LOGGER = LogUtils.getLogger();
    @Deprecated
    public static final Identifier LOCATION_BLOCKS = Identifier.withDefaultNamespace("textures/atlas/blocks.png");
@@ -45,6 +45,8 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
    private List<SpriteContents.AnimationState> animatedTexturesStates = List.of();
    private Map<Identifier, TextureAtlasSprite> texturesByName = Map.of();
    private @Nullable TextureAtlasSprite missingSprite;
+   private @Nullable TextureResources texture = null;
+   private final TextureManager textureManager;
    private final Identifier location;
    private final int maxSupportedTextureSize;
    private int width;
@@ -54,7 +56,8 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
    private GpuTextureView[] mipViews = new GpuTextureView[0];
    private @Nullable GpuBuffer spriteUbos;
 
-   public TextureAtlas(final Identifier location) {
+   public TextureAtlas(final TextureManager textureManager, final Identifier location) {
+      this.textureManager = textureManager;
       this.location = location;
       this.maxSupportedTextureSize = RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSizeForFormat(GpuFormat.RGBA8_UNORM);
    }
@@ -62,9 +65,11 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
    private void createTexture(final int newWidth, final int newHeight, final int newMipLevel) {
       LOGGER.info("Created: {}x{}x{} {}-atlas", new Object[]{newWidth, newHeight, newMipLevel, this.location});
       GpuDevice device = RenderSystem.getDevice();
-      this.releaseTextures();
-      this.texture = device.createTexture(this.location::toString, 15, GpuFormat.RGBA8_UNORM, newWidth, newHeight, 1, newMipLevel + 1);
-      this.textureView = device.createTextureView(this.texture);
+      GpuTexture texture = device.createTexture(this.location::toString, 15, GpuFormat.RGBA8_UNORM, newWidth, newHeight, 1, newMipLevel + 1);
+      GpuTextureView textureView = device.createTextureView(texture);
+      GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+      this.texture = new TextureResources(texture, textureView, sampler);
+      this.textureManager.registerProvider(this.location, new ExternalTextureProvider(this.texture));
       this.width = newWidth;
       this.height = newHeight;
       this.maxMipLevel = newMipLevel;
@@ -72,14 +77,13 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
       this.mipViews = new GpuTextureView[this.mipLevelCount];
 
       for (int level = 0; level <= this.maxMipLevel; level++) {
-         this.mipViews[level] = device.createTextureView(this.texture, level, 1);
+         this.mipViews[level] = device.createTextureView(texture, level, 1);
       }
    }
 
    public void upload(final SpriteLoader.Preparations preparations) {
-      this.createTexture(preparations.width(), preparations.height(), preparations.mipLevel());
       this.clearTextureData();
-      this.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+      this.createTexture(preparations.width(), preparations.height(), preparations.mipLevel());
       this.texturesByName = Map.copyOf(preparations.regions());
       this.missingSprite = this.texturesByName.get(MissingTextureAtlasSprite.getLocation());
       if (this.missingSprite == null) {
@@ -137,7 +141,10 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
 
          try {
             Files.createDirectories(dumpDir);
-            this.dumpContents(this.location, dumpDir);
+            this.dumpSpriteNames(this.location, dumpDir);
+            if (this.texture != null) {
+               this.texture.dumpContents(this.location, dumpDir);
+            }
          } catch (Exception e) {
             LOGGER.warn("Failed to dump atlas contents to {}", dumpDir);
          }
@@ -181,12 +188,12 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
          for (int level = 0; level < this.mipLevelCount; level++) {
             try (RenderPass renderPass = RenderSystem.getDevice()
                   .createCommandEncoder()
-                  .createRenderPass(() -> "Animate " + this.location, this.mipViews[level], Optional.empty())) {
+                  .createRenderPass(() -> "Animate " + this.location, RenderPassLayouts.COLOR_ONLY, this.mipViews[level])) {
                RenderSystem.bindDefaultUniforms(renderPass);
-               renderPass.setPipeline(RenderPipelines.ANIMATE_SPRITE_BLIT);
+               renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.ANIMATE_SPRITE_BLIT, renderPass.activeSubpass()));
 
                for (int i = 0; i < staticSprites.size(); i++) {
-                  renderPass.bindTexture("Sprite", scratchTextures.get(i)[level], sampler);
+                  renderPass.setUniform("Sprite", scratchTextures.get(i)[level], sampler);
                   renderPass.setUniform("SpriteAnimationInfo", ubo.slice(i * uboBlockSize + level * spriteUboSize, SpriteContents.UBO_SIZE));
                   renderPass.draw(6, 1, 0, 0);
                }
@@ -224,18 +231,12 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
       }
    }
 
-   @Override
-   public void dumpContents(final Identifier selfId, final Path dir) throws IOException {
+   public void dumpSpriteNames(final Identifier selfId, final Path dir) {
       String outputId = selfId.toDebugFileName();
-      TextureUtil.writeAsPNG(dir, outputId, this.getTexture(), this.maxMipLevel, argb -> argb);
-      dumpSpriteNames(dir, outputId, this.texturesByName);
-   }
-
-   private static void dumpSpriteNames(final Path dir, final String outputId, final Map<Identifier, TextureAtlasSprite> regions) {
       Path outputPath = dir.resolve(outputId + ".txt");
 
       try (Writer output = Files.newBufferedWriter(outputPath)) {
-         for (Entry<Identifier, TextureAtlasSprite> e : regions.entrySet().stream().sorted(Entry.comparingByKey()).toList()) {
+         for (Entry<Identifier, TextureAtlasSprite> e : this.texturesByName.entrySet().stream().sorted(Entry.comparingByKey()).toList()) {
             TextureAtlasSprite value = e.getValue();
             output.write(
                String.format(
@@ -263,7 +264,7 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
          for (int level = 0; level <= this.maxMipLevel; level++) {
             try (RenderPass renderPass = RenderSystem.getDevice()
                   .createCommandEncoder()
-                  .createRenderPass(() -> "Animate " + this.location, this.mipViews[level], Optional.empty())) {
+                  .createRenderPass(() -> "Animate " + this.location, RenderPassLayouts.COLOR_ONLY, this.mipViews[level])) {
                RenderSystem.bindDefaultUniforms(renderPass);
 
                for (SpriteContents.AnimationState animationState : this.animatedTexturesStates) {
@@ -274,11 +275,6 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
             }
          }
       }
-   }
-
-   @Override
-   public void tick() {
-      this.cycleAnimationFrames();
    }
 
    public TextureAtlasSprite getSprite(final Identifier location) {
@@ -295,11 +291,22 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
    }
 
    public void clearTextureData() {
+      for (GpuTextureView view : this.mipViews) {
+         view.close();
+      }
+
+      this.mipViews = new GpuTextureView[0];
       this.sprites.forEach(TextureAtlasSprite::close);
       this.sprites = List.of();
       this.animatedTexturesStates.forEach(SpriteContents.AnimationState::close);
       this.animatedTexturesStates = List.of();
       this.texturesByName = Map.of();
+      if (this.texture != null) {
+         this.textureManager.release(this.location);
+         this.texture.close();
+         this.texture = null;
+      }
+
       this.missingSprite = null;
       if (this.spriteUbos != null) {
          this.spriteUbos.close();
@@ -308,18 +315,8 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
    }
 
    @Override
-   protected void releaseTextures() {
-      super.releaseTextures();
-
-      for (GpuTextureView view : this.mipViews) {
-         view.close();
-      }
-   }
-
-   @Override
    public void close() {
       this.clearTextureData();
-      super.close();
    }
 
    public Identifier location() {
@@ -330,11 +327,11 @@ public class TextureAtlas extends AbstractTexture implements TickableTexture, Du
       return this.maxSupportedTextureSize;
    }
 
-   int getWidth() {
-      return this.width;
-   }
-
-   int getHeight() {
-      return this.height;
+   public TextureResources getTexture() {
+      if (this.texture == null) {
+         throw new IllegalStateException("Texture not initialized");
+      } else {
+         return this.texture;
+      }
    }
 }

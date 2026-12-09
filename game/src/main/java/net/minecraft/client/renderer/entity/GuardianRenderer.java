@@ -36,8 +36,8 @@ public class GuardianRenderer extends MobRenderer<Guardian, GuardianRenderState,
       super(context, new GuardianModel(context.bakeLayer(modelId)), shadow);
    }
 
-   public boolean shouldRender(final Guardian entity, final Frustum culler, final double camX, final double camY, final double camZ) {
-      if (super.shouldRender(entity, culler, camX, camY, camZ)) {
+   public boolean shouldRender(final Guardian entity, final Frustum culler, final double camX, final double camY, final double camZ, final float partialTicks) {
+      if (super.shouldRender(entity, culler, camX, camY, camZ, partialTicks)) {
          return true;
       }
 
@@ -84,8 +84,8 @@ public class GuardianRenderer extends MobRenderer<Guardian, GuardianRenderState,
       beamVector = beamVector.normalize();
       float xRot = (float)Math.acos(beamVector.y);
       float yRot = (float) (Math.PI / 2) - (float)Math.atan2(beamVector.z, beamVector.x);
-      poseStack.mulPose(Axis.YP.rotationDegrees(yRot * (180.0F / (float)Math.PI)));
-      poseStack.mulPose(Axis.XP.rotationDegrees(xRot * (180.0F / (float)Math.PI)));
+      poseStack.rotateDegrees(Axis.YP, yRot * (180.0F / (float)Math.PI));
+      poseStack.rotateDegrees(Axis.XP, xRot * (180.0F / (float)Math.PI));
       float rot = timeInTicks * 0.05F * -1.5F;
       float colorScale = scale * scale;
       int red = 64 + (int)(colorScale * 191.0F);

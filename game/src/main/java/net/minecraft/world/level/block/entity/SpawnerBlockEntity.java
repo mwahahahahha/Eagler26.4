@@ -1,12 +1,13 @@
 package net.minecraft.world.level.block.entity;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.BaseSpawner;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.SpawnData;
@@ -63,7 +64,7 @@ public class SpawnerBlockEntity extends BlockEntity implements Spawner {
    }
 
    @Override
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       CompoundTag tag = this.saveCustomOnly(registries);
       tag.remove("SpawnPotentials");
       return tag;
@@ -77,6 +78,12 @@ public class SpawnerBlockEntity extends BlockEntity implements Spawner {
    @Override
    public void setEntityId(final EntityType<?> type, final RandomSource random) {
       this.spawner.setEntityId(type, this.level, random, this.worldPosition);
+      this.setChanged();
+   }
+
+   @Override
+   public void setEntityData(final TypedEntityData<EntityType<?>> data, final RandomSource random) {
+      this.spawner.setEntityData(data, this.level, random, this.worldPosition);
       this.setChanged();
    }
 

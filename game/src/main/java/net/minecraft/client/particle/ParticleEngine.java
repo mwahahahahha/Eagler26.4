@@ -1,9 +1,9 @@
 package net.minecraft.client.particle;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.google.common.collect.Queues;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,7 +15,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.ParticlesRenderState;
 import net.minecraft.core.particles.ParticleLimit;
 import net.minecraft.core.particles.ParticleOptions;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.entity.Entity;
@@ -26,10 +25,10 @@ public class ParticleEngine {
       ParticleRenderType.SINGLE_QUADS, ParticleRenderType.ITEM_PICKUP, ParticleRenderType.ELDER_GUARDIANS
    );
    protected ClientLevel level;
-   private final Map<ParticleRenderType, ParticleGroup<?>> particles = Maps.newIdentityHashMap();
-   private final Queue<TrackingEmitter> trackingEmitters = Queues.newArrayDeque();
-   private final Queue<Particle> particlesToAdd = Queues.newArrayDeque();
-   private final Object2IntOpenHashMap<ParticleLimit> trackedParticleCounts = new Object2IntOpenHashMap();
+   private final Map<ParticleRenderType, ParticleGroup<?>> particles = new IdentityHashMap<>();
+   private final Queue<TrackingEmitter> trackingEmitters = new ArrayDeque<>();
+   private final Queue<Particle> particlesToAdd = new ArrayDeque<>();
+   private final Reference2IntOpenHashMap<ParticleLimit> trackedParticleCounts = new Reference2IntOpenHashMap();
    private final ParticleResources resourceManager;
    private final RandomSource random = RandomSource.create();
 
@@ -61,7 +60,7 @@ public class ParticleEngine {
    private <T extends ParticleOptions> @Nullable Particle makeParticle(
       final T options, final double x, final double y, final double z, final double xa, final double ya, final double za
    ) {
-      ParticleProvider<T> provider = (ParticleProvider<T>)this.resourceManager.getProviders().get(BuiltInRegistries.PARTICLE_TYPE.getId(options.getType()));
+      ParticleProvider<T> provider = this.resourceManager.getProvider(options);
       return provider == null ? null : provider.createParticle(options, this.level, x, y, z, xa, ya, za, this.random);
    }
 
@@ -84,7 +83,7 @@ public class ParticleEngine {
          Profiler.get().pop();
       });
       if (!this.trackingEmitters.isEmpty()) {
-         List<TrackingEmitter> removed = Lists.newArrayList();
+         List<TrackingEmitter> removed = new ArrayList<>();
 
          for (TrackingEmitter emitter : this.trackingEmitters) {
             emitter.tick();

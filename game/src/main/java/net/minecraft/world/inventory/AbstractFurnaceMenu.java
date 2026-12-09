@@ -1,10 +1,11 @@
 package net.minecraft.world.inventory;
 
 import java.util.List;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.recipebook.ServerPlaceRecipe;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -60,7 +61,12 @@ public abstract class AbstractFurnaceMenu extends RecipeBookMenu {
       this.data = data;
       this.level = inventory.player.level();
       this.acceptedInputs = this.level.recipeAccess().propertySet(allowedInputs);
-      this.addSlot(new Slot(container, 0, 56, 17));
+      this.addSlot(new Slot(container, 0, 56, 17, Slot.Section.INPUT) {
+         @Override
+         public Component getNarrationName() {
+            return Component.translatable("narration.slot.name.ingredient");
+         }
+      });
       this.addSlot(new FurnaceFuelSlot(this, container, 1, 56, 53));
       this.addSlot(new FurnaceResultSlot(inventory.player, container, 2, 116, 35));
       this.addStandardInventorySlots(inventory, 8, 84);
@@ -137,13 +143,13 @@ public abstract class AbstractFurnaceMenu extends RecipeBookMenu {
    }
 
    protected boolean isFuel(final ItemStack itemStack) {
-      return this.level.fuelValues().isFuel(itemStack);
+      return itemStack.has(DataComponents.COOKING_FUEL);
    }
 
    public float getBurnProgress() {
       int current = this.data.get(2);
       int total = this.data.get(3);
-      return total != 0 && current != 0 ? Mth.clamp((float)current / total, 0.0F, 1.0F) : 0.0F;
+      return total != 0 && current != 0 ? Math.clamp((float)current / total, 0.0F, 1.0F) : 0.0F;
    }
 
    public float getLitProgress() {
@@ -152,7 +158,7 @@ public abstract class AbstractFurnaceMenu extends RecipeBookMenu {
          litDuration = 200;
       }
 
-      return Mth.clamp((float)this.data.get(0) / litDuration, 0.0F, 1.0F);
+      return Math.clamp((float)this.data.get(0) / litDuration, 0.0F, 1.0F);
    }
 
    public boolean isLit() {

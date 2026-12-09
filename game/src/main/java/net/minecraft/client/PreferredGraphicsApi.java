@@ -1,8 +1,8 @@
 package net.minecraft.client;
 
-import com.mojang.blaze3d.opengl.GlBackend;
-import com.mojang.blaze3d.systems.GpuBackend;
-import com.mojang.blaze3d.vulkan.VulkanBackend;
+import com.mojang.renderpearl.api.device.GpuBackend;
+import com.mojang.renderpearl.backend.opengl.GlBackend;
+import com.mojang.renderpearl.backend.vulkan.VulkanBackend;
 import com.mojang.serialization.Codec;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.StringRepresentable;
@@ -10,7 +10,7 @@ import net.minecraft.util.StringRepresentable;
 public enum PreferredGraphicsApi implements StringRepresentable {
    DEFAULT("default", "options.graphicsApi.default"),
    OPENGL("opengl", "options.graphicsApi.opengl"),
-   VULKAN("vulkan", "options.graphicsApi.vulkan");
+   VULKAN("vulkan", "options.graphicsApi.vulkanNonExperimental");
 
    public static final Codec<PreferredGraphicsApi> CODEC = StringRepresentable.fromEnum(PreferredGraphicsApi::values);
    private final String serializedName;
@@ -40,6 +40,10 @@ public enum PreferredGraphicsApi implements StringRepresentable {
       }
       GlBackend gl = new GlBackend();
       VulkanBackend vulkan = new VulkanBackend();
-      return this == VULKAN ? new GpuBackend[]{vulkan, gl} : new GpuBackend[]{gl, vulkan};
+
+      return switch (this) {
+         case DEFAULT, VULKAN -> new GpuBackend[]{vulkan, gl};
+         case OPENGL -> new GpuBackend[]{gl, vulkan};
+      };
    }
 }

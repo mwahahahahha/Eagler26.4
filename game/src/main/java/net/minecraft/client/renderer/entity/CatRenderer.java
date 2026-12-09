@@ -44,7 +44,7 @@ public class CatRenderer extends AgeableMobRenderer<Cat, CatRenderState, Abstrac
       float lieDownAmount = state.lieDownAmount;
       if (lieDownAmount > 0.0F) {
          poseStack.translate(0.4F * lieDownAmount, 0.15F * lieDownAmount, 0.1F * lieDownAmount);
-         poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.rotLerp(lieDownAmount, 0.0F, 90.0F)));
+         poseStack.rotateDegrees(Axis.ZP, Mth.rotLerp(lieDownAmount, 0.0F, 90.0F));
          if (state.isLyingOnTopOfSleepingPlayer) {
             poseStack.translate(0.15F * lieDownAmount, 0.0F, 0.0F);
          }

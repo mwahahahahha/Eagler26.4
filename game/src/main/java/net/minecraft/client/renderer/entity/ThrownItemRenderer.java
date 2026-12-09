@@ -37,7 +37,7 @@ public class ThrownItemRenderer<T extends Entity & ItemSupplier> extends EntityR
    ) {
       poseStack.pushPose();
       poseStack.scale(this.scale, this.scale, this.scale);
-      poseStack.mulPose(camera.orientation);
+      poseStack.rotate(camera.orientation);
       state.item.submit(poseStack, submitNodeCollector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
       poseStack.popPose();
       super.submit(state, poseStack, submitNodeCollector, camera);

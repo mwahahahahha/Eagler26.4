@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -22,16 +21,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class LanternBlock extends Block implements SimpleWaterloggedBlock {
-   public static final MapCodec<LanternBlock> CODEC = simpleCodec(LanternBlock::new);
    public static final BooleanProperty HANGING = BlockStateProperties.HANGING;
    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
    private static final VoxelShape SHAPE_STANDING = Shapes.or(Block.column(4.0, 7.0, 9.0), Block.column(6.0, 0.0, 7.0));
    private static final VoxelShape SHAPE_HANGING = SHAPE_STANDING.move(0.0, 0.0625, 0.0).optimize();
-
-   @Override
-   public MapCodec<? extends LanternBlock> codec() {
-      return CODEC;
-   }
 
    public LanternBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -40,13 +33,13 @@ public class LanternBlock extends Block implements SimpleWaterloggedBlock {
 
    @Override
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState replacedFluidState = context.getClickedFluidState();
 
       for (Direction direction : context.getNearestLookingDirections()) {
          if (direction.getAxis() == Direction.Axis.Y) {
             BlockState state = this.defaultBlockState().setValue(HANGING, direction == Direction.UP);
             if (state.canSurvive(context.getLevel(), context.getClickedPos())) {
-               return state.setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+               return state.setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
             }
          }
       }
@@ -96,7 +89,7 @@ public class LanternBlock extends Block implements SimpleWaterloggedBlock {
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override

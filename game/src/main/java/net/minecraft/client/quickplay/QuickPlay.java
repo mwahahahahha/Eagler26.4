@@ -79,7 +79,7 @@ public class QuickPlay {
             LOGGER.warn("no latest singleplayer world found");
             return null;
          } else {
-            return ((LevelSummary)levels.getFirst()).getLevelId();
+            return levels.getFirst().getLevelId();
          }
       } catch (InterruptedException | ExecutionException e) {
          LOGGER.error("failed to load singleplayer world summaries", e);

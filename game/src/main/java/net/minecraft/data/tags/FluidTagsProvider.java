@@ -15,11 +15,16 @@ public class FluidTagsProvider extends TagsProvider<Fluid> {
 
    @Override
    protected void addTags(final HolderLookup.Provider registries) {
-      this.tag(FluidTags.WATER).add(FluidIds.WATER, FluidIds.FLOWING_WATER);
-      this.tag(FluidTags.LAVA).add(FluidIds.LAVA, FluidIds.FLOWING_LAVA);
+      this.tag(FluidTags.WATER).add(FluidIds.WATER);
+      this.tag(FluidTags.LAVA).add(FluidIds.LAVA);
       this.tag(FluidTags.SUPPORTS_SUGAR_CANE_ADJACENTLY).addTag(FluidTags.WATER);
       this.tag(FluidTags.SUPPORTS_LILY_PAD).add(FluidIds.WATER);
       this.tag(FluidTags.SUPPORTS_FROGSPAWN).add(FluidIds.WATER);
       this.tag(FluidTags.BUBBLE_COLUMN_CAN_OCCUPY).add(FluidIds.WATER);
+      this.tag(FluidTags.AXOLOTL_TRIES_TO_FIND).add(FluidIds.WATER);
+      this.tag(FluidTags.FROG_TRIES_TO_FIND_LAND_NEAR).add(FluidIds.WATER);
+      this.tag(FluidTags.DOLPHIN_TRIES_TO_FIND).add(FluidIds.WATER);
+      this.tag(FluidTags.ENTITY_FLOATABLE).addTag(FluidTags.WATER);
+      this.tag(FluidTags.SWIMMABLE).add(FluidIds.WATER);
    }
 }

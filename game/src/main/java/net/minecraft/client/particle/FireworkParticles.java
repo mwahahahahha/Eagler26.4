@@ -16,7 +16,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.Util;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.component.FireworkExplosion;
 
 public class FireworkParticles {
@@ -174,6 +173,7 @@ public class FireworkParticles {
          {0.6122448979591837, -0.8040816326530612},
          {0.0, -0.35918367346938773}
       };
+      private final boolean playSound;
       private int life;
       private final ParticleEngine engine;
       private final List<FireworkExplosion> explosions;
@@ -188,13 +188,15 @@ public class FireworkParticles {
          final double yd,
          final double zd,
          final ParticleEngine engine,
-         final List<FireworkExplosion> explosions
+         final List<FireworkExplosion> explosions,
+         final boolean playSound
       ) {
          super(level, x, y, z);
          this.xd = xd;
          this.yd = yd;
          this.zd = zd;
          this.engine = engine;
+         this.playSound = playSound;
          if (explosions.isEmpty()) {
             throw new IllegalArgumentException("Cannot create firework starter with no explosions");
          }
@@ -213,7 +215,7 @@ public class FireworkParticles {
 
       @Override
       public void tick() {
-         if (this.life == 0) {
+         if (this.life == 0 && this.playSound) {
             boolean farEffect = this.isFarAwayFromCamera();
             boolean largeExplosion = false;
             if (this.explosions.size() >= 3) {
@@ -245,7 +247,7 @@ public class FireworkParticles {
             IntList colors = explosion.colors();
             IntList fadeColors = explosion.fadeColors();
             if (colors.isEmpty()) {
-               colors = IntList.of(DyeColor.BLACK.getFireworkColor());
+               colors = IntList.of(FireworkExplosion.DEFAULT_COLOR_TINTS.black());
             }
 
             switch (explosion.shape()) {
@@ -271,7 +273,7 @@ public class FireworkParticles {
 
          this.life++;
          if (this.life > this.lifetime) {
-            if (this.twinkleDelay) {
+            if (this.twinkleDelay && this.playSound) {
                boolean farEffect = this.isFarAwayFromCamera();
                SoundEvent sound = farEffect ? SoundEvents.FIREWORK_ROCKET_TWINKLE_FAR : SoundEvents.FIREWORK_ROCKET_TWINKLE;
                this.level.playLocalSound(this.x, this.y, this.z, sound, SoundSource.AMBIENT, 20.0F, 0.9F + this.random.nextFloat() * 0.15F, true);

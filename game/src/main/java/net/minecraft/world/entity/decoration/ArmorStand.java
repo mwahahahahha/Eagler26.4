@@ -8,6 +8,7 @@ import net.minecraft.core.Rotations;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -20,6 +21,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -286,7 +288,7 @@ public class ArmorStand extends LivingEntity {
       }
 
       if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-         this.kill(level);
+         this.kill(level, source);
          return false;
       }
 
@@ -296,7 +298,7 @@ public class ArmorStand extends LivingEntity {
 
       if (source.is(DamageTypeTags.IS_EXPLOSION)) {
          this.brokenByAnything(level, source);
-         this.kill(level);
+         this.kill(level, source);
          return false;
       }
 
@@ -322,7 +324,7 @@ public class ArmorStand extends LivingEntity {
             if (source.isCreativePlayer()) {
                this.playBrokenSound();
                this.showBreakingParticles();
-               this.kill(level);
+               this.kill(level, source);
                return true;
             }
 
@@ -334,7 +336,7 @@ public class ArmorStand extends LivingEntity {
             } else {
                this.brokenByPlayer(level, source);
                this.showBreakingParticles();
-               this.kill(level);
+               this.kill(level, source);
             }
 
             return true;
@@ -343,7 +345,7 @@ public class ArmorStand extends LivingEntity {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 32) {
          if (this.level().isClientSide()) {
             this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), SoundEvents.ARMOR_STAND_HIT, this.getSoundSource(), 0.3F, 1.0F, false);
@@ -387,7 +389,7 @@ public class ArmorStand extends LivingEntity {
       health -= dmg;
       if (health <= 0.5F) {
          this.brokenByAnything(level, source);
-         this.kill(level);
+         this.kill(level, source);
       } else {
          this.setHealth(health);
          this.gameEvent(GameEvent.ENTITY_DAMAGE, source.getEntity());
@@ -414,7 +416,7 @@ public class ArmorStand extends LivingEntity {
    }
 
    private void playBrokenSound() {
-      this.level().playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.ARMOR_STAND_BREAK, this.getSoundSource(), 1.0F, 1.0F);
+      this.level().playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.ARMOR_STAND_BREAK, this.getSoundSource());
    }
 
    @Override
@@ -430,16 +432,25 @@ public class ArmorStand extends LivingEntity {
       }
    }
 
+   private void snapToYRot(final float yRot) {
+      this.yBodyRotO = this.yBodyRot = yRot;
+      this.yHeadRotO = this.yHeadRot = yRot;
+   }
+
    @Override
    public void setYBodyRot(final float yBodyRot) {
-      this.yBodyRotO = this.yRotO = yBodyRot;
-      this.yHeadRotO = this.yHeadRot = yBodyRot;
+      this.snapToYRot(yBodyRot);
    }
 
    @Override
    public void setYHeadRot(final float yHeadRot) {
-      this.yBodyRotO = this.yRotO = yHeadRot;
-      this.yHeadRotO = this.yHeadRot = yHeadRot;
+      this.snapToYRot(yHeadRot);
+   }
+
+   @Override
+   public void recreateFromPacket(final ClientboundAddEntityPacket packet) {
+      super.recreateFromPacket(packet);
+      this.snapToYRot(this.getYRot());
    }
 
    @Override
@@ -458,6 +469,11 @@ public class ArmorStand extends LivingEntity {
       return this.isSmall();
    }
 
+   protected void kill(final ServerLevel level, final DamageSource source) {
+      this.setLastDamageSource(source);
+      this.kill(level);
+   }
+
    @Override
    public void kill(final ServerLevel level) {
       this.remove(Entity.RemovalReason.KILLED);
@@ -471,7 +487,7 @@ public class ArmorStand extends LivingEntity {
 
    @Override
    public PushReaction getPistonPushReaction() {
-      return this.isMarker() ? PushReaction.IGNORE : super.getPistonPushReaction();
+      return this.isMarker() ? PushReaction.IGNORE_ENTITY : super.getPistonPushReaction();
    }
 
    @Override
@@ -643,7 +659,7 @@ public class ArmorStand extends LivingEntity {
          BlockPos probePos = this.blockPosition();
          int brightestLight = Integer.MIN_VALUE;
 
-         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ), BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+         for (BlockPos pos : BlockPos.betweenClosed(box)) {
             int blockBrightness = Math.max(this.level().getBrightness(LightLayer.BLOCK, pos), this.level().getBrightness(LightLayer.SKY, pos));
             if (blockBrightness == 15) {
                return Vec3.atCenterOf(pos);

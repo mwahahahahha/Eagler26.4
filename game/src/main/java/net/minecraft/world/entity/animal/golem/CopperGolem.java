@@ -118,6 +118,16 @@ public class CopperGolem extends AbstractGolem implements ContainerUser, Shearab
       this.entityData.set(DATA_WEATHER_STATE, state);
    }
 
+   public boolean isWaxed() {
+      return this.nextWeatheringTick == -2L;
+   }
+
+   public void setWaxed(final boolean waxed) {
+      if (waxed != this.isWaxed()) {
+         this.nextWeatheringTick = waxed ? -2L : -1L;
+      }
+   }
+
    public void setOpenedChestPos(final BlockPos openedChestPos) {
       this.openedChestPos = openedChestPos;
    }
@@ -229,17 +239,19 @@ public class CopperGolem extends AbstractGolem implements ContainerUser, Shearab
             return InteractionResult.PASS;
          }
 
-         if (itemStack.is(Items.HONEYCOMB) && this.nextWeatheringTick != -2L) {
-            level.levelEvent(this, 3003, this.blockPosition(), 0);
-            this.nextWeatheringTick = -2L;
+         if (itemStack.is(Items.HONEYCOMB) && !this.isWaxed()) {
+            BlockPos pos = this.blockPosition();
+            level.levelEvent(this, 3003, pos, 0);
+            level.playSound(null, pos, SoundEvents.HONEYCOMB_WAX_ON, SoundSource.BLOCKS);
+            this.setWaxed(true);
             this.usePlayerItem(player, hand, itemStack);
             return InteractionResult.SUCCESS_SERVER;
          }
 
-         if (itemStack.is(ItemTags.AXES) && this.nextWeatheringTick == -2L) {
-            level.playSound(null, this, SoundEvents.AXE_SCRAPE, this.getSoundSource(), 1.0F, 1.0F);
+         if (itemStack.is(ItemTags.AXES) && this.isWaxed()) {
+            level.playSound(null, this, SoundEvents.AXE_SCRAPE, this.getSoundSource());
             level.levelEvent(this, 3004, this.blockPosition(), 0);
-            this.nextWeatheringTick = -1L;
+            this.setWaxed(false);
             itemStack.hurtAndBreak(1, player, hand.asEquipmentSlot());
             return InteractionResult.SUCCESS_SERVER;
          }
@@ -247,7 +259,7 @@ public class CopperGolem extends AbstractGolem implements ContainerUser, Shearab
          if (itemStack.is(ItemTags.AXES)) {
             WeatheringCopper.WeatherState weatherState = this.getWeatherState();
             if (weatherState != WeatheringCopper.WeatherState.UNAFFECTED) {
-               level.playSound(null, this, SoundEvents.AXE_SCRAPE, this.getSoundSource(), 1.0F, 1.0F);
+               level.playSound(null, this, SoundEvents.AXE_SCRAPE, this.getSoundSource());
                level.levelEvent(this, 3005, this.blockPosition(), 0);
                this.nextWeatheringTick = -1L;
                this.entityData.set(DATA_WEATHER_STATE, weatherState.previous(), true);
@@ -261,7 +273,7 @@ public class CopperGolem extends AbstractGolem implements ContainerUser, Shearab
    }
 
    private void updateWeathering(final ServerLevel level, final RandomSource random, final long gameTime) {
-      if (this.nextWeatheringTick != -2L) {
+      if (!this.isWaxed()) {
          if (this.nextWeatheringTick == -1L) {
             this.nextWeatheringTick = gameTime + random.nextIntBetweenInclusive(504000, 552000);
          } else {
@@ -287,15 +299,14 @@ public class CopperGolem extends AbstractGolem implements ContainerUser, Shearab
 
    private void turnToStatue(final ServerLevel level) {
       BlockPos pos = this.blockPosition();
-      level.setBlock(
+      level.setBlockAndUpdate(
          pos,
          Blocks.COPPER_GOLEM_STATUE
             .weathering()
             .oxidized()
             .defaultBlockState()
             .setValue(CopperGolemStatueBlock.POSE, CopperGolemStatueBlock.Pose.values()[this.random.nextInt(0, CopperGolemStatueBlock.Pose.values().length)])
-            .setValue(CopperGolemStatueBlock.FACING, Direction.fromYRot(this.getYRot())),
-         3
+            .setValue(CopperGolemStatueBlock.FACING, Direction.fromYRot(this.getYRot()))
       );
       if (level.getBlockEntity(pos) instanceof CopperGolemStatueBlockEntity copperGolemStatueBlockEntity) {
          copperGolemStatueBlockEntity.createStatue(this);
@@ -399,7 +410,7 @@ public class CopperGolem extends AbstractGolem implements ContainerUser, Shearab
 
    @Override
    protected void playStepSound(final BlockPos pos, final BlockState blockState) {
-      this.playSound(CopperGolemOxidationLevels.getOxidationLevel(this.getWeatherState()).stepSound(), 1.0F, 1.0F);
+      this.playSound(CopperGolemOxidationLevels.getOxidationLevel(this.getWeatherState()).stepSound());
    }
 
    private SoundEvent getSpinHeadSound() {
@@ -431,7 +442,7 @@ public class CopperGolem extends AbstractGolem implements ContainerUser, Shearab
 
    @Override
    public void shear(final ServerLevel level, final SoundSource soundSource, final ItemStack tool) {
-      level.playSound(null, this, SoundEvents.COPPER_GOLEM_SHEAR, soundSource, 1.0F, 1.0F);
+      level.playSound(null, this, SoundEvents.COPPER_GOLEM_SHEAR, soundSource);
       ItemStack itemStack = this.getItemBySlot(EQUIPMENT_SLOT_ANTENNA);
       this.setItemSlot(EQUIPMENT_SLOT_ANTENNA, ItemStack.EMPTY);
       this.spawnAtLocation(level, itemStack, 1.5F);
@@ -461,7 +472,7 @@ public class CopperGolem extends AbstractGolem implements ContainerUser, Shearab
       if (!lightningBoltUUID.equals(this.lastLightningBoltUUID)) {
          this.lastLightningBoltUUID = lightningBoltUUID;
          WeatheringCopper.WeatherState weatherState = this.getWeatherState();
-         if (weatherState != WeatheringCopper.WeatherState.UNAFFECTED) {
+         if (weatherState != WeatheringCopper.WeatherState.UNAFFECTED && !this.isWaxed()) {
             this.nextWeatheringTick = -1L;
             this.entityData.set(DATA_WEATHER_STATE, weatherState.previous(), true);
          }

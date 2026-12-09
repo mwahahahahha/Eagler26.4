@@ -1,5 +1,6 @@
 package com.mojang.realmsclient.gui.screens;
 
+import com.mojang.blaze3d.Blaze3D;
 import com.mojang.logging.LogUtils;
 import com.mojang.realmsclient.client.RealmsClient;
 import com.mojang.realmsclient.dto.RealmsServer;
@@ -15,7 +16,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.realms.RealmsScreen;
 import net.minecraft.util.CommonLinks;
-import net.minecraft.util.Util;
 import org.slf4j.Logger;
 
 public class RealmsTermsScreen extends RealmsScreen {
@@ -72,9 +72,9 @@ public class RealmsTermsScreen extends RealmsScreen {
 
    @Override
    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-      if (this.onLink) {
+      if (event.isLeftMouse() && this.onLink) {
          this.minecraft.keyboardHandler.setClipboard(CommonLinks.REALMS_TERMS.toString());
-         Util.getPlatform().openUri(CommonLinks.REALMS_TERMS);
+         Blaze3D.openUri(CommonLinks.REALMS_TERMS);
          return true;
       } else {
          return super.mouseClicked(event, doubleClick);
@@ -87,8 +87,8 @@ public class RealmsTermsScreen extends RealmsScreen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int xm, final int ym, final float a) {
-      super.extractRenderState(graphics, xm, ym, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       graphics.centeredText(this.font, this.title, this.width / 2, 17, -1);
       graphics.text(this.font, TERMS_STATIC_TEXT, this.width / 2 - 120, row(5), -1);
       int firstPartWidth = this.font.width(TERMS_STATIC_TEXT);
@@ -96,7 +96,7 @@ public class RealmsTermsScreen extends RealmsScreen {
       int y1 = row(5);
       int x2 = x1 + this.font.width(TERMS_LINK_TEXT) + 1;
       int y2 = y1 + 1 + 9;
-      this.onLink = x1 <= xm && xm <= x2 && y1 <= ym && ym <= y2;
+      this.onLink = x1 <= graphics.mouseX() && graphics.mouseX() <= x2 && y1 <= graphics.mouseY() && graphics.mouseY() <= y2;
       graphics.text(this.font, TERMS_LINK_TEXT, this.width / 2 - 120 + firstPartWidth, row(5), this.onLink ? -9670204 : -13408581);
    }
 }

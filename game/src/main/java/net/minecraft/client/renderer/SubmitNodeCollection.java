@@ -1,5 +1,6 @@
 package net.minecraft.client.renderer;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -18,7 +19,6 @@ import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
 import net.minecraft.client.renderer.feature.LeashFeatureRenderer;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.feature.MovingBlockFeatureRenderer;
-import net.minecraft.client.renderer.feature.NameTagFeatureRenderer;
 import net.minecraft.client.renderer.feature.QuadParticleFeatureRenderer;
 import net.minecraft.client.renderer.feature.ShadowFeatureRenderer;
 import net.minecraft.client.renderer.feature.ShapeOutlineFeatureRenderer;
@@ -26,6 +26,7 @@ import net.minecraft.client.renderer.feature.TextFeatureRenderer;
 import net.minecraft.client.renderer.feature.phase.FeatureRenderPhase;
 import net.minecraft.client.renderer.feature.phase.SimpleFeatureRenderPhase;
 import net.minecraft.client.renderer.feature.phase.TranslucentFeatureRenderPhase;
+import net.minecraft.client.renderer.feature.submit.TranslucentSubmit;
 import net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -33,9 +34,9 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.resources.model.ModelBakery;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.FormattedCharSequence;
@@ -49,37 +50,66 @@ import org.jspecify.annotations.Nullable;
 
 public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
    public final SimpleFeatureRenderPhase solid = new SimpleFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase shadows = new SimpleFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase nameTags = new SimpleFeatureRenderPhase();
-   public final TranslucentFeatureRenderPhase seeThroughNameTags = new TranslucentFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase texts = new SimpleFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase shapeOutlines = new SimpleFeatureRenderPhase();
-   public final TranslucentFeatureRenderPhase translucentBlocksAndItems = new TranslucentFeatureRenderPhase();
-   public final TranslucentFeatureRenderPhase translucentModels = new TranslucentFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase translucentCustomGeometry = new SimpleFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase gizmos = new SimpleFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase breakingOverlay = new SimpleFeatureRenderPhase();
    public final SimpleFeatureRenderPhase waterMask = new SimpleFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase afterTerrain = new SimpleFeatureRenderPhase();
-   public final SimpleFeatureRenderPhase alwaysOnTop = new SimpleFeatureRenderPhase();
    public final SimpleFeatureRenderPhase outline = new SimpleFeatureRenderPhase();
-   private final List<FeatureRenderPhase<?>> allPhases = List.of(
-      this.solid,
-      this.shadows,
-      this.nameTags,
-      this.seeThroughNameTags,
-      this.texts,
-      this.shapeOutlines,
-      this.translucentBlocksAndItems,
-      this.translucentModels,
-      this.translucentCustomGeometry,
-      this.gizmos,
-      this.breakingOverlay,
-      this.waterMask,
-      this.afterTerrain,
-      this.alwaysOnTop,
-      this.outline
-   );
+   public final SimpleFeatureRenderPhase alwaysOnTopGizmos = new SimpleFeatureRenderPhase();
+   public final TranslucentFeatureRenderPhase seeThrough;
+   public final SimpleFeatureRenderPhase oitTranslucent = new SimpleFeatureRenderPhase();
+   public final SimpleFeatureRenderPhase shadows;
+   public final SimpleFeatureRenderPhase nameTags;
+   public final SimpleFeatureRenderPhase texts;
+   public final SimpleFeatureRenderPhase shapeOutlines;
+   public final FeatureRenderPhase<? super TranslucentSubmit> translucentBlocksAndItems;
+   public final FeatureRenderPhase<? super TranslucentSubmit> translucentModels;
+   public final SimpleFeatureRenderPhase translucentCustomGeometry;
+   public final SimpleFeatureRenderPhase breakingOverlay;
+   public final SimpleFeatureRenderPhase afterTerrain;
+   public final SimpleFeatureRenderPhase translucentGizmos;
+   private final List<FeatureRenderPhase<?>> allPhases;
+
+   public SubmitNodeCollection(final boolean useImprovedTransparency, final TranslucentFeatureRenderPhase seeThrough) {
+      this.seeThrough = seeThrough;
+      if (useImprovedTransparency) {
+         this.shadows = this.oitTranslucent;
+         this.nameTags = this.oitTranslucent;
+         this.texts = this.oitTranslucent;
+         this.shapeOutlines = this.oitTranslucent;
+         this.translucentBlocksAndItems = this.oitTranslucent;
+         this.translucentModels = this.oitTranslucent;
+         this.translucentCustomGeometry = this.oitTranslucent;
+         this.breakingOverlay = this.oitTranslucent;
+         this.afterTerrain = this.oitTranslucent;
+         this.translucentGizmos = this.oitTranslucent;
+         this.allPhases = List.of(this.solid, this.waterMask, this.outline, this.alwaysOnTopGizmos, this.oitTranslucent);
+      } else {
+         this.shadows = new SimpleFeatureRenderPhase();
+         this.nameTags = new SimpleFeatureRenderPhase();
+         this.texts = new SimpleFeatureRenderPhase();
+         this.shapeOutlines = new SimpleFeatureRenderPhase();
+         this.translucentBlocksAndItems = new TranslucentFeatureRenderPhase();
+         this.translucentModels = new TranslucentFeatureRenderPhase();
+         this.translucentCustomGeometry = new SimpleFeatureRenderPhase();
+         this.breakingOverlay = new SimpleFeatureRenderPhase();
+         this.afterTerrain = new SimpleFeatureRenderPhase();
+         this.translucentGizmos = new SimpleFeatureRenderPhase();
+         this.allPhases = List.of(
+            this.solid,
+            this.shadows,
+            this.nameTags,
+            this.texts,
+            this.shapeOutlines,
+            this.translucentBlocksAndItems,
+            this.translucentModels,
+            this.translucentCustomGeometry,
+            this.translucentGizmos,
+            this.breakingOverlay,
+            this.waterMask,
+            this.afterTerrain,
+            this.alwaysOnTopGizmos,
+            this.outline
+         );
+      }
+   }
 
    @Override
    public void submitShadow(final PoseStack poseStack, final float radius, final List<EntityRenderState.ShadowPiece> pieces) {
@@ -101,26 +131,55 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
          Minecraft minecraft = Minecraft.getInstance();
          poseStack.pushPose();
          poseStack.translate(nameTagAttachment.x, nameTagAttachment.y + 0.5, nameTagAttachment.z);
-         poseStack.mulPose(camera.orientation);
+         poseStack.rotate(camera.orientation);
          poseStack.scale(0.025F, -0.025F, 0.025F);
          Matrix4f pose = new Matrix4f(poseStack.last().pose());
          float x = -minecraft.font.width(name) / 2.0F;
-         int backgroundColor = ARGB.color(minecraft.gameRenderer.gameRenderState().optionsRenderState.getBackgroundOpacity(0.25F), -16777216);
+         float backgroundAlpha = minecraft.gameRenderer.gameRenderState().optionsRenderState.getBackgroundOpacity(0.25F);
+         int backgroundColor = ARGB.color(backgroundAlpha, -16777216);
+         float textAlpha = Math.max((backgroundAlpha + 0.75F) * 0.5F, 0.5F);
+         int textColor = ARGB.color(textAlpha, -1);
+         FormattedCharSequence visualOrderName = name.getVisualOrderText();
          if (seeThrough) {
-            this.nameTags
-               .submit(
-                  new NameTagFeatureRenderer.Submit(
-                     pose, x, offset, name, LightCoordsUtil.lightCoordsWithEmission(lightCoords, 2), -1, 0, Font.DisplayMode.NORMAL
-                  )
-               );
-            this.seeThroughNameTags
-               .submit(new NameTagFeatureRenderer.Submit(pose, x, offset, name, lightCoords, -2130706433, backgroundColor, Font.DisplayMode.SEE_THROUGH));
+            this.submitNameTagPart(
+               nameTag(pose, x, offset, visualOrderName, LightCoordsUtil.lightCoordsWithEmission(lightCoords, 2), -1, 0, Font.DisplayMode.NORMAL)
+            );
+            this.seeThrough.submit(nameTag(pose, x, offset, visualOrderName, lightCoords, textColor, backgroundColor, Font.DisplayMode.SEE_THROUGH));
          } else {
-            this.nameTags.submit(new NameTagFeatureRenderer.Submit(pose, x, offset, name, lightCoords, -2130706433, backgroundColor, Font.DisplayMode.NORMAL));
+            this.submitNameTagPart(nameTag(pose, x, offset, visualOrderName, lightCoords, textColor, backgroundColor, Font.DisplayMode.NORMAL));
          }
 
          poseStack.popPose();
       }
+   }
+
+   private static TextFeatureRenderer.Submit nameTag(
+      final Matrix4f pose,
+      final float x,
+      final float y,
+      final FormattedCharSequence name,
+      final int lightCoords,
+      final int color,
+      final int backgroundColor,
+      final Font.DisplayMode displayMode
+   ) {
+      TextFeatureRenderer.Content content = new TextFeatureRenderer.Content.Text(x, y, name, false, color, backgroundColor, 0);
+      return new TextFeatureRenderer.Submit(pose, displayMode, lightCoords, content);
+   }
+
+   private void submitNameTagPart(final TextFeatureRenderer.Submit nameTag) {
+      if (canRenderAsSolid(nameTag.content())) {
+         this.solid.submit(nameTag);
+      } else {
+         this.nameTags.submit(nameTag);
+      }
+   }
+
+   private static boolean canRenderAsSolid(final TextFeatureRenderer.Content content) {
+      return content instanceof TextFeatureRenderer.Content.Text text
+         && ARGB.alpha(text.color()) == 255
+         && ARGB.alpha(text.backgroundColor()) == 0
+         && RenderSystem.isRenderingLevel;
    }
 
    @Override
@@ -136,12 +195,34 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
       final int backgroundColor,
       final int outlineColor
    ) {
-      this.texts
-         .submit(
-            new TextFeatureRenderer.Submit(
-               new Matrix4f(poseStack.last().pose()), x, y, string, dropShadow, displayMode, lightCoords, color, backgroundColor, outlineColor
-            )
-         );
+      this.submitTextPart(
+         poseStack, displayMode, lightCoords, new TextFeatureRenderer.Content.Text(x, y, string, dropShadow, color, backgroundColor, outlineColor)
+      );
+   }
+
+   @Override
+   public void submitTextBackground(
+      final PoseStack poseStack,
+      final float x0,
+      final float y0,
+      final float x1,
+      final float y1,
+      final int color,
+      final Font.DisplayMode displayMode,
+      final int lightCoords
+   ) {
+      this.submitTextPart(poseStack, displayMode, lightCoords, new TextFeatureRenderer.Content.StandaloneBackground(x0, y0, x1, y1, color));
+   }
+
+   private void submitTextPart(final PoseStack poseStack, final Font.DisplayMode displayMode, final int lightCoords, final TextFeatureRenderer.Content content) {
+      TextFeatureRenderer.Submit submit = new TextFeatureRenderer.Submit(new Matrix4f(poseStack.last().pose()), displayMode, lightCoords, content);
+      if (displayMode == Font.DisplayMode.SEE_THROUGH) {
+         this.seeThrough.submit(submit);
+      } else if (canRenderAsSolid(content)) {
+         this.solid.submit(submit);
+      } else {
+         this.texts.submit(submit);
+      }
    }
 
    @Override
@@ -163,18 +244,17 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
       final int lightCoords,
       final int overlayCoords,
       final int tintedColor,
-      final @Nullable TextureAtlasSprite sprite,
-      final int outlineColor,
-      final ModelFeatureRenderer.@Nullable CrumblingOverlay crumblingOverlay
+      final @Nullable UvMapping uvMapping,
+      final int outlineColor
    ) {
       PoseStack.Pose pose = poseStack.last().copy();
       if (!renderType.isOutline()) {
          ModelFeatureRenderer.Submit<S> submit = new ModelFeatureRenderer.Submit<>(
-            renderType, pose, model, state, lightCoords, overlayCoords, tintedColor, sprite, null
+            renderType, pose, model, state, lightCoords, overlayCoords, tintedColor, uvMapping, null
          );
          if (renderType == RenderTypes.waterMask()) {
             this.waterMask.submit(submit);
-         } else if (renderType.hasBlending()) {
+         } else if (!renderType.forceSolidModelPhase() && renderType.hasBlending()) {
             this.translucentModels.submit(submit);
          } else {
             this.solid.submit(submit);
@@ -186,34 +266,57 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
          if (outlineRenderType != null) {
             this.outline
                .submit(
-                  new ModelFeatureRenderer.Submit<>(outlineRenderType, pose, model, state, 15728880, OverlayTexture.NO_OVERLAY, outlineColor, sprite, null)
+                  new ModelFeatureRenderer.Submit<>(outlineRenderType, pose, model, state, 15728880, OverlayTexture.NO_OVERLAY, outlineColor, uvMapping, null)
                );
          }
       }
+   }
 
-      if (crumblingOverlay != null && renderType.affectsCrumbling()) {
-         RenderType crumblingRenderType = ModelBakery.DESTROY_TYPES.get(crumblingOverlay.progress());
-         this.breakingOverlay
-            .submit(
-               new ModelFeatureRenderer.Submit<>(
-                  crumblingRenderType, pose, model, state, lightCoords, overlayCoords, tintedColor, null, crumblingOverlay.cameraPose()
-               )
-            );
+   @Override
+   public <S> void submitCrumblingOverlay(
+      final Model<? super S> model,
+      final S state,
+      final PoseStack poseStack,
+      final RenderType renderType,
+      final int lightCoords,
+      final int overlayCoords,
+      final int tintedColor,
+      final ModelFeatureRenderer.CrumblingOverlay crumblingOverlay
+   ) {
+      if (renderType.affectsCrumbling()) {
+         boolean translucent = renderType.hasBlending();
+         List<RenderType> destroyTypes;
+         if (Minecraft.getInstance().gameRenderer.useImprovedTransparency() && translucent) {
+            destroyTypes = ModelBakery.DESTROY_TYPES_OIT;
+         } else {
+            destroyTypes = ModelBakery.DESTROY_TYPES;
+         }
+
+         RenderType crumblingRenderType = destroyTypes.get(crumblingOverlay.progress());
+         SimpleFeatureRenderPhase targetPhase = translucent ? this.breakingOverlay : this.solid;
+         targetPhase.submit(
+            new ModelFeatureRenderer.Submit<>(
+               crumblingRenderType, poseStack.last().copy(), model, state, lightCoords, overlayCoords, tintedColor, null, crumblingOverlay.cameraPose()
+            )
+         );
       }
    }
 
    @Override
    public void submitMovingBlock(final PoseStack poseStack, final MovingBlockRenderState movingBlockRenderState, final int outlineColor) {
-      MovingBlockFeatureRenderer.Submit submit = new MovingBlockFeatureRenderer.Submit(new Matrix4f(poseStack.last().pose()), movingBlockRenderState, 0);
       BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(movingBlockRenderState.blockState);
-      if (model.hasMaterialFlag(1)) {
+      boolean isTranslucent = model.hasMaterialFlag(1);
+      MovingBlockFeatureRenderer.Submit submit = new MovingBlockFeatureRenderer.Submit(
+         new Matrix4f(poseStack.last().pose()), movingBlockRenderState, 0, isTranslucent
+      );
+      if (isTranslucent) {
          this.translucentBlocksAndItems.submit(submit);
       } else {
          this.solid.submit(submit);
       }
 
       if (outlineColor != 0) {
-         this.outline.submit(new MovingBlockFeatureRenderer.Submit(new Matrix4f(poseStack.last().pose()), movingBlockRenderState, outlineColor));
+         this.outline.submit(new MovingBlockFeatureRenderer.Submit(new Matrix4f(poseStack.last().pose()), movingBlockRenderState, outlineColor, false));
       }
    }
 
@@ -261,21 +364,17 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
    }
 
    @Override
-   public void submitBreakingBlockModel(final PoseStack poseStack, final List<BlockStateModelPart> parts, final int progress) {
+   public void submitBreakingBlockModel(final PoseStack poseStack, final List<BlockStateModelPart> parts, final int progress, final boolean isBlockTranslucent) {
       PoseStack.Pose pose = poseStack.last().copy();
-      this.breakingOverlay
-         .submit(
-            new BlockModelFeatureRenderer.Submit(
-               pose,
-               ModelBakery.DESTROY_TYPES.get(progress),
-               List.copyOf(parts),
-               BlockModelRenderState.EMPTY_TINTS,
-               15728880,
-               OverlayTexture.NO_OVERLAY,
-               0,
-               pose
-            )
-         );
+      List<RenderType> destroyTypes = Minecraft.getInstance().gameRenderer.useImprovedTransparency() && isBlockTranslucent
+         ? ModelBakery.DESTROY_TYPES_OIT
+         : ModelBakery.DESTROY_TYPES;
+      SimpleFeatureRenderPhase targetPhase = isBlockTranslucent ? this.breakingOverlay : this.solid;
+      targetPhase.submit(
+         new BlockModelFeatureRenderer.Submit(
+            pose, destroyTypes.get(progress), List.copyOf(parts), BlockModelRenderState.EMPTY_TINTS, 15728880, OverlayTexture.NO_OVERLAY, 0, pose
+         )
+      );
    }
 
    @Override
@@ -283,7 +382,9 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
       final PoseStack poseStack, final VoxelShape shape, final RenderType renderType, final int color, final float width, final boolean afterTerrain
    ) {
       ShapeOutlineFeatureRenderer.Submit submit = new ShapeOutlineFeatureRenderer.Submit(poseStack.last().copy(), shape, renderType, color, width);
-      if (afterTerrain) {
+      if (ARGB.alpha(color) == 255) {
+         this.solid.submit(submit);
+      } else if (afterTerrain) {
          this.afterTerrain.submit(submit);
       } else {
          this.shapeOutlines.submit(submit);
@@ -298,15 +399,17 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
       final int overlayCoords,
       final int outlineColor,
       final int[] tintLayers,
-      final List<BakedQuad> quads,
+      final ItemQuads quads,
       final ItemStackRenderState.FoilType foilType
    ) {
       PoseStack.Pose pose = poseStack.last().copy();
-      ItemFeatureRenderer.Submit submit = new ItemFeatureRenderer.Submit(pose, displayContext, lightCoords, overlayCoords, 0, tintLayers, quads, foilType);
-      if (submit.hasTranslucency()) {
-         this.translucentBlocksAndItems.submit(submit);
-      } else {
-         this.solid.submit(submit);
+      if (!quads.translucent().isEmpty()) {
+         this.translucentBlocksAndItems
+            .submit(new ItemFeatureRenderer.Submit(pose, displayContext, lightCoords, overlayCoords, 0, tintLayers, quads.translucent(), foilType));
+      }
+
+      if (!quads.solid().isEmpty()) {
+         this.solid.submit(new ItemFeatureRenderer.Submit(pose, displayContext, lightCoords, overlayCoords, 0, tintLayers, quads.solid(), foilType));
       }
 
       if (outlineColor != 0) {
@@ -319,7 +422,7 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
                   OverlayTexture.NO_OVERLAY,
                   outlineColor,
                   ItemStackRenderState.LayerRenderState.EMPTY_TINTS,
-                  quads,
+                  quads.all(),
                   ItemStackRenderState.FoilType.NONE
                )
             );
@@ -350,9 +453,11 @@ public class SubmitNodeCollection implements OrderedSubmitNodeCollector {
    public void submitGizmoPrimitives(final DrawableGizmoPrimitives.Group group, final CameraRenderState camera, final boolean onTop) {
       GizmoFeatureRenderer.Submit submit = new GizmoFeatureRenderer.Submit(group, camera);
       if (onTop) {
-         this.alwaysOnTop.submit(submit);
+         this.alwaysOnTopGizmos.submit(submit);
+      } else if (group.opaque()) {
+         this.solid.submit(submit);
       } else {
-         this.gizmos.submit(submit);
+         this.translucentGizmos.submit(submit);
       }
    }
 

@@ -1,9 +1,9 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -16,13 +16,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
 public class SpawnerBlock extends BaseEntityBlock {
-   public static final MapCodec<SpawnerBlock> CODEC = simpleCodec(SpawnerBlock::new);
-
-   @Override
-   public MapCodec<SpawnerBlock> codec() {
-      return CODEC;
-   }
-
    protected SpawnerBlock(final BlockBehaviour.Properties properties) {
       super(properties);
    }
@@ -38,8 +31,10 @@ public class SpawnerBlock extends BaseEntityBlock {
    }
 
    @Override
-   protected void spawnAfterBreak(final BlockState state, final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience) {
-      super.spawnAfterBreak(state, level, pos, tool, dropExperience);
+   protected void spawnAfterBreak(
+      final BlockState state, final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience, final @Nullable Entity breaker
+   ) {
+      super.spawnAfterBreak(state, level, pos, tool, dropExperience, breaker);
       if (dropExperience) {
          RandomSource random = level.getRandom();
          int magicCount = 15 + random.nextInt(15) + random.nextInt(15);

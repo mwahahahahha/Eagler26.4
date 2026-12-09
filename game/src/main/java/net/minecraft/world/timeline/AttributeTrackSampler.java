@@ -33,11 +33,19 @@ public class AttributeTrackSampler<Value, Argument> implements EnvironmentAttrib
       this.argumentSampler = argumentTrack.bakeSampler(periodTicks, argumentLerp);
    }
 
+   public AttributeModifier<Value, Argument> modifier() {
+      return this.modifier;
+   }
+
+   public Argument sampleArgument() {
+      return this.argumentSampler.sample(this.clockManager.getInstance(this.clock).totalTicks());
+   }
+
    @Override
    public Value applyTimeBased(final Value baseValue, final int cacheTickId) {
       if (this.cachedArgument == null || cacheTickId != this.cachedTickId) {
          this.cachedTickId = cacheTickId;
-         this.cachedArgument = this.argumentSampler.sample(this.clockManager.getTotalTicks(this.clock));
+         this.cachedArgument = this.argumentSampler.sample(this.clockManager.getInstance(this.clock).totalTicks());
       }
 
       return this.modifier.apply(baseValue, this.cachedArgument);

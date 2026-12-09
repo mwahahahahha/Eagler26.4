@@ -1,20 +1,23 @@
 package net.minecraft.world.level.block.entity;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap.Entry;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.Containers;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Player;
@@ -26,6 +29,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CookingFuel;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -36,6 +40,8 @@ import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ResolvableFloat;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -54,15 +60,17 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
    public static final int BURN_TIME_STANDARD = 200;
    public static final int BURN_COOL_SPEED = 2;
    private static final Codec<Map<ResourceKey<Recipe<?>>, Integer>> RECIPES_USED_CODEC = Codec.unboundedMap(Recipe.KEY_CODEC, Codec.INT);
-   private static final short DEFAULT_COOKING_TIMER = 0;
-   private static final short DEFAULT_COOKING_TOTAL_TIME = 0;
-   private static final short DEFAULT_LIT_TIME_REMAINING = 0;
-   private static final short DEFAULT_LIT_TOTAL_TIME = 0;
+   private static final int DEFAULT_COOKING_TIMER = 0;
+   private static final int DEFAULT_COOKING_TOTAL_TIME = 0;
+   private static final int DEFAULT_LIT_TIME_REMAINING = 0;
+   private static final int DEFAULT_LIT_TOTAL_TIME = 0;
+   private static final float DEFAULT_SPEED_MULTIPLIER = 1.0F;
    protected NonNullList<ItemStack> items = NonNullList.withSize(3, ItemStack.EMPTY);
    private int litTimeRemaining;
    private int litTotalTime;
    private int cookingTimer;
    private int cookingTotalTime;
+   private float speedMultiplier = 1.0F;
    protected final ContainerData dataAccess = new ContainerData() {
       @Override
       public int get(final int dataId) {
@@ -117,10 +125,11 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
       super.loadAdditional(input);
       this.items = NonNullList.withSize(this.getContainerSize(), ItemStack.EMPTY);
       ContainerHelper.loadAllItems(input, this.items);
-      this.cookingTimer = input.getShortOr("cooking_time_spent", (short)0);
-      this.cookingTotalTime = input.getShortOr("cooking_total_time", (short)0);
-      this.litTimeRemaining = input.getShortOr("lit_time_remaining", (short)0);
-      this.litTotalTime = input.getShortOr("lit_total_time", (short)0);
+      this.cookingTimer = input.getIntOr("cooking_time_spent", 0);
+      this.cookingTotalTime = input.getIntOr("cooking_total_time", 0);
+      this.litTimeRemaining = input.getIntOr("lit_time_remaining", 0);
+      this.litTotalTime = input.getIntOr("lit_total_time", 0);
+      this.speedMultiplier = input.getFloatOr("speed_multiplier", 1.0F);
       this.recipesUsed.clear();
       this.recipesUsed.putAll(input.read("RecipesUsed", RECIPES_USED_CODEC).orElse(Map.of()));
    }
@@ -128,10 +137,11 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
    @Override
    protected void saveAdditional(final ValueOutput output) {
       super.saveAdditional(output);
-      output.putShort("cooking_time_spent", (short)this.cookingTimer);
-      output.putShort("cooking_total_time", (short)this.cookingTotalTime);
-      output.putShort("lit_time_remaining", (short)this.litTimeRemaining);
-      output.putShort("lit_total_time", (short)this.litTotalTime);
+      output.putInt("cooking_time_spent", this.cookingTimer);
+      output.putInt("cooking_total_time", this.cookingTotalTime);
+      output.putInt("lit_time_remaining", this.litTimeRemaining);
+      output.putInt("lit_total_time", this.litTotalTime);
+      output.putFloat("speed_multiplier", this.speedMultiplier);
       ContainerHelper.saveAllItems(output, this.items);
       output.store("RecipesUsed", RECIPES_USED_CODEC, this.recipesUsed);
    }
@@ -162,11 +172,19 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
                ItemStack burnResult = recipe.value().assemble(input);
                if (!burnResult.isEmpty() && canBurn(entity.items, maxStackSize, burnResult)) {
                   if (!isLit) {
-                     int newLitTime = entity.getBurnDuration(level.fuelValues(), fuel);
+                     int newLitTime = entity.getBurnDuration(level, fuel);
+                     float newSpeedMultiplier = entity.getSpeedMultiplier(level, fuel);
                      entity.litTimeRemaining = newLitTime;
                      entity.litTotalTime = newLitTime;
+                     entity.speedMultiplier = newSpeedMultiplier;
+                     if (entity.cookingTotalTime > 0 && entity.cookingTimer < entity.cookingTotalTime) {
+                        float completionRatio = (float)entity.cookingTimer / entity.cookingTotalTime;
+                        entity.cookingTotalTime = getTotalCookTime(recipe, entity);
+                        entity.cookingTimer = (int)Math.ceil(completionRatio * entity.cookingTotalTime);
+                     }
+
                      if (newLitTime > 0) {
-                        consumeFuel(entity.items, fuel);
+                        consumeFuel(level, pos, entity.items, fuel);
                         isLit = true;
                         changed = true;
                      }
@@ -174,9 +192,9 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
 
                   if (isLit) {
                      entity.cookingTimer++;
-                     if (entity.cookingTimer == entity.cookingTotalTime) {
+                     if (entity.cookingTimer >= entity.cookingTotalTime) {
                         entity.cookingTimer = 0;
-                        entity.cookingTotalTime = recipe.value().cookingTime();
+                        entity.cookingTotalTime = getTotalCookTime(recipe, entity);
                         burn(entity.items, ingredient, burnResult);
                         entity.setRecipeUsed(recipe);
                         changed = true;
@@ -192,13 +210,13 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
             entity.cookingTimer = 0;
          }
       } else if (entity.cookingTimer > 0) {
-         entity.cookingTimer = Mth.clamp(entity.cookingTimer - 2, 0, entity.cookingTotalTime);
+         entity.cookingTimer = Math.clamp(entity.cookingTimer - 2, 0, Math.max(0, entity.cookingTotalTime));
       }
 
       if (wasLit != isLit) {
          changed = true;
          state = state.setValue(AbstractFurnaceBlock.LIT, isLit);
-         level.setBlock(pos, state, 3);
+         level.setBlockAndUpdate(pos, state);
       }
 
       if (changed) {
@@ -206,13 +224,20 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
       }
    }
 
-   private static void consumeFuel(final NonNullList<ItemStack> items, final ItemStack fuel) {
+   private static void consumeFuel(final ServerLevel level, final BlockPos pos, final NonNullList<ItemStack> items, final ItemStack fuel) {
       Item fuelItem = fuel.getItem();
+      ItemStackTemplate remainder = fuelItem.getCraftingRemainder();
+      ItemStack newFuel = fuel;
       fuel.shrink(1);
-      if (fuel.isEmpty()) {
-         ItemStackTemplate remainder = fuelItem.getCraftingRemainder();
-         items.set(1, remainder != null ? remainder.create() : ItemStack.EMPTY);
+      if (remainder != null) {
+         if (fuel.isEmpty()) {
+            newFuel = remainder.create();
+         } else {
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), remainder.create());
+         }
       }
+
+      items.set(1, newFuel);
    }
 
    private static boolean canBurn(final NonNullList<ItemStack> items, final int maxStackSize, final ItemStack burnResult) {
@@ -245,13 +270,25 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
       inputItemStack.shrink(1);
    }
 
-   protected int getBurnDuration(final FuelValues fuelValues, final ItemStack itemStack) {
-      return fuelValues.burnDuration(itemStack);
+   protected int getBurnDuration(final ServerLevel level, final ItemStack fuelItem) {
+      return ResolvableInt.getFromItem(fuelItem, DataComponents.COOKING_FUEL, CookingFuel::burnTime, this.getLootContext(level), 0);
+   }
+
+   protected float getSpeedMultiplier(final ServerLevel level, final ItemStack fuelItem) {
+      return ResolvableFloat.getFromItem(fuelItem, DataComponents.COOKING_FUEL, CookingFuel::speedMultiplier, this.getLootContext(level), 1.0F);
+   }
+
+   private static int getTotalCookTime(final RecipeHolder<? extends AbstractCookingRecipe> recipe, final AbstractFurnaceBlockEntity entity) {
+      int cookingTotalTime = recipe.value().cookingTime();
+      return entity.speedMultiplier > 0.0F ? (int)Math.ceil(cookingTotalTime / entity.speedMultiplier) : cookingTotalTime;
    }
 
    private static int getTotalCookTime(final ServerLevel level, final AbstractFurnaceBlockEntity entity) {
       SingleRecipeInput input = new SingleRecipeInput(entity.getItem(0));
-      return entity.quickCheck.getRecipeFor(input, level).map(recipeHolder -> recipeHolder.value().cookingTime()).orElse(200);
+      return entity.quickCheck
+         .getRecipeFor(input, level)
+         .map(recipeHolder -> getTotalCookTime((RecipeHolder<? extends AbstractCookingRecipe>)recipeHolder, entity))
+         .orElse(200);
    }
 
    @Override
@@ -270,7 +307,7 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
 
    @Override
    public boolean canTakeItemThroughFace(final int slot, final ItemStack itemStack, final Direction direction) {
-      return direction == Direction.DOWN && slot == 1 ? itemStack.is(Items.WATER_BUCKET) || itemStack.is(Items.BUCKET) : true;
+      return direction == Direction.DOWN && slot == 1 ? itemStack.is(ItemTags.FURNACE_FUEL_BOTTOM_TAKEABLE) : true;
    }
 
    @Override
@@ -312,7 +349,7 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
       }
 
       ItemStack fuelSlot = this.items.get(1);
-      return this.level.fuelValues().isFuel(itemStack) || itemStack.is(Items.BUCKET) && !fuelSlot.is(Items.BUCKET);
+      return itemStack.has(DataComponents.COOKING_FUEL) || itemStack.is(Items.BUCKET) && !fuelSlot.is(Items.BUCKET);
    }
 
    @Override
@@ -344,14 +381,16 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
    }
 
    public List<RecipeHolder<?>> getRecipesToAwardAndPopExperience(final ServerLevel level, final Vec3 position) {
-      List<RecipeHolder<?>> recipesToAward = Lists.newArrayList();
+      List<RecipeHolder<?>> recipesToAward = new ArrayList<>();
       ObjectIterator var4 = this.recipesUsed.reference2IntEntrySet().iterator();
 
       while (var4.hasNext()) {
          Entry<ResourceKey<Recipe<?>>> entry = (Entry<ResourceKey<Recipe<?>>>)var4.next();
          level.recipeAccess().byKey((ResourceKey<Recipe<?>>)entry.getKey()).ifPresent(recipe -> {
             recipesToAward.add((RecipeHolder<?>)recipe);
-            createExperience(level, position, entry.getIntValue(), ((AbstractCookingRecipe)recipe.value()).experience());
+            if (recipe.value() instanceof AbstractCookingRecipe cookingRecipe) {
+               createExperience(level, position, entry.getIntValue(), cookingRecipe.experience());
+            }
          });
       }
 

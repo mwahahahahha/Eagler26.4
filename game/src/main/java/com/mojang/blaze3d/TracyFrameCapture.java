@@ -1,18 +1,19 @@
 package com.mojang.blaze3d;
 
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.CommandEncoder;
-import com.mojang.blaze3d.systems.GpuDevice;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.jtracy.TracyClient;
-import java.util.Optional;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 
 public class TracyFrameCapture implements AutoCloseable {
    private static final int MAX_WIDTH = 320;
@@ -79,14 +80,15 @@ public class TracyFrameCapture implements AutoCloseable {
 
          try (RenderPass renderPass = RenderSystem.getDevice()
                .createCommandEncoder()
-               .createRenderPass(() -> "Tracy blit", this.frameBufferView, Optional.empty())) {
+               .createRenderPass(() -> "Tracy blit", RenderPassLayouts.COLOR_ONLY, this.frameBufferView)) {
             RenderSystem.bindDefaultUniforms(renderPass);
-            renderPass.setPipeline(RenderPipelines.TRACY_BLIT);
-            renderPass.bindTexture("InSampler", captureTarget.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+            renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT, renderPass.activeSubpass()));
+            renderPass.setUniform("InSampler", captureTarget.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             renderPass.draw(3, 1, 0, 0);
          }
 
-         commandEncoder.copyTextureToBuffer(this.frameBuffer, this.pixelbuffer, 0L, () -> this.status = TracyFrameCapture.Status.WAITING_FOR_UPLOAD, 0);
+         commandEncoder.copyTextureToBuffer(this.frameBuffer, this.pixelbuffer, 0L, 0);
+         RenderSystem.queueFencedTask(() -> this.status = TracyFrameCapture.Status.WAITING_FOR_UPLOAD);
          this.lastCaptureDelay = 0;
       }
    }

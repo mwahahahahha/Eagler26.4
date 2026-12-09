@@ -48,10 +48,8 @@ public class CommandBlockEntity extends BlockEntity {
             new Vec2(0.0F, facing.toYRot()),
             level,
             LevelBasedPermissionSet.GAMEMASTER,
-            this.getName().getString(),
             this.getName(),
-            level.getServer(),
-            null
+            level.getServer()
          );
       }
 

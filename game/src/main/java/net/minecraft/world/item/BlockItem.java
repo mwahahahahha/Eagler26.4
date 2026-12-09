@@ -3,6 +3,7 @@ package net.minecraft.world.item;
 import java.util.Map;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
@@ -19,9 +20,9 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.storage.TagValueOutput;
@@ -40,9 +41,16 @@ public class BlockItem extends Item {
    @Override
    public InteractionResult useOn(final UseOnContext context) {
       InteractionResult placeResult = this.place(new BlockPlaceContext(context));
-      return !placeResult.consumesAction() && context.getItemInHand().has(DataComponents.CONSUMABLE)
-         ? super.use(context.getLevel(), context.getPlayer(), context.getHand())
-         : placeResult;
+      if (placeResult.consumesAction()) {
+         return placeResult;
+      } else {
+         InteractionResult result = super.useOn(context);
+         if (result.consumesAction()) {
+            return result;
+         } else {
+            return context.getItemInHand().has(DataComponents.CONSUMABLE) ? super.use(context.getLevel(), context.getPlayer(), context.getHand()) : placeResult;
+         }
+      }
    }
 
    public InteractionResult place(final BlockPlaceContext placeContext) {
@@ -74,8 +82,8 @@ public class BlockItem extends Item {
       ItemStack itemStack = updatedPlaceContext.getItemInHand();
       BlockState placedState = level.getBlockState(pos);
       if (placedState.is(placementState.getBlock())) {
-         placedState = this.updateBlockStateFromTag(pos, level, itemStack, placedState);
-         this.updateCustomBlockEntityTag(pos, level, player, itemStack, placedState);
+         placedState = updateBlockStateFromTag(pos, level, itemStack, placedState);
+         updateCustomBlockEntityTag(level, player, pos, itemStack);
          updateBlockEntityComponents(level, pos, itemStack);
          placedState.getBlock().setPlacedBy(level, pos, placedState, player, itemStack);
          if (player instanceof ServerPlayer serverPlayer) {
@@ -83,15 +91,19 @@ public class BlockItem extends Item {
          }
       }
 
-      SoundType soundType = placedState.getSoundType();
-      level.playSound(player, pos, this.getPlaceSound(placedState), SoundSource.BLOCKS, (soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
+      BlockSoundSet blockSoundSet = placedState.getSounds(level);
+      Holder<SoundEvent> placeSound = this.getPlaceSound(blockSoundSet);
+      if (placeSound != null) {
+         level.playSound(player, pos, placeSound, SoundSource.BLOCKS, (blockSoundSet.volume() + 1.0F) / 2.0F, blockSoundSet.pitch() * 0.8F);
+      }
+
       level.gameEvent(GameEvent.BLOCK_PLACE, pos, GameEvent.Context.of(player, placedState));
       itemStack.consume(1, player);
       return InteractionResult.SUCCESS;
    }
 
-   protected SoundEvent getPlaceSound(final BlockState blockState) {
-      return blockState.getSoundType().getPlaceSound();
+   protected @Nullable Holder<SoundEvent> getPlaceSound(final BlockSoundSet blockSoundSet) {
+      return blockSoundSet.placeSound().orElse(null);
    }
 
    public @Nullable BlockPlaceContext updatePlacementContext(final BlockPlaceContext context) {
@@ -106,18 +118,12 @@ public class BlockItem extends Item {
       }
    }
 
-   protected boolean updateCustomBlockEntityTag(
-      final BlockPos pos, final Level level, final @Nullable Player player, final ItemStack itemStack, final BlockState placedState
-   ) {
-      return updateCustomBlockEntityTag(level, player, pos, itemStack);
-   }
-
    protected @Nullable BlockState getPlacementState(final BlockPlaceContext context) {
       BlockState stateForPlacement = this.getBlock().getStateForPlacement(context);
       return stateForPlacement != null && this.canPlace(context, stateForPlacement) ? stateForPlacement : null;
    }
 
-   private BlockState updateBlockStateFromTag(final BlockPos pos, final Level level, final ItemStack itemStack, final BlockState placedState) {
+   private static BlockState updateBlockStateFromTag(final BlockPos pos, final Level level, final ItemStack itemStack, final BlockState placedState) {
       BlockItemStateProperties blockState = itemStack.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY);
       if (blockState.isEmpty()) {
          return placedState;

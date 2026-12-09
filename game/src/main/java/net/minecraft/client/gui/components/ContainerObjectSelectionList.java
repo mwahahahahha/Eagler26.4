@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.GroupNarration;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -14,7 +15,6 @@ import net.minecraft.client.gui.navigation.ScreenDirection;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 public abstract class ContainerObjectSelectionList<E extends ContainerObjectSelectionList.Entry<E>> extends AbstractSelectionList<E> {
@@ -82,27 +82,16 @@ public abstract class ContainerObjectSelectionList<E extends ContainerObjectSele
    }
 
    @Override
-   public NarratableEntry.NarrationPriority narrationPriority() {
-      return this.isFocused() ? NarratableEntry.NarrationPriority.FOCUSED : super.narrationPriority();
-   }
-
-   @Override
    protected boolean entriesCanBeSelected() {
       return false;
    }
 
    @Override
    public void updateWidgetNarration(final NarrationElementOutput output) {
-      E hovered = this.getHovered();
-      if (hovered != null) {
-         hovered.updateNarration(output.nest());
-         this.narrateListElementPosition(output, hovered);
-      } else {
-         E focused = this.getFocused();
-         if (focused != null) {
-            focused.updateNarration(output.nest());
-            this.narrateListElementPosition(output, focused);
-         }
+      E narrated = getNarratedChild(output.narrationTrigger(), this.getHovered(), this.getFocused());
+      if (narrated != null) {
+         narrated.updateNarration(output.nest());
+         GroupNarration.LIST.narratePosition(output, this.children(), narrated);
       }
    }
 
@@ -165,7 +154,7 @@ public abstract class ContainerObjectSelectionList<E extends ContainerObjectSele
                return null;
             }
 
-            int index = Mth.clamp(delta + this.children().indexOf(this.getFocused()), 0, this.children().size() - 1);
+            int index = Math.clamp(delta + this.children().indexOf(this.getFocused()), 0, this.children().size() - 1);
 
             for (int i = index; i >= 0 && i < this.children().size(); i += delta) {
                GuiEventListener child = this.children().get(i);
@@ -183,7 +172,7 @@ public abstract class ContainerObjectSelectionList<E extends ContainerObjectSele
 
       void updateNarration(final NarrationElementOutput output) {
          List<? extends NarratableEntry> narratables = this.narratables();
-         Screen.NarratableSearchResult result = Screen.findNarratableWidget(narratables, this.lastNarratable);
+         Screen.NarratableSearchResult result = Screen.findNarratableWidget(narratables, this.lastNarratable, output.narrationTrigger());
          if (result != null) {
             if (result.priority().isTerminal()) {
                this.lastNarratable = result.entry();

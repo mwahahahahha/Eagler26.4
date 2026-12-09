@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.TrailParticleOption;
 import net.minecraft.nbt.CompoundTag;
@@ -100,7 +100,7 @@ public class CreakingHeartBlockEntity extends BlockEntity {
             entity.ticker = entity.level == null ? 20 : entity.level.getRandom().nextInt(5) + 20;
             BlockState updatedState = updateCreakingState(level, state, pos, entity);
             if (updatedState != state) {
-               level.setBlock(pos, updatedState, 3);
+               level.setBlockAndUpdate(pos, updatedState);
                if (updatedState.getValue(CreakingHeartBlock.STATE) == CreakingHeartState.UPROOTED) {
                   return;
                }
@@ -115,7 +115,7 @@ public class CreakingHeartBlockEntity extends BlockEntity {
                         if (creaking != null) {
                            entity.setCreakingInfo(creaking);
                            creaking.makeSound(SoundEvents.CREAKING_SPAWN);
-                           level.playSound(null, entity.getBlockPos(), SoundEvents.CREAKING_HEART_SPAWN, SoundSource.BLOCKS, 1.0F, 1.0F);
+                           level.playSound(null, entity.getBlockPos(), SoundEvents.CREAKING_HEART_SPAWN, SoundSource.BLOCKS);
                         }
                      }
                   }
@@ -218,7 +218,7 @@ public class CreakingHeartBlockEntity extends BlockEntity {
    }
 
    @Override
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return this.saveCustomOnly(registries);
    }
 
@@ -233,7 +233,7 @@ public class CreakingHeartBlockEntity extends BlockEntity {
 
                   for (int i = 0; i < numberOfClumps; i++) {
                      this.spreadResin(serverLevel).ifPresent(blockPos -> {
-                        this.level.playSound(null, blockPos, SoundEvents.RESIN_PLACE, SoundSource.BLOCKS, 1.0F, 1.0F);
+                        this.level.playSound(null, blockPos, SoundEvents.RESIN.placeSound().orElseThrow(), SoundSource.BLOCKS);
                         this.level.gameEvent(GameEvent.BLOCK_PLACE, blockPos, GameEvent.Context.of(this.getBlockState()));
                      });
                   }
@@ -272,7 +272,7 @@ public class CreakingHeartBlockEntity extends BlockEntity {
             }
 
             if (neighbourState.is(Blocks.RESIN_CLUMP) && !MultifaceBlock.hasFace(neighbourState, opposite)) {
-               level.setBlock(neightbourPos, neighbourState.setValue(MultifaceBlock.getFaceProperty(opposite), true), 3);
+               level.setBlockAndUpdate(neightbourPos, neighbourState.setValue(MultifaceBlock.getFaceProperty(opposite), true));
                placedResin.setValue(neightbourPos);
                return BlockPos.TraversalNodeStatus.STOP;
             }

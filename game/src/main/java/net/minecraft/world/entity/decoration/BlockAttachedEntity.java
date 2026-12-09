@@ -20,9 +20,12 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 public abstract class BlockAttachedEntity extends Entity {
+   public static final String TAG_BLOCK_POS = "block_pos";
    private static final Logger LOGGER = LogUtils.getLogger();
-   private int checkInterval;
+   private static final int CHECK_INTERVAL = 100;
+   private int ticksSinceLastCheck;
    protected BlockPos pos;
+   protected @Nullable DamageSource lastDamageSource;
 
    protected BlockAttachedEntity(final EntityType<? extends BlockAttachedEntity> type, final Level level) {
       super(type, level);
@@ -39,14 +42,18 @@ public abstract class BlockAttachedEntity extends Entity {
    public void tick() {
       if (this.level() instanceof ServerLevel level) {
          this.checkBelowWorld();
-         if (this.checkInterval++ == 100) {
-            this.checkInterval = 0;
+         if (this.ticksSinceLastCheck++ >= 100) {
+            this.ticksSinceLastCheck = 0;
+            this.tickAtCheckInterval();
             if (!this.isRemoved() && !this.survives()) {
                this.discard();
                this.dropItem(level, null);
             }
          }
       }
+   }
+
+   protected void tickAtCheckInterval() {
    }
 
    public abstract boolean survives();
@@ -70,6 +77,11 @@ public abstract class BlockAttachedEntity extends Entity {
       return !this.isInvulnerableToBase(source);
    }
 
+   protected void kill(final ServerLevel level, final DamageSource source) {
+      this.lastDamageSource = source;
+      this.kill(level);
+   }
+
    @Override
    public boolean hurtServer(final ServerLevel level, final DamageSource source, final float damage) {
       if (this.isInvulnerableToBase(source)) {
@@ -81,12 +93,16 @@ public abstract class BlockAttachedEntity extends Entity {
       }
 
       if (!this.isRemoved()) {
-         this.kill(level);
+         this.kill(level, source);
          this.markHurt();
          this.dropItem(level, source.getEntity());
       }
 
       return true;
+   }
+
+   public @Nullable DamageSource getLastDamageSource() {
+      return this.lastDamageSource;
    }
 
    @Override

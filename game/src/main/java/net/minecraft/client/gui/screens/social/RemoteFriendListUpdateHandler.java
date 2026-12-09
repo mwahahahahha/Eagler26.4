@@ -1,12 +1,15 @@
 package net.minecraft.client.gui.screens.social;
 
-import com.mojang.authlib.yggdrasil.FriendsService;
-import com.mojang.authlib.yggdrasil.FriendsService.ResultCode;
-import com.mojang.authlib.yggdrasil.response.FriendData;
-import com.mojang.authlib.yggdrasil.response.FriendDto;
+import com.mojang.authlib.services.FriendsService;
+import com.mojang.authlib.services.FriendsService.ResultCode;
+import com.mojang.authlib.services.response.FriendData;
+import com.mojang.authlib.services.response.FriendDto;
+import com.mojang.authlib.services.response.FriendUpdateType;
 import com.mojang.logging.LogUtils;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -20,7 +23,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.FriendToast;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.friends.FriendsOverlayScreen;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -81,7 +83,7 @@ public final class RemoteFriendListUpdateHandler {
    private long getUpdateIntervalNanos() {
       long foregroundNanos = this.friendsService.getFriendsPollInterval().map(Duration::toNanos).orElse(FOREGROUND_INTERVAL_NANOS);
       Screen screen = this.minecraft.gui.screen();
-      return screen instanceof FriendsOverlayScreen ? foregroundNanos : foregroundNanos * 5L;
+      return screen instanceof PresenceAwareScreen ? foregroundNanos : foregroundNanos * 5L;
    }
 
    void runUpdateFriendDataInternal() {
@@ -199,6 +201,49 @@ public final class RemoteFriendListUpdateHandler {
 
    private void emitToastWithSkin(final UUID playerId, final String playerName, final FriendToast.SkinToastEmitter emitter) {
       this.minecraft.execute(() -> emitter.emit(this.minecraft, playerName, playerId));
+   }
+
+   public void applyFriendUpdate(final FriendUpdateType updateType, final FriendDto friend) {
+      if (this.enabled.get() && !this.scheduler.isShutdown()) {
+         this.scheduler.execute(() -> this.applyFriendUpdateInternal(updateType, friend));
+      }
+   }
+
+   void applyFriendUpdateInternal(final FriendUpdateType updateType, final FriendDto friend) {
+      if (this.state == RemoteFriendListUpdateHandler.State.SUCCESS) {
+         FriendData data = this.latestFriendData;
+         UUID id = friend.profileId();
+
+         FriendData updated = switch (updateType) {
+            case ADD -> data.friends().stream().anyMatch(f -> f.profileId().equals(id))
+               ? data
+               : new FriendData(data.friends(), this.friendsWith(data.incomingRequests(), friend), data.outgoingRequests());
+            case ACCEPT -> new FriendData(
+               this.friendsWith(data.friends(), friend), this.friendsWithout(data.incomingRequests(), id), this.friendsWithout(data.outgoingRequests(), id)
+            );
+            case REJECT -> new FriendData(data.friends(), data.incomingRequests(), this.friendsWithout(data.outgoingRequests(), id));
+            case REMOVE -> new FriendData(
+               this.friendsWithout(data.friends(), id), this.friendsWithout(data.incomingRequests(), id), this.friendsWithout(data.outgoingRequests(), id)
+            );
+            default -> throw new MatchException(null, null);
+         };
+         if (!updated.equals(data)) {
+            this.latestFriendData = updated;
+            if (this.detectChangesAndShowToast(updated, RemoteFriendListUpdateHandler.State.SUCCESS)) {
+               this.notifyListeners();
+            }
+         }
+      }
+   }
+
+   private List<FriendDto> friendsWithout(final List<FriendDto> friends, final UUID exclude) {
+      return friends.stream().filter(friend -> !friend.profileId().equals(exclude)).toList();
+   }
+
+   private List<FriendDto> friendsWith(final List<FriendDto> friends, final FriendDto addition) {
+      List<FriendDto> updated = new ArrayList<>(this.friendsWithout(friends, addition.profileId()));
+      updated.add(addition);
+      return updated;
    }
 
    public CompletableFuture<Void> forceUpdate() {

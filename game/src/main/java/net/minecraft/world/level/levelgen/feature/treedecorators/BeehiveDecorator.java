@@ -41,8 +41,8 @@ public class BeehiveDecorator extends TreeDecorator {
          RandomSource random = context.random();
          if (!(random.nextFloat() >= this.probability)) {
             int hiveY = !leaves.isEmpty()
-               ? Math.max(((BlockPos)leaves.getFirst()).getY() - 1, ((BlockPos)logs.getFirst()).getY() + 1)
-               : Math.min(((BlockPos)logs.getFirst()).getY() + 1 + random.nextInt(3), ((BlockPos)logs.getLast()).getY());
+               ? Math.max(leaves.getFirst().getY() - 1, logs.getFirst().getY() + 1)
+               : Math.min(logs.getFirst().getY() + 1 + random.nextInt(3), logs.getLast().getY());
             List<BlockPos> hivePlacements = logs.stream()
                .filter(pos -> pos.getY() == hiveY)
                .flatMap(pos -> Stream.of(SPAWN_DIRECTIONS).map(pos::relative))

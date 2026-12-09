@@ -21,6 +21,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.ConversionParams;
+import net.minecraft.world.entity.ConversionTracker;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.EntityAttachments;
@@ -63,6 +64,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -82,11 +84,14 @@ public class Zombie extends Monster {
    private static final EntityDataAccessor<Boolean> DATA_BABY_ID = SynchedEntityData.defineId(Zombie.class, EntityDataSerializers.BOOLEAN);
    private static final EntityDataAccessor<Integer> DATA_SPECIAL_TYPE_ID = SynchedEntityData.defineId(Zombie.class, EntityDataSerializers.INT);
    private static final EntityDataAccessor<Boolean> DATA_DROWNED_CONVERSION_ID = SynchedEntityData.defineId(Zombie.class, EntityDataSerializers.BOOLEAN);
+   private static final EntityDataAccessor<Boolean> DATA_FROSTBITE_CONVERSION_ID = SynchedEntityData.defineId(Zombie.class, EntityDataSerializers.BOOLEAN);
+   public static final int DROWNING_AFFLICTION_TICKS = 600;
+   public static final int DROWNING_CONVERSION_TICKS = 300;
+   public static final int FREEZING_CONVERSION_TICKS = 300;
    public static final float ZOMBIE_LEADER_CHANCE = 0.05F;
    public static final int REINFORCEMENT_ATTEMPTS = 50;
    public static final int REINFORCEMENT_RANGE_MAX = 40;
    public static final int REINFORCEMENT_RANGE_MIN = 7;
-   private static final int NOT_CONVERTING = -1;
    private static final EntityDimensions BABY_DIMENSIONS = EntityDimensions.scalable(0.49F, 0.98F)
       .withEyeHeight(0.775F)
       .withAttachments(EntityAttachments.builder().attach(EntityAttachment.VEHICLE, 0.0F, 0.1875F, 0.0F));
@@ -94,11 +99,36 @@ public class Zombie extends Monster {
    private static final Predicate<Difficulty> DOOR_BREAKING_PREDICATE = d -> d == Difficulty.HARD;
    private static final boolean DEFAULT_BABY = false;
    private static final boolean DEFAULT_CAN_BREAK_DOORS = false;
-   private static final int DEFAULT_IN_WATER_TIME = 0;
    private final BreakDoorGoal breakDoorGoal = new BreakDoorGoal(this, DOOR_BREAKING_PREDICATE);
    private boolean canBreakDoors = false;
-   private int inWaterTime = 0;
-   private int conversionTime;
+   private final ConversionTracker<Zombie> drowningTracker = new ConversionTracker<>(
+      this,
+      DATA_DROWNED_CONVERSION_ID,
+      this::convertsToWhenDrowning,
+      this::getConversionSound,
+      () -> this.isEyeInFluid(FluidTags.WATER),
+      "InWaterTime",
+      600,
+      "DrownedConversionTime",
+      300,
+      (converted, serverLevel) -> converted.handleAttributes(
+         serverLevel.getCurrentDifficultyAt(converted.blockPosition()).getSpecialMultiplier(), EntitySpawnReason.CONVERSION
+      )
+   );
+   private final ConversionTracker<Zombie> freezingTracker = new ConversionTracker<>(
+      this,
+      DATA_FROSTBITE_CONVERSION_ID,
+      this::convertsToWhenFreezing,
+      this::getFreezingConversionSound,
+      () -> this.isInPowderSnow && !this.isWearingFreezeImmuneWearables(),
+      "FreezingTime",
+      140,
+      "FrostbiteConversionTime",
+      300,
+      (converted, serverLevel) -> converted.handleAttributes(
+         serverLevel.getCurrentDifficultyAt(converted.blockPosition()).getSpecialMultiplier(), EntitySpawnReason.CONVERSION
+      )
+   );
 
    public Zombie(final EntityType<? extends Zombie> type, final Level level) {
       super(type, level);
@@ -143,10 +173,15 @@ public class Zombie extends Monster {
       entityData.define(DATA_BABY_ID, false);
       entityData.define(DATA_SPECIAL_TYPE_ID, 0);
       entityData.define(DATA_DROWNED_CONVERSION_ID, false);
+      entityData.define(DATA_FROSTBITE_CONVERSION_ID, false);
    }
 
    public boolean isUnderWaterConverting() {
-      return this.getEntityData().get(DATA_DROWNED_CONVERSION_ID);
+      return this.drowningTracker.isConverting();
+   }
+
+   public boolean isFreezingConverting() {
+      return this.freezingTracker.isConverting();
    }
 
    public boolean canBreakDoors() {
@@ -209,47 +244,20 @@ public class Zombie extends Monster {
       return true;
    }
 
+   protected boolean convertsWhenFreezing() {
+      return true;
+   }
+
    @Override
    public void tick() {
-      if (this.level() instanceof ServerLevel serverLevel && this.isAlive() && !this.isNoAi()) {
-         if (this.isUnderWaterConverting()) {
-            this.conversionTime--;
-            if (this.conversionTime < 0) {
-               this.doUnderWaterConversion(serverLevel);
-            }
-         } else if (this.convertsInWater()) {
-            if (this.isEyeInFluid(FluidTags.WATER)) {
-               this.inWaterTime++;
-               if (this.inWaterTime >= 600) {
-                  this.startUnderWaterConversion(300);
-               }
-            } else {
-               this.inWaterTime = -1;
-            }
-         }
-      }
-
       super.tick();
-   }
-
-   private void startUnderWaterConversion(final int time) {
-      this.conversionTime = time;
-      this.getEntityData().set(DATA_DROWNED_CONVERSION_ID, true);
-   }
-
-   protected void doUnderWaterConversion(final ServerLevel level) {
-      this.convertToZombieType(level, EntityTypes.DROWNED);
-      if (!this.isSilent()) {
-         level.levelEvent(null, 1040, this.blockPosition(), 0);
+      if (this.convertsInWater()) {
+         this.drowningTracker.tick();
       }
-   }
 
-   protected void convertToZombieType(final ServerLevel level, final EntityType<? extends Zombie> zombieType) {
-      this.convertTo(
-         zombieType,
-         ConversionParams.single(this, true, true),
-         newZombie -> newZombie.handleAttributes(level.getCurrentDifficultyAt(newZombie.blockPosition()).getSpecialMultiplier(), EntitySpawnReason.CONVERSION)
-      );
+      if (this.convertsWhenFreezing()) {
+         this.freezingTracker.tick();
+      }
    }
 
    @VisibleForTesting
@@ -366,6 +374,22 @@ public class Zombie extends Monster {
       return SoundEvents.ZOMBIE_STEP;
    }
 
+   protected @LevelEvent.Value int getConversionSound() {
+      return 1040;
+   }
+
+   protected EntityType<? extends Zombie> convertsToWhenDrowning() {
+      return EntityTypes.DROWNED;
+   }
+
+   protected EntityType<? extends Zombie> convertsToWhenFreezing() {
+      return EntityTypes.FROSTBITE;
+   }
+
+   protected @LevelEvent.Value int getFreezingConversionSound() {
+      return 1056;
+   }
+
    @Override
    protected void playStepSound(final BlockPos pos, final BlockState blockState) {
       this.playSound(this.getStepSound(), 0.15F, 1.0F);
@@ -400,8 +424,13 @@ public class Zombie extends Monster {
       super.addAdditionalSaveData(output);
       output.putBoolean("IsBaby", this.isBaby());
       output.putBoolean("CanBreakDoors", this.canBreakDoors());
-      output.putInt("InWaterTime", this.isInWater() ? this.inWaterTime : -1);
-      output.putInt("DrownedConversionTime", this.isUnderWaterConverting() ? this.conversionTime : -1);
+      if (this.convertsInWater()) {
+         this.drowningTracker.addAdditionalSaveData(output);
+      }
+
+      if (this.convertsWhenFreezing()) {
+         this.freezingTracker.addAdditionalSaveData(output);
+      }
    }
 
    @Override
@@ -409,12 +438,12 @@ public class Zombie extends Monster {
       super.readAdditionalSaveData(input);
       this.setBaby(input.getBooleanOr("IsBaby", false));
       this.setCanBreakDoors(input.getBooleanOr("CanBreakDoors", false));
-      this.inWaterTime = input.getIntOr("InWaterTime", 0);
-      int conversionTime = input.getIntOr("DrownedConversionTime", -1);
-      if (conversionTime != -1) {
-         this.startUnderWaterConversion(conversionTime);
-      } else {
-         this.getEntityData().set(DATA_DROWNED_CONVERSION_ID, false);
+      if (this.convertsInWater()) {
+         this.drowningTracker.readAdditionalSaveData(input);
+      }
+
+      if (this.convertsWhenFreezing()) {
+         this.freezingTracker.readAdditionalSaveData(input);
       }
    }
 
@@ -516,12 +545,12 @@ public class Zombie extends Monster {
 
    @VisibleForTesting
    public void setInWaterTime(final int inWaterTime) {
-      this.inWaterTime = inWaterTime;
+      this.drowningTracker.setAfflictionTime(inWaterTime);
    }
 
    @VisibleForTesting
    public void setConversionTime(final int conversionTime) {
-      this.conversionTime = conversionTime;
+      this.drowningTracker.setConversionTime(conversionTime);
    }
 
    public static boolean getSpawnAsBabyOdds(final RandomSource random) {
@@ -568,12 +597,16 @@ public class Zombie extends Monster {
 
       @Override
       public void playDestroyProgressSound(final LevelAccessor level, final BlockPos pos) {
-         level.playSound(null, pos, SoundEvents.ZOMBIE_DESTROY_EGG, SoundSource.HOSTILE, 0.5F, 0.9F + Zombie.this.random.nextFloat() * 0.2F);
+         if (!Zombie.this.isSilent()) {
+            level.playSound(null, pos, SoundEvents.ZOMBIE_DESTROY_EGG, SoundSource.HOSTILE, 0.5F, 0.9F + Zombie.this.random.nextFloat() * 0.2F);
+         }
       }
 
       @Override
       public void playBreakSound(final Level level, final BlockPos pos) {
-         level.playSound(null, pos, SoundEvents.TURTLE_EGG_BREAK, SoundSource.BLOCKS, 0.7F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+         if (!Zombie.this.isSilent()) {
+            level.playSound(null, pos, SoundEvents.TURTLE_EGG_BREAK, SoundSource.BLOCKS, 0.7F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+         }
       }
 
       @Override

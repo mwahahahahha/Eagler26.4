@@ -126,8 +126,6 @@ public class MinecartCommandBlock extends AbstractMinecart {
             MinecartCommandBlock.this.getRotationVector(),
             level,
             LevelBasedPermissionSet.GAMEMASTER,
-            this.getName().getString(),
-            MinecartCommandBlock.this.getDisplayName(),
             level.getServer(),
             MinecartCommandBlock.this
          );

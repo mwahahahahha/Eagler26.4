@@ -26,6 +26,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.block.LevelEvent;
 import org.jspecify.annotations.Nullable;
 
 public class Husk extends Zombie {
@@ -79,11 +80,23 @@ public class Husk extends Zombie {
    }
 
    @Override
-   protected void doUnderWaterConversion(final ServerLevel level) {
-      this.convertToZombieType(level, EntityTypes.ZOMBIE);
-      if (!this.isSilent()) {
-         level.levelEvent(null, 1041, this.blockPosition(), 0);
-      }
+   protected @LevelEvent.Value int getConversionSound() {
+      return 1041;
+   }
+
+   @Override
+   protected @LevelEvent.Value int getFreezingConversionSound() {
+      return 1041;
+   }
+
+   @Override
+   protected EntityType<? extends Zombie> convertsToWhenDrowning() {
+      return EntityTypes.ZOMBIE;
+   }
+
+   @Override
+   protected EntityType<? extends Zombie> convertsToWhenFreezing() {
+      return EntityTypes.ZOMBIE;
    }
 
    @Override

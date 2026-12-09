@@ -10,22 +10,23 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
 
 public interface SimpleWaterloggedBlock extends BucketPickup, LiquidBlockContainer {
    @Override
-   default boolean canPlaceLiquid(final @Nullable LivingEntity user, final BlockGetter level, final BlockPos pos, final BlockState state, final Fluid type) {
-      return type == Fluids.WATER;
+   default boolean canPlaceLiquid(
+      final @Nullable LivingEntity user, final BlockGetter level, final BlockPos pos, final BlockState state, final FluidState fluidState
+   ) {
+      return fluidState.isSourceOfType(Fluids.WATER);
    }
 
    @Override
    default boolean placeLiquid(final LevelAccessor level, final BlockPos pos, final BlockState state, final FluidState fluidState) {
-      if (!state.getValue(BlockStateProperties.WATERLOGGED) && fluidState.is(Fluids.WATER)) {
+      if (!state.getValue(BlockStateProperties.WATERLOGGED) && fluidState.isSourceOfType(Fluids.WATER)) {
          if (!level.isClientSide()) {
-            level.setBlock(pos, state.setValue(BlockStateProperties.WATERLOGGED, true), 3);
+            level.setBlockAndUpdate(pos, state.setValue(BlockStateProperties.WATERLOGGED, true));
             level.scheduleTick(pos, fluidState.getType(), fluidState.getType().getTickDelay(level));
          }
 
@@ -38,7 +39,7 @@ public interface SimpleWaterloggedBlock extends BucketPickup, LiquidBlockContain
    @Override
    default ItemStack pickupBlock(final @Nullable LivingEntity user, final LevelAccessor level, final BlockPos pos, final BlockState state) {
       if (state.getValue(BlockStateProperties.WATERLOGGED)) {
-         level.setBlock(pos, state.setValue(BlockStateProperties.WATERLOGGED, false), 3);
+         level.setBlockAndUpdate(pos, state.setValue(BlockStateProperties.WATERLOGGED, false));
          if (!state.canSurvive(level, pos)) {
             level.destroyBlock(pos, true);
          }

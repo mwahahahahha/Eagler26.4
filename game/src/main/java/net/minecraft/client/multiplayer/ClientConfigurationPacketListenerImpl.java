@@ -85,7 +85,7 @@ public class ClientConfigurationPacketListenerImpl extends ClientCommonPacketLis
    @Override
    public void handleUpdateTags(final ClientboundUpdateTagsPacket packet) {
       PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());
-      this.registryDataCollector.appendTags(packet.getTags());
+      this.registryDataCollector.appendTags(packet.tags());
    }
 
    @Override
@@ -174,7 +174,8 @@ public class ClientConfigurationPacketListenerImpl extends ClientCommonPacketLis
                   this.customReportDetails,
                   this.serverLinks(),
                   this.seenPlayers,
-                  this.seenInsecureChatWarning
+                  this.seenInsecureChatWarning,
+                  this.commandSuggestions
                )
             )
          );
@@ -183,6 +184,11 @@ public class ClientConfigurationPacketListenerImpl extends ClientCommonPacketLis
          .setupOutboundProtocol(GameProtocols.SERVERBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(registries), new GameProtocols.Context() {
             @Override
             public boolean hasInfiniteMaterials() {
+               return true;
+            }
+
+            @Override
+            public boolean canUseCommandBlocks() {
                return true;
             }
          }));

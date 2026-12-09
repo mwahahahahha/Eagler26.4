@@ -1,7 +1,6 @@
 package net.minecraft.world.level.block;
 
-import com.google.common.collect.Lists;
-import com.mojang.serialization.MapCodec;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -22,18 +21,12 @@ import net.minecraft.world.level.redstone.Orientation;
 import org.jspecify.annotations.Nullable;
 
 public class RedstoneTorchBlock extends BaseTorchBlock {
-   public static final MapCodec<RedstoneTorchBlock> CODEC = simpleCodec(RedstoneTorchBlock::new);
    public static final BooleanProperty LIT = BlockStateProperties.LIT;
    private static final Map<BlockGetter, List<RedstoneTorchBlock.Toggle>> RECENT_TOGGLES = new WeakHashMap<>();
    public static final int RECENT_TOGGLE_TIMER = 60;
    public static final int MAX_RECENT_TOGGLES = 8;
    public static final int RESTART_DELAY = 160;
    private static final int TOGGLE_DELAY = 2;
-
-   @Override
-   public MapCodec<? extends RedstoneTorchBlock> codec() {
-      return CODEC;
-   }
 
    protected RedstoneTorchBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -75,14 +68,14 @@ public class RedstoneTorchBlock extends BaseTorchBlock {
 
       if (state.getValue(LIT)) {
          if (neighborSignal) {
-            level.setBlock(pos, state.setValue(LIT, false), 3);
+            level.setBlockAndUpdate(pos, state.setValue(LIT, false));
             if (isToggledTooFrequently(level, pos, true)) {
                level.levelEvent(1502, pos, 0);
                level.scheduleTick(pos, level.getBlockState(pos).getBlock(), 160);
             }
          }
       } else if (!neighborSignal && !isToggledTooFrequently(level, pos, false)) {
-         level.setBlock(pos, state.setValue(LIT, true), 3);
+         level.setBlockAndUpdate(pos, state.setValue(LIT, true));
       }
    }
 
@@ -131,7 +124,7 @@ public class RedstoneTorchBlock extends BaseTorchBlock {
    }
 
    private static boolean isToggledTooFrequently(final Level level, final BlockPos pos, final boolean add) {
-      List<RedstoneTorchBlock.Toggle> toggles = RECENT_TOGGLES.computeIfAbsent(level, k -> Lists.newArrayList());
+      List<RedstoneTorchBlock.Toggle> toggles = RECENT_TOGGLES.computeIfAbsent(level, k -> new ArrayList<>());
       if (add) {
          toggles.add(new RedstoneTorchBlock.Toggle(pos.immutable(), level.getGameTime()));
       }

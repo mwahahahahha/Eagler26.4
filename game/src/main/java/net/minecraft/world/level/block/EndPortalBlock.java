@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,13 +29,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class EndPortalBlock extends BaseEntityBlock implements Portal {
-   public static final MapCodec<EndPortalBlock> CODEC = simpleCodec(EndPortalBlock::new);
    private static final VoxelShape SHAPE = Block.column(16.0, 6.0, 12.0);
-
-   @Override
-   public MapCodec<EndPortalBlock> codec() {
-      return CODEC;
-   }
 
    protected EndPortalBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -87,7 +80,10 @@ public class EndPortalBlock extends BaseEntityBlock implements Portal {
       float xRot;
       Set<Relative> relatives;
       if (!fromEnd) {
-         EndPlatformFeature.createEndPlatform(newLevel, BlockPos.containing(spawnPos).below(), true);
+         if (!entity.isSpectator()) {
+            EndPlatformFeature.createEndPlatform(newLevel, BlockPos.containing(spawnPos).below(), true);
+         }
+
          yRot = Direction.WEST.toYRot();
          xRot = 0.0F;
          relatives = Relative.union(Relative.DELTA, Set.of(Relative.X_ROT));

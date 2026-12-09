@@ -38,6 +38,7 @@ public class EntityTypeIds {
    public static final ResourceKey<EntityType<?>> COW = create("cow");
    public static final ResourceKey<EntityType<?>> CREAKING = create("creaking");
    public static final ResourceKey<EntityType<?>> CREEPER = create("creeper");
+   public static final ResourceKey<EntityType<?>> CUSHION = create("cushion");
    public static final ResourceKey<EntityType<?>> DARK_OAK_BOAT = create("dark_oak_boat");
    public static final ResourceKey<EntityType<?>> DARK_OAK_CHEST_BOAT = create("dark_oak_chest_boat");
    public static final ResourceKey<EntityType<?>> DOLPHIN = create("dolphin");
@@ -61,6 +62,7 @@ public class EntityTypeIds {
    public static final ResourceKey<EntityType<?>> FIREWORK_ROCKET = create("firework_rocket");
    public static final ResourceKey<EntityType<?>> FOX = create("fox");
    public static final ResourceKey<EntityType<?>> FROG = create("frog");
+   public static final ResourceKey<EntityType<?>> FROSTBITE = create("frostbite");
    public static final ResourceKey<EntityType<?>> FURNACE_MINECART = create("furnace_minecart");
    public static final ResourceKey<EntityType<?>> GHAST = create("ghast");
    public static final ResourceKey<EntityType<?>> HAPPY_GHAST = create("happy_ghast");
@@ -73,6 +75,7 @@ public class EntityTypeIds {
    public static final ResourceKey<EntityType<?>> HOPPER_MINECART = create("hopper_minecart");
    public static final ResourceKey<EntityType<?>> HORSE = create("horse");
    public static final ResourceKey<EntityType<?>> HUSK = create("husk");
+   public static final ResourceKey<EntityType<?>> ICE_BALL = create("ice_ball");
    public static final ResourceKey<EntityType<?>> ILLUSIONER = create("illusioner");
    public static final ResourceKey<EntityType<?>> INTERACTION = create("interaction");
    public static final ResourceKey<EntityType<?>> IRON_GOLEM = create("iron_golem");
@@ -110,6 +113,8 @@ public class EntityTypeIds {
    public static final ResourceKey<EntityType<?>> PIGLIN_BRUTE = create("piglin_brute");
    public static final ResourceKey<EntityType<?>> PILLAGER = create("pillager");
    public static final ResourceKey<EntityType<?>> POLAR_BEAR = create("polar_bear");
+   public static final ResourceKey<EntityType<?>> POPLAR_BOAT = create("poplar_boat");
+   public static final ResourceKey<EntityType<?>> POPLAR_CHEST_BOAT = create("poplar_chest_boat");
    public static final ResourceKey<EntityType<?>> SPLASH_POTION = create("splash_potion");
    public static final ResourceKey<EntityType<?>> LINGERING_POTION = create("lingering_potion");
    public static final ResourceKey<EntityType<?>> PUFFERFISH = create("pufferfish");

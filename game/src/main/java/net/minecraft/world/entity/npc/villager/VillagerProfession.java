@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry;
 import java.util.function.Predicate;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -14,7 +15,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.PoiTypeTags;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
-import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.ai.village.poi.PoiTypeIds;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.TradeSet;
@@ -53,39 +54,39 @@ public record VillagerProfession(
       return ResourceKey.create(Registries.VILLAGER_PROFESSION, Identifier.withDefaultNamespace(name));
    }
 
-   private static VillagerProfession register(
-      final Registry<VillagerProfession> registry,
+   private static void register(
+      final WritableRegistry<VillagerProfession> registry,
       final ResourceKey<VillagerProfession> name,
       final ResourceKey<PoiType> jobSite,
       final @Nullable SoundEvent workSound,
       final Int2ObjectMap<ResourceKey<TradeSet>> trades
    ) {
-      return register(registry, name, poiType -> poiType.is(jobSite), poiType -> poiType.is(jobSite), workSound, trades);
+      register(registry, name, poiType -> poiType.is(jobSite), poiType -> poiType.is(jobSite), workSound, trades);
    }
 
-   private static VillagerProfession register(
-      final Registry<VillagerProfession> registry,
+   private static void register(
+      final WritableRegistry<VillagerProfession> registry,
       final ResourceKey<VillagerProfession> name,
       final Predicate<Holder<PoiType>> heldJobSite,
       final Predicate<Holder<PoiType>> acquirableJobSite,
       final @Nullable SoundEvent workSound
    ) {
-      return register(registry, name, heldJobSite, acquirableJobSite, ImmutableSet.of(), ImmutableSet.of(), workSound, Int2ObjectMap.ofEntries(new Entry[0]));
+      register(registry, name, heldJobSite, acquirableJobSite, ImmutableSet.of(), ImmutableSet.of(), workSound, Int2ObjectMap.ofEntries(new Entry[0]));
    }
 
-   private static VillagerProfession register(
-      final Registry<VillagerProfession> registry,
+   private static void register(
+      final WritableRegistry<VillagerProfession> registry,
       final ResourceKey<VillagerProfession> name,
       final Predicate<Holder<PoiType>> heldJobSite,
       final Predicate<Holder<PoiType>> acquirableJobSite,
       final @Nullable SoundEvent workSound,
       final Int2ObjectMap<ResourceKey<TradeSet>> trades
    ) {
-      return register(registry, name, heldJobSite, acquirableJobSite, ImmutableSet.of(), ImmutableSet.of(), workSound, trades);
+      register(registry, name, heldJobSite, acquirableJobSite, ImmutableSet.of(), ImmutableSet.of(), workSound, trades);
    }
 
-   private static VillagerProfession register(
-      final Registry<VillagerProfession> registry,
+   private static void register(
+      final WritableRegistry<VillagerProfession> registry,
       final ResourceKey<VillagerProfession> name,
       final ResourceKey<PoiType> jobSite,
       final ImmutableSet<Item> requestedItems,
@@ -93,11 +94,11 @@ public record VillagerProfession(
       final @Nullable SoundEvent workSound,
       final Int2ObjectMap<ResourceKey<TradeSet>> trades
    ) {
-      return register(registry, name, poiType -> poiType.is(jobSite), poiType -> poiType.is(jobSite), requestedItems, secondaryPoi, workSound, trades);
+      register(registry, name, poiType -> poiType.is(jobSite), poiType -> poiType.is(jobSite), requestedItems, secondaryPoi, workSound, trades);
    }
 
-   private static VillagerProfession register(
-      final Registry<VillagerProfession> registry,
+   private static void register(
+      final WritableRegistry<VillagerProfession> registry,
       final ResourceKey<VillagerProfession> name,
       final Predicate<Holder<PoiType>> heldJobSite,
       final Predicate<Holder<PoiType>> acquirableJobSite,
@@ -106,7 +107,7 @@ public record VillagerProfession(
       final @Nullable SoundEvent workSound,
       final Int2ObjectMap<ResourceKey<TradeSet>> trades
    ) {
-      return Registry.register(
+      Registry.register(
          registry,
          name,
          new VillagerProfession(
@@ -121,12 +122,12 @@ public record VillagerProfession(
       );
    }
 
-   public static VillagerProfession bootstrap(final Registry<VillagerProfession> registry) {
+   public static void bootstrap(final WritableRegistry<VillagerProfession> registry) {
       register(registry, NONE, PoiType.NONE, ALL_ACQUIRABLE_JOBS, null);
       register(
          registry,
          ARMORER,
-         PoiTypes.ARMORER,
+         PoiTypeIds.ARMORER,
          SoundEvents.VILLAGER_WORK_ARMORER,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -141,7 +142,7 @@ public record VillagerProfession(
       register(
          registry,
          BUTCHER,
-         PoiTypes.BUTCHER,
+         PoiTypeIds.BUTCHER,
          SoundEvents.VILLAGER_WORK_BUTCHER,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -156,7 +157,7 @@ public record VillagerProfession(
       register(
          registry,
          CARTOGRAPHER,
-         PoiTypes.CARTOGRAPHER,
+         PoiTypeIds.CARTOGRAPHER,
          SoundEvents.VILLAGER_WORK_CARTOGRAPHER,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -171,7 +172,7 @@ public record VillagerProfession(
       register(
          registry,
          CLERIC,
-         PoiTypes.CLERIC,
+         PoiTypeIds.CLERIC,
          SoundEvents.VILLAGER_WORK_CLERIC,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -186,7 +187,7 @@ public record VillagerProfession(
       register(
          registry,
          FARMER,
-         PoiTypes.FARMER,
+         PoiTypeIds.FARMER,
          ImmutableSet.of(Items.WHEAT, Items.WHEAT_SEEDS, Items.BEETROOT_SEEDS, Items.BONE_MEAL),
          ImmutableSet.of(Blocks.FARMLAND),
          SoundEvents.VILLAGER_WORK_FARMER,
@@ -203,7 +204,7 @@ public record VillagerProfession(
       register(
          registry,
          FISHERMAN,
-         PoiTypes.FISHERMAN,
+         PoiTypeIds.FISHERMAN,
          SoundEvents.VILLAGER_WORK_FISHERMAN,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -218,7 +219,7 @@ public record VillagerProfession(
       register(
          registry,
          FLETCHER,
-         PoiTypes.FLETCHER,
+         PoiTypeIds.FLETCHER,
          SoundEvents.VILLAGER_WORK_FLETCHER,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -233,7 +234,7 @@ public record VillagerProfession(
       register(
          registry,
          LEATHERWORKER,
-         PoiTypes.LEATHERWORKER,
+         PoiTypeIds.LEATHERWORKER,
          SoundEvents.VILLAGER_WORK_LEATHERWORKER,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -248,7 +249,7 @@ public record VillagerProfession(
       register(
          registry,
          LIBRARIAN,
-         PoiTypes.LIBRARIAN,
+         PoiTypeIds.LIBRARIAN,
          SoundEvents.VILLAGER_WORK_LIBRARIAN,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -263,7 +264,7 @@ public record VillagerProfession(
       register(
          registry,
          MASON,
-         PoiTypes.MASON,
+         PoiTypeIds.MASON,
          SoundEvents.VILLAGER_WORK_MASON,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -279,7 +280,7 @@ public record VillagerProfession(
       register(
          registry,
          SHEPHERD,
-         PoiTypes.SHEPHERD,
+         PoiTypeIds.SHEPHERD,
          SoundEvents.VILLAGER_WORK_SHEPHERD,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -294,7 +295,7 @@ public record VillagerProfession(
       register(
          registry,
          TOOLSMITH,
-         PoiTypes.TOOLSMITH,
+         PoiTypeIds.TOOLSMITH,
          SoundEvents.VILLAGER_WORK_TOOLSMITH,
          Int2ObjectMap.ofEntries(
             new Entry[]{
@@ -306,10 +307,10 @@ public record VillagerProfession(
             }
          )
       );
-      return register(
+      register(
          registry,
          WEAPONSMITH,
-         PoiTypes.WEAPONSMITH,
+         PoiTypeIds.WEAPONSMITH,
          SoundEvents.VILLAGER_WORK_WEAPONSMITH,
          Int2ObjectMap.ofEntries(
             new Entry[]{

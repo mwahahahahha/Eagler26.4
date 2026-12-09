@@ -1,13 +1,12 @@
 package com.mojang.blaze3d.vertex;
 
-import com.mojang.blaze3d.IndexType;
-import com.mojang.blaze3d.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.IndexType;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.nio.ByteOrder;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import net.lax1dude.eaglercraft.v1_8.internal.PlatformVertexWriter;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 
@@ -34,9 +33,10 @@ public class BufferBuilder implements VertexConsumer {
    private static final int UV0_SEMANTIC_ID = 2;
    private static final int UV1_SEMANTIC_ID = 3;
    private static final int UV2_SEMANTIC_ID = 4;
-   private static final int NORMAL_SEMANTIC_ID = 5;
-   private static final int LINE_WIDTH_SEMANTIC_ID = 6;
-   private static final String[] elementNames = new String[]{"Position", "Color", "UV0", "UV1", "UV2", "Normal", "LineWidth"};
+   private static final int UV3_SEMANTIC_ID = 5;
+   private static final int NORMAL_SEMANTIC_ID = 6;
+   private static final int LINE_WIDTH_SEMANTIC_ID = 7;
+   private static final String[] elementNames = new String[]{"Position", "Color", "UV0", "UV1", "UV2", "UV3", "Normal", "LineWidth"};
    private final @Nullable VertexFormatElement[] elements = new VertexFormatElement[elementNames.length];
 
    public BufferBuilder(final ByteBufferBuilder buffer, final PrimitiveTopology primitiveTopology, final VertexFormat format) {
@@ -103,7 +103,7 @@ public class BufferBuilder implements VertexConsumer {
 
       int indices = this.primitiveTopology.indexCount(this.vertices);
       IndexType indexType = IndexType.least(this.vertices);
-      return new MeshData(vertexBuffer, new MeshData.DrawState(this.format, this.vertices, indices, this.primitiveTopology, indexType));
+      return new MeshData(vertexBuffer, new MeshData.DrawState(this.vertices, indices, this.primitiveTopology, indexType));
    }
 
    private long beginVertex() {
@@ -232,6 +232,17 @@ public class BufferBuilder implements VertexConsumer {
    }
 
    @Override
+   public VertexConsumer setUv3(final float u, final float v) {
+      long pointer = this.beginElement(5);
+      if (pointer != -1L) {
+         MemoryUtil.memPutFloat(pointer, u);
+         MemoryUtil.memPutFloat(pointer + 4L, v);
+      }
+
+      return this;
+   }
+
+   @Override
    public VertexConsumer setLight(final int packedLightCoords) {
       long pointer = this.beginElement(4);
       if (pointer != -1L) {
@@ -253,7 +264,7 @@ public class BufferBuilder implements VertexConsumer {
 
    @Override
    public VertexConsumer setNormal(final float x, final float y, final float z) {
-      long pointer = this.beginElement(5);
+      long pointer = this.beginElement(6);
       if (pointer != -1L) {
          putNormals(pointer, x, y, z);
       }
@@ -263,7 +274,7 @@ public class BufferBuilder implements VertexConsumer {
 
    @Override
    public VertexConsumer setLineWidth(final float width) {
-      long pointer = this.beginElement(6);
+      long pointer = this.beginElement(7);
       if (pointer != -1L) {
          MemoryUtil.memPutFloat(pointer, width);
       }
@@ -272,7 +283,7 @@ public class BufferBuilder implements VertexConsumer {
    }
 
    private static byte normalIntValue(final float c) {
-      return (byte)((int)(Mth.clamp(c, -1.0F, 1.0F) * 127.0F) & 0xFF);
+      return (byte)((int)(Math.clamp(c, -1.0F, 1.0F) * 127.0F) & 0xFF);
    }
 
    private static void putVec3f(final long pointer, final float x, final float y, final float z) {

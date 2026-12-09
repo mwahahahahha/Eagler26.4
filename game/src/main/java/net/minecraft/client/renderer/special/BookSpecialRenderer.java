@@ -33,7 +33,7 @@ public class BookSpecialRenderer implements NoDataSpecialModelRenderer {
       final int outlineColor
    ) {
       submitNodeCollector.submitModel(
-         this.model, this.state, poseStack, lightCoords, overlayCoords, -1, EnchantTableRenderer.BOOK_TEXTURE, this.sprites, outlineColor, null
+         this.model, this.state, poseStack, lightCoords, overlayCoords, -1, EnchantTableRenderer.BOOK_TEXTURE, this.sprites, outlineColor
       );
    }
 

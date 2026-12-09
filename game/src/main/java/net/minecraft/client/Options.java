@@ -3,12 +3,12 @@ package net.minecraft.client;
 import com.google.common.base.MoreObjects;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import com.google.common.io.Files;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
+import com.google.gson.reflect.TypeToken;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.MacosUtil;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.datafixers.util.Pair;
@@ -26,7 +26,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,8 +43,8 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.input.InputQuirks;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.GpuWarnlistManager;
 import net.minecraft.client.renderer.extract.LevelExtractor;
+import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.sounds.MusicManager;
 import net.minecraft.client.sounds.SoundEngine;
@@ -63,6 +63,7 @@ import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.LenientJsonParser;
 import net.minecraft.util.Mth;
@@ -77,6 +78,7 @@ import org.slf4j.Logger;
 public class Options {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final Gson GSON = new Gson();
+   private static final TypeToken<List<String>> LIST_OF_STRINGS_TYPE = new TypeToken<List<String>>() {};
    public static final int RENDER_DISTANCE_SHORT = 4;
    public static final int RENDER_DISTANCE_FAR = 12;
    public static final int RENDER_DISTANCE_REALLY_FAR = 16;
@@ -129,7 +131,6 @@ public class Options {
    );
    private PreferredGraphicsApi preferredGraphicsBackendFromStartup = PreferredGraphicsApi.DEFAULT;
    private static final Component GRAPHICS_API_TOOLTIP = Component.translatable("options.graphicsApi.tooltip");
-   private static final Component GRAPHICS_API_TOOLTIP_VULKAN = Component.translatable("options.graphicsApi.tooltip.vulkan");
    private final OptionInstance<PreferredGraphicsApi> preferredGraphicsBackend = new OptionInstance<>(
       "options.graphicsApi",
       value -> {
@@ -140,11 +141,6 @@ public class Options {
          }
 
          tooltipLines.add(GRAPHICS_API_TOOLTIP);
-         if (value == PreferredGraphicsApi.VULKAN) {
-            tooltipLines.add(CommonComponents.EMPTY);
-            tooltipLines.add(GRAPHICS_API_TOOLTIP_VULKAN);
-         }
-
          return Tooltip.create(CommonComponents.joinLines(tooltipLines));
       },
       (caption, value) -> ((PreferredGraphicsApi)value).caption(),
@@ -153,6 +149,18 @@ public class Options {
       PreferredGraphicsApi.DEFAULT,
       OptionInstance.NO_ACTION
    );
+   private boolean preferDXGIFromStartup = false;
+   private static final Component PREFER_DXGI_TOOLTIP = Component.translatable("options.preferDXGIPresent.tooltip.experimental");
+   private final OptionInstance<Boolean> preferDXGIPresent = OptionInstance.createBoolean("options.preferDXGIPresent.experimental", value -> {
+      List<Component> tooltipLines = new ArrayList<>();
+      if (value != this.preferDXGIFromStartup) {
+         tooltipLines.add(TOOLTIP_NEEDS_RESTART);
+         tooltipLines.add(CommonComponents.EMPTY);
+      }
+
+      tooltipLines.add(PREFER_DXGI_TOOLTIP);
+      return Tooltip.create(CommonComponents.joinLines(tooltipLines));
+   }, false);
    private boolean isApplyingGraphicsPreset;
    private final OptionInstance<GraphicsPreset> graphicsPreset = new OptionInstance<>(
       "options.graphics.preset",
@@ -160,12 +168,7 @@ public class Options {
       (caption, value) -> genericValueLabel(caption, Component.translatable(value.getKey())),
       new OptionInstance.SliderableEnum<>(List.of(GraphicsPreset.values()), GraphicsPreset.CODEC),
       GraphicsPreset.CODEC,
-      // Eagler (web): the preset is re-applied EVERY boot (Minecraft.<init>), so the
-      // default preset decides the real defaults. FAST on web (Matej 2026-07-11) —
-      // and GraphicsPreset.FAST itself is web-tuned to renderDistance 6 / sim 5.
-      net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webGpuBackendFactory != null
-         ? GraphicsPreset.FAST
-         : GraphicsPreset.FANCY,
+      GraphicsPreset.FANCY,
       this::applyGraphicsPreset
    );
    private static final Component INACTIVITY_FPS_LIMIT_TOOLTIP_MINIMIZED = Component.translatable("options.inactivityFpsLimit.minimized.tooltip");
@@ -224,32 +227,16 @@ public class Options {
    private final OptionInstance<Boolean> vignette = OptionInstance.createBoolean(
       "options.vignette", OptionInstance.cachedConstantTooltip(GRAPHICS_TOOLTIP_VIGNETTE), true
    );
-   private static final Component GRAPHICS_TOOLTIP_IMPROVED_TRANSPARENCY = Component.translatable("options.improvedTransparency.tooltip");
+   private static final Component GRAPHICS_TOOLTIP_IMPROVED_FOG = Component.translatable("options.improvedFog.tooltip");
+   private final OptionInstance<Boolean> improvedFog = OptionInstance.createBoolean(
+      "options.improvedFog", OptionInstance.cachedConstantTooltip(GRAPHICS_TOOLTIP_IMPROVED_FOG), true, var1 -> this.setGraphicsPresetToCustom()
+   );
+   private static final Component GRAPHICS_TOOLTIP_IMPROVED_TRANSPARENCY = Component.translatable("options.improvedTransparency.oitWithCloudsInFog.tooltip");
    private final OptionInstance<Boolean> improvedTransparency = OptionInstance.createBoolean(
       "options.improvedTransparency", OptionInstance.cachedConstantTooltip(GRAPHICS_TOOLTIP_IMPROVED_TRANSPARENCY), false, value -> {
-         // Eagler (web): the fabulous transparency post-chain cannot compile on the
-         // WebGL2 backend (hard crash) — refuse the toggle outright.
-         if (value && net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webGpuBackendFactory != null) {
-            this.improvedTransparency().set(false);
-            return;
-         }
-         Minecraft minecraftx = Minecraft.getInstance();
-         GpuWarnlistManager gpuWarnlistManager = minecraftx.getGpuWarnlistManager();
-         if (!this.isApplyingGraphicsPreset && value && gpuWarnlistManager.willShowWarning()) {
-            gpuWarnlistManager.showWarning();
-         } else {
-            operateOnLevelExtractor(LevelExtractor::allChanged);
-            this.setGraphicsPresetToCustom();
-         }
+         operateOnLevelExtractor(LevelExtractor::allChanged);
+         this.setGraphicsPresetToCustom();
       }
-   );
-   private static final Component EAGLER_OPTIMIZED_SHADER_TOOLTIP = Component.translatable("options.eaglerOptimizedShader.tooltip");
-   private final OptionInstance<Boolean> eaglerOptimizedShader = OptionInstance.createBoolean(
-      "options.eaglerOptimizedShader",
-      OptionInstance.cachedConstantTooltip(EAGLER_OPTIMIZED_SHADER_TOOLTIP),
-      (caption, value) -> Component.translatable(value ? "options.eaglerOptimizedShader.eagler26_2" : "options.off"),
-      false,
-      OptionInstance.NO_ACTION
    );
    private final OptionInstance<Boolean> ambientOcclusion = OptionInstance.createBoolean("options.ao", true, var1 -> {
       operateOnLevelExtractor(LevelExtractor::allChanged);
@@ -284,8 +271,8 @@ public class Options {
       PrioritizeChunkUpdates.NONE,
       var1 -> this.setGraphicsPresetToCustom()
    );
-   public List<String> resourcePacks = Lists.newArrayList();
-   public List<String> incompatibleResourcePacks = Lists.newArrayList();
+   public List<String> resourcePacks = new ArrayList<>();
+   public List<String> incompatibleResourcePacks = new ArrayList<>();
    private final OptionInstance<ChatVisiblity> chatVisibility = new OptionInstance<>(
       "options.chat.visibility",
       OptionInstance.noTooltip(),
@@ -500,22 +487,6 @@ public class Options {
       logMouse(0),
       OptionInstance.NO_ACTION
    );
-   private final OptionInstance<Boolean> rawMouseInput = OptionInstance.createBoolean("options.rawMouseInput", true, value -> {
-      Window window = Minecraft.getInstance().getWindow();
-      if (window != null) {
-         window.updateRawMouseInput(value);
-      }
-   });
-   private static final Component RDP_MOUSE_TOOLTIP = Component.translatable("options.rdpMouse.tooltip");
-   private final OptionInstance<Boolean> rdpMouseMode = OptionInstance.createBoolean(
-      "options.rdpMouse", OptionInstance.cachedConstantTooltip(RDP_MOUSE_TOOLTIP), false,
-      net.lax1dude.eaglercraft.v1_8.internal.PlatformInput::setRemoteDesktopMouseMode
-   );
-   private static final Component TOUCH_CONTROLS_TOOLTIP = Component.translatable("options.eaglerTouchControls.tooltip");
-   private final OptionInstance<Boolean> touchControls = OptionInstance.createBoolean(
-      "options.eaglerTouchControls", OptionInstance.cachedConstantTooltip(TOUCH_CONTROLS_TOOLTIP), true,
-      net.lax1dude.eaglercraft.v1_8.internal.PlatformInput::setTouchControlsEnabled
-   );
    private static final Component ALLOW_CURSOR_CHANGES_TOOLTIP = Component.translatable("options.allowCursorChanges.tooltip");
    private final OptionInstance<Boolean> allowCursorChanges = OptionInstance.createBoolean(
       "options.allowCursorChanges", OptionInstance.cachedConstantTooltip(ALLOW_CURSOR_CHANGES_TOOLTIP), true, value -> {
@@ -524,6 +495,22 @@ public class Options {
             window.setAllowCursorChanges(value);
          }
       }
+   );
+   private static final Component QUIT_SHORTCUTS_TOOLTIP = Component.translatable("options.quitShortcuts.tooltip");
+   private final OptionInstance<Boolean> quitShortcuts = OptionInstance.createBoolean(
+      "options.quitShortcuts", OptionInstance.cachedConstantTooltip(QUIT_SHORTCUTS_TOOLTIP), true, value -> {
+         Window window = Minecraft.getInstance().getWindow();
+         if (window != null) {
+            window.setQuitShortcuts(value);
+         }
+      }
+   );
+   private static final Component CTRL_CLICK_EMULATES_RIGHT_CLICK_TOOLTIP = Component.translatable("options.ctrlClickEmulatesRightClick.tooltip");
+   private final OptionInstance<Boolean> ctrlClickEmulatesRightClick = OptionInstance.createBoolean(
+      "options.ctrlClickEmulatesRightClick",
+      OptionInstance.cachedConstantTooltip(CTRL_CLICK_EMULATES_RIGHT_CLICK_TOOLTIP),
+      false,
+      MacosUtil::setCtrlClickEmulatesRightClick
    );
    public int glDebugVerbosity = 1;
    private final OptionInstance<Boolean> autoJump = OptionInstance.createBoolean("options.autoJump", false);
@@ -571,7 +558,11 @@ public class Options {
       "options.sharePresence",
       value -> Tooltip.create(value.getTooltip()),
       (var0, value) -> value.getTranslation(),
-      new OptionInstance.Enum<>(List.of(PresenceSharing.values()), PresenceSharing.CODEC),
+      new OptionInstance.Enum<>(
+         List.of(PresenceSharing.values()),
+         PresenceSharing.CODEC,
+         valueSet -> OptionInstance.ButtonFactory.iconCycleButton(valueSet, PresenceSharing::getSprites)
+      ),
       PresenceSharing.CODEC,
       PresenceSharing.ALL,
       var0 -> {}
@@ -592,7 +583,7 @@ public class Options {
       var0 -> {
          SoundManager soundManager = Minecraft.getInstance().getSoundManager();
          soundManager.reload();
-         soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+         soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
       }
    );
    private final OptionInstance<Boolean> backgroundForChatOnly = new OptionInstance<>(
@@ -606,25 +597,26 @@ public class Options {
       OptionInstance.NO_ACTION
    );
    private final OptionInstance<Boolean> fullscreen = OptionInstance.createBoolean("options.fullscreen", false, value -> {
-      Minecraft minecraftx = Minecraft.getInstance();
-      if (minecraftx.getWindow() != null && minecraftx.getWindow().isFullscreen() != value) {
-         minecraftx.getWindow().toggleFullScreen();
-         this.fullscreen().set(minecraftx.getWindow().isFullscreen());
+      Window window = Minecraft.getInstance().getWindow();
+      if (window != null) {
+         window.setFullscreen(value);
       }
    });
-   private boolean exclusiveFullscreenFromStartup;
    private static final Component TOOLTIP_EXCLUSIVE_FULLSCREEN_ON = Component.translatable("options.exclusiveFullscreen.on.tooltip");
    private static final Component TOOLTIP_EXCLUSIVE_FULLSCREEN_OFF = Component.translatable("options.exclusiveFullscreen.off.tooltip");
-   private final OptionInstance<Boolean> exclusiveFullscreen = OptionInstance.createBoolean("options.exclusiveFullscreen", value -> {
-      List<Component> tooltipLines = new ArrayList<>();
-      if (value != this.exclusiveFullscreenFromStartup) {
-         tooltipLines.add(TOOLTIP_NEEDS_RESTART);
-         tooltipLines.add(CommonComponents.EMPTY);
-      }
-
-      tooltipLines.add(value ? TOOLTIP_EXCLUSIVE_FULLSCREEN_ON : TOOLTIP_EXCLUSIVE_FULLSCREEN_OFF);
-      return Tooltip.create(CommonComponents.joinLines(tooltipLines));
-   }, false);
+   private final OptionInstance<Boolean> exclusiveFullscreen = OptionInstance.createBoolean(
+      "options.exclusiveFullscreen",
+      value -> Tooltip.create(value ? TOOLTIP_EXCLUSIVE_FULLSCREEN_ON : TOOLTIP_EXCLUSIVE_FULLSCREEN_OFF),
+      false,
+      value -> Minecraft.getInstance().getWindow().setExclusiveFullscreen(value)
+   );
+   private static final Component MAC_FULLSCREEN_MENU_VISIBILITY_TOOLTIP = Component.translatable("options.macFullscreenMenuVisibility.tooltip");
+   private final OptionInstance<Boolean> macFullscreenMenuVisibility = OptionInstance.createBoolean(
+      "options.macFullscreenMenuVisibility",
+      OptionInstance.cachedConstantTooltip(MAC_FULLSCREEN_MENU_VISIBILITY_TOOLTIP),
+      false,
+      MacosUtil::setFullscreenMenuVisibility
+   );
    private final OptionInstance<Boolean> bobView = OptionInstance.createBoolean("options.viewBobbing", true);
    private static final Component KEY_TOGGLE = Component.translatable("options.key.toggle");
    private static final Component KEY_HOLD = Component.translatable("options.key.hold");
@@ -672,7 +664,6 @@ public class Options {
       "options.hideMatchedNames", OptionInstance.cachedConstantTooltip(CHAT_TOOLTIP_HIDE_MATCHED_NAMES), true
    );
    private final OptionInstance<Boolean> showAutosaveIndicator = OptionInstance.createBoolean("options.autosaveIndicator", true);
-   private final OptionInstance<Boolean> showPerformanceCounters = OptionInstance.createBoolean("options.eaglerPerformanceCounters", true);
    private static final Component CHAT_TOOLTIP_ONLY_SHOW_SECURE = Component.translatable("options.onlyShowSecureChat.tooltip");
    private final OptionInstance<Boolean> onlyShowSecureChat = OptionInstance.createBoolean(
       "options.onlyShowSecureChat", OptionInstance.cachedConstantTooltip(CHAT_TOOLTIP_ONLY_SHOW_SECURE), false
@@ -681,102 +672,113 @@ public class Options {
    private final OptionInstance<Boolean> saveChatDrafts = OptionInstance.createBoolean(
       "options.chat.drafts", OptionInstance.cachedConstantTooltip(CHAT_TOOLTIP_SAVE_DRAFTS), false
    );
-   public final KeyMapping keyUp = new KeyMapping("key.forward", 87, KeyMapping.Category.MOVEMENT);
-   public final KeyMapping keyLeft = new KeyMapping("key.left", 65, KeyMapping.Category.MOVEMENT);
-   public final KeyMapping keyDown = new KeyMapping("key.back", 83, KeyMapping.Category.MOVEMENT);
-   public final KeyMapping keyRight = new KeyMapping("key.right", 68, KeyMapping.Category.MOVEMENT);
-   public final KeyMapping keyJump = new KeyMapping("key.jump", 32, KeyMapping.Category.MOVEMENT);
-   public final KeyMapping keyShift = new ToggleKeyMapping("key.sneak", 340, KeyMapping.Category.MOVEMENT, this.toggleCrouch::get, true);
-   public final KeyMapping keySprint = new ToggleKeyMapping("key.sprint", 341, KeyMapping.Category.MOVEMENT, this.toggleSprint::get, true);
-   public final KeyMapping keyInventory = new KeyMapping("key.inventory", 69, KeyMapping.Category.INVENTORY);
-   public final KeyMapping keySwapOffhand = new KeyMapping("key.swapOffhand", 70, KeyMapping.Category.INVENTORY);
-   public final KeyMapping keyDrop = new KeyMapping("key.drop", 81, KeyMapping.Category.INVENTORY);
-   public final KeyMapping keyUse = new ToggleKeyMapping("key.use", InputConstants.Type.MOUSE, 1, KeyMapping.Category.GAMEPLAY, this.toggleUse::get, false);
+   public final KeyMapping keyUp = new KeyMapping("key.forward", 26, KeyMapping.Category.MOVEMENT);
+   public final KeyMapping keyLeft = new KeyMapping("key.left", 4, KeyMapping.Category.MOVEMENT);
+   public final KeyMapping keyDown = new KeyMapping("key.back", 22, KeyMapping.Category.MOVEMENT);
+   public final KeyMapping keyRight = new KeyMapping("key.right", 7, KeyMapping.Category.MOVEMENT);
+   public final KeyMapping keyJump = new KeyMapping("key.jump", 44, KeyMapping.Category.MOVEMENT);
+   public final KeyMapping keyShift = new ToggleKeyMapping("key.sneak", 225, KeyMapping.Category.MOVEMENT, this.toggleCrouch::get, true);
+   public final KeyMapping keySprint = new ToggleKeyMapping("key.sprint", 224, KeyMapping.Category.MOVEMENT, this.toggleSprint::get, true);
+   public final KeyMapping keyInventory = new KeyMapping("key.inventory", 8, KeyMapping.Category.INVENTORY);
+   public final KeyMapping keySwapOffhand = new KeyMapping("key.swapOffhand", 9, KeyMapping.Category.INVENTORY);
+   public final KeyMapping keyDrop = new KeyMapping("key.drop", 20, KeyMapping.Category.INVENTORY);
+   public final KeyMapping keyRepeatRecipeOrTrade = new KeyMapping("key.repeatRecipeOrTrade", 21, KeyMapping.Category.INVENTORY);
+   public final KeyMapping keyUse = new ToggleKeyMapping("key.use", InputConstants.Type.MOUSE, 3, KeyMapping.Category.GAMEPLAY, this.toggleUse::get, false);
    public final KeyMapping keyAttack = new ToggleKeyMapping(
-      "key.attack", InputConstants.Type.MOUSE, 0, KeyMapping.Category.GAMEPLAY, this.toggleAttack::get, true
+      "key.attack", InputConstants.Type.MOUSE, 1, KeyMapping.Category.GAMEPLAY, this.toggleAttack::get, true
    );
    public final KeyMapping keyPickItem = new KeyMapping("key.pickItem", InputConstants.Type.MOUSE, 2, KeyMapping.Category.GAMEPLAY);
-   public final KeyMapping keyChat = new KeyMapping("key.chat", 84, KeyMapping.Category.MULTIPLAYER);
-   public final KeyMapping keyPlayerList = new KeyMapping("key.playerlist", 258, KeyMapping.Category.MULTIPLAYER);
-   public final KeyMapping keyCommand = new KeyMapping("key.command", 47, KeyMapping.Category.MULTIPLAYER);
-   public final KeyMapping keyFriends = new KeyMapping("key.friends", 79, KeyMapping.Category.MULTIPLAYER);
-   public final KeyMapping keySocialInteractions = new KeyMapping("key.socialInteractions", 80, KeyMapping.Category.MULTIPLAYER);
-   public final KeyMapping keyScreenshot = new KeyMapping("key.screenshot", 291, KeyMapping.Category.MISC);
-   public final KeyMapping keyTogglePerspective = new KeyMapping("key.togglePerspective", 294, KeyMapping.Category.MISC);
+   public final KeyMapping keyChat = new KeyMapping("key.chat", 23, KeyMapping.Category.MULTIPLAYER);
+   public final KeyMapping keyPlayerList = new KeyMapping("key.playerlist", 43, KeyMapping.Category.MULTIPLAYER);
+   public final KeyMapping keyCommand = new KeyMapping("key.command", 56, KeyMapping.Category.MULTIPLAYER);
+   public final KeyMapping keyFriends = new KeyMapping("key.friends", 18, KeyMapping.Category.MULTIPLAYER);
+   public final KeyMapping keyOtherPlayers = new KeyMapping("key.otherPlayers", 19, KeyMapping.Category.MULTIPLAYER);
+   public final KeyMapping keyScreenshot = new KeyMapping("key.screenshot", 59, KeyMapping.Category.MISC);
+   public final KeyMapping keyTogglePerspective = new KeyMapping("key.togglePerspective", 62, KeyMapping.Category.MISC);
    public final KeyMapping keySmoothCamera = new KeyMapping("key.smoothCamera", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
-   public final KeyMapping keyFullscreen = new KeyMapping("key.fullscreen", 300, KeyMapping.Category.MISC);
-   public final KeyMapping keyAdvancements = new KeyMapping("key.advancements", 76, KeyMapping.Category.MISC);
-   public final KeyMapping keyQuickActions = new KeyMapping("key.quickActions", 71, KeyMapping.Category.MISC);
-   public final KeyMapping keyToggleGui = new KeyMapping("key.toggleGui", 290, KeyMapping.Category.MISC);
-   public final KeyMapping keyToggleSpectatorShaderEffects = new KeyMapping("key.toggleSpectatorShaderEffects", 293, KeyMapping.Category.MISC);
+   public final KeyMapping keyFullscreen = new KeyMapping("key.fullscreen", 68, KeyMapping.Category.MISC);
+   public final KeyMapping keyAdvancements = new KeyMapping("key.advancements", 15, KeyMapping.Category.MISC);
+   public final KeyMapping keyQuickActions = new KeyMapping("key.quickActions", 10, KeyMapping.Category.MISC);
+   public final KeyMapping keyToggleGui = new KeyMapping("key.toggleGui", 58, KeyMapping.Category.MISC);
+   public final KeyMapping keyToggleSpectatorShaderEffects = new KeyMapping("key.toggleSpectatorShaderEffects", 61, KeyMapping.Category.MISC);
    public final KeyMapping[] keyHotbarSlots = new KeyMapping[]{
-      new KeyMapping("key.hotbar.1", 49, KeyMapping.Category.INVENTORY),
-      new KeyMapping("key.hotbar.2", 50, KeyMapping.Category.INVENTORY),
-      new KeyMapping("key.hotbar.3", 51, KeyMapping.Category.INVENTORY),
-      new KeyMapping("key.hotbar.4", 52, KeyMapping.Category.INVENTORY),
-      new KeyMapping("key.hotbar.5", 53, KeyMapping.Category.INVENTORY),
-      new KeyMapping("key.hotbar.6", 54, KeyMapping.Category.INVENTORY),
-      new KeyMapping("key.hotbar.7", 55, KeyMapping.Category.INVENTORY),
-      new KeyMapping("key.hotbar.8", 56, KeyMapping.Category.INVENTORY),
-      new KeyMapping("key.hotbar.9", 57, KeyMapping.Category.INVENTORY)
+      new KeyMapping("key.hotbar.1", 30, KeyMapping.Category.INVENTORY),
+      new KeyMapping("key.hotbar.2", 31, KeyMapping.Category.INVENTORY),
+      new KeyMapping("key.hotbar.3", 32, KeyMapping.Category.INVENTORY),
+      new KeyMapping("key.hotbar.4", 33, KeyMapping.Category.INVENTORY),
+      new KeyMapping("key.hotbar.5", 34, KeyMapping.Category.INVENTORY),
+      new KeyMapping("key.hotbar.6", 35, KeyMapping.Category.INVENTORY),
+      new KeyMapping("key.hotbar.7", 36, KeyMapping.Category.INVENTORY),
+      new KeyMapping("key.hotbar.8", 37, KeyMapping.Category.INVENTORY),
+      new KeyMapping("key.hotbar.9", 38, KeyMapping.Category.INVENTORY)
    };
-   public final KeyMapping keySaveHotbarActivator = new KeyMapping("key.saveToolbarActivator", 67, KeyMapping.Category.CREATIVE);
-   public final KeyMapping keyLoadHotbarActivator = new KeyMapping("key.loadToolbarActivator", 88, KeyMapping.Category.CREATIVE);
+   public final KeyMapping keySaveHotbarActivator = new KeyMapping("key.saveToolbarActivator", 6, KeyMapping.Category.CREATIVE);
+   public final KeyMapping keyLoadHotbarActivator = new KeyMapping("key.loadToolbarActivator", 27, KeyMapping.Category.CREATIVE);
    public final KeyMapping keySpectatorOutlines = new KeyMapping("key.spectatorOutlines", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.SPECTATOR);
    public final KeyMapping keySpectatorHotbar = new KeyMapping("key.spectatorHotbar", InputConstants.Type.MOUSE, 2, KeyMapping.Category.SPECTATOR);
-   public final KeyMapping keyDebugOverlay = new KeyMapping("key.debug.overlay", InputConstants.Type.KEYSYM, 292, KeyMapping.Category.DEBUG, -2);
-   public final KeyMapping keyDebugModifier = new KeyMapping("key.debug.modifier", InputConstants.Type.KEYSYM, 292, KeyMapping.Category.DEBUG, -1);
-   public final KeyMapping keyDebugCrash = new KeyMapping("key.debug.crash", InputConstants.Type.KEYSYM, 67, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugReloadChunk = new KeyMapping("key.debug.reloadChunk", InputConstants.Type.KEYSYM, 65, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugShowHitboxes = new KeyMapping("key.debug.showHitboxes", InputConstants.Type.KEYSYM, 66, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugClearChat = new KeyMapping("key.debug.clearChat", InputConstants.Type.KEYSYM, 68, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugShowChunkBorders = new KeyMapping("key.debug.showChunkBorders", InputConstants.Type.KEYSYM, 71, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugOverlay = new KeyMapping("key.debug.overlay", InputConstants.Type.KEYBOARD, 60, KeyMapping.Category.DEBUG, -2);
+   public final KeyMapping keyDebugModifier = new KeyMapping("key.debug.modifier", InputConstants.Type.KEYBOARD, 60, KeyMapping.Category.DEBUG, -1);
+   public final KeyMapping keyDebugCrash = new KeyMapping("key.debug.crash", InputConstants.Type.KEYBOARD, 6, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugReloadChunk = new KeyMapping("key.debug.reloadChunk", InputConstants.Type.KEYBOARD, 4, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugShowHitboxes = new KeyMapping("key.debug.showHitboxes", InputConstants.Type.KEYBOARD, 5, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugClearChat = new KeyMapping("key.debug.clearChat", InputConstants.Type.KEYBOARD, 7, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugShowChunkBorders = new KeyMapping("key.debug.showChunkBorders", InputConstants.Type.KEYBOARD, 10, KeyMapping.Category.DEBUG);
    public final KeyMapping keyDebugShowAdvancedTooltips = new KeyMapping(
-      "key.debug.showAdvancedTooltips", InputConstants.Type.KEYSYM, 72, KeyMapping.Category.DEBUG
+      "key.debug.showAdvancedTooltips", InputConstants.Type.KEYBOARD, 11, KeyMapping.Category.DEBUG
    );
    public final KeyMapping keyDebugCopyRecreateCommand = new KeyMapping(
-      "key.debug.copyRecreateCommand", InputConstants.Type.KEYSYM, 73, KeyMapping.Category.DEBUG
+      "key.debug.copyRecreateCommand", InputConstants.Type.KEYBOARD, 12, KeyMapping.Category.DEBUG
    );
-   public final KeyMapping keyDebugSpectate = new KeyMapping("key.debug.spectate", InputConstants.Type.KEYSYM, 78, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugSwitchGameMode = new KeyMapping("key.debug.switchGameMode", InputConstants.Type.KEYSYM, 293, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugDebugOptions = new KeyMapping("key.debug.debugOptions", InputConstants.Type.KEYSYM, 295, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugFocusPause = new KeyMapping("key.debug.focusPause", InputConstants.Type.KEYSYM, 80, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugSpectate = new KeyMapping("key.debug.spectate", InputConstants.Type.KEYBOARD, 17, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugSwitchGameMode = new KeyMapping("key.debug.switchGameMode", InputConstants.Type.KEYBOARD, 61, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugDebugOptions = new KeyMapping("key.debug.debugOptions", InputConstants.Type.KEYBOARD, 63, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugFocusPause = new KeyMapping("key.debug.focusPause", InputConstants.Type.KEYBOARD, 19, KeyMapping.Category.DEBUG);
    public final KeyMapping keyDebugDumpDynamicTextures = new KeyMapping(
-      "key.debug.dumpDynamicTextures", InputConstants.Type.KEYSYM, 83, KeyMapping.Category.DEBUG
+      "key.debug.dumpDynamicTextures", InputConstants.Type.KEYBOARD, 22, KeyMapping.Category.DEBUG
    );
    public final KeyMapping keyDebugReloadResourcePacks = new KeyMapping(
-      "key.debug.reloadResourcePacks", InputConstants.Type.KEYSYM, 84, KeyMapping.Category.DEBUG
+      "key.debug.reloadResourcePacks", InputConstants.Type.KEYBOARD, 23, KeyMapping.Category.DEBUG
    );
-   public final KeyMapping keyDebugProfiling = new KeyMapping("key.debug.profiling", InputConstants.Type.KEYSYM, 76, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugCopyLocation = new KeyMapping("key.debug.copyLocation", InputConstants.Type.KEYSYM, 67, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugDumpVersion = new KeyMapping("key.debug.dumpVersion", InputConstants.Type.KEYSYM, 86, KeyMapping.Category.DEBUG);
-   public final KeyMapping keyDebugPofilingChart = new KeyMapping("key.debug.profilingChart", InputConstants.Type.KEYSYM, 49, KeyMapping.Category.DEBUG, 1);
-   public final KeyMapping keyDebugFpsCharts = new KeyMapping("key.debug.fpsCharts", InputConstants.Type.KEYSYM, 50, KeyMapping.Category.DEBUG, 2);
-   public final KeyMapping keyDebugNetworkCharts = new KeyMapping("key.debug.networkCharts", InputConstants.Type.KEYSYM, 51, KeyMapping.Category.DEBUG, 3);
-   public final KeyMapping keyDebugLightmapTexture = new KeyMapping("key.debug.lightmapTexture", InputConstants.Type.KEYSYM, 52, KeyMapping.Category.DEBUG, 4);
-   public final KeyMapping[] debugKeys = new KeyMapping[]{
-      this.keyDebugReloadChunk,
-      this.keyDebugShowHitboxes,
-      this.keyDebugClearChat,
-      this.keyDebugCrash,
-      this.keyDebugShowChunkBorders,
-      this.keyDebugShowAdvancedTooltips,
-      this.keyDebugCopyRecreateCommand,
-      this.keyDebugSpectate,
-      this.keyDebugSwitchGameMode,
-      this.keyDebugDebugOptions,
-      this.keyDebugFocusPause,
-      this.keyDebugDumpDynamicTextures,
-      this.keyDebugReloadResourcePacks,
-      this.keyDebugProfiling,
-      this.keyDebugCopyLocation,
-      this.keyDebugDumpVersion,
-      this.keyDebugPofilingChart,
-      this.keyDebugFpsCharts,
-      this.keyDebugNetworkCharts,
-      this.keyDebugLightmapTexture
-   };
-   public KeyMapping[] keyMappings = Stream.of(
+   public final KeyMapping keyDebugProfiling = new KeyMapping("key.debug.profiling", InputConstants.Type.KEYBOARD, 15, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugCopyLocation = new KeyMapping("key.debug.copyLocation", InputConstants.Type.KEYBOARD, 6, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugDumpVersion = new KeyMapping("key.debug.dumpVersion", InputConstants.Type.KEYBOARD, 25, KeyMapping.Category.DEBUG);
+   public final KeyMapping keyDebugPofilingChart = new KeyMapping("key.debug.profilingChart", InputConstants.Type.KEYBOARD, 30, KeyMapping.Category.DEBUG, 1);
+   public final KeyMapping keyDebugFpsCharts = new KeyMapping("key.debug.fpsCharts", InputConstants.Type.KEYBOARD, 31, KeyMapping.Category.DEBUG, 2);
+   public final KeyMapping keyDebugNetworkCharts = new KeyMapping("key.debug.networkCharts", InputConstants.Type.KEYBOARD, 32, KeyMapping.Category.DEBUG, 3);
+   public final KeyMapping keyDebugLightmapTexture = new KeyMapping("key.debug.lightmapTexture", InputConstants.Type.KEYBOARD, 33, KeyMapping.Category.DEBUG, 4);
+   public final KeyMapping keyDebugSwitchTranslucencyMode = new KeyMapping(
+      "key.debug.improvedTransparency", InputConstants.Type.KEYBOARD, 27, KeyMapping.Category.DEBUG
+   );
+   public final KeyMapping keyDebugEnvironmentAttributeOptions = new KeyMapping(
+      "key.debug.environmentAttributeOptions", InputConstants.Type.KEYBOARD, 34, KeyMapping.Category.DEBUG, 5
+   );
+   public final KeyMapping[] debugKeys = Stream.of(
+         this.keyDebugReloadChunk,
+         this.keyDebugShowHitboxes,
+         this.keyDebugClearChat,
+         this.keyDebugCrash,
+         this.keyDebugShowChunkBorders,
+         this.keyDebugShowAdvancedTooltips,
+         this.keyDebugCopyRecreateCommand,
+         this.keyDebugSpectate,
+         this.keyDebugSwitchGameMode,
+         this.keyDebugDebugOptions,
+         this.keyDebugFocusPause,
+         this.keyDebugDumpDynamicTextures,
+         this.keyDebugReloadResourcePacks,
+         this.keyDebugProfiling,
+         this.keyDebugCopyLocation,
+         this.keyDebugDumpVersion,
+         this.keyDebugPofilingChart,
+         this.keyDebugFpsCharts,
+         this.keyDebugNetworkCharts,
+         this.keyDebugLightmapTexture,
+         this.keyDebugSwitchTranslucencyMode,
+         this.keyDebugEnvironmentAttributeOptions
+      )
+      .filter(key -> key != this.keyDebugEnvironmentAttributeOptions || SharedConstants.DEBUG_ENABLED || DevUtil.IS_RUNNING_IN_IDE)
+      .toArray(KeyMapping[]::new);
+   public final KeyMapping[] keyMappings = Stream.of(
          new KeyMapping[]{
             this.keyAttack,
             this.keyUse,
@@ -794,7 +796,7 @@ public class Options {
             this.keyPickItem,
             this.keyCommand,
             this.keyFriends,
-            this.keySocialInteractions,
+            this.keyOtherPlayers,
             this.keyToggleGui,
             this.keyToggleSpectatorShaderEffects,
             this.keyScreenshot,
@@ -804,6 +806,7 @@ public class Options {
             this.keySpectatorOutlines,
             this.keySpectatorHotbar,
             this.keySwapOffhand,
+            this.keyRepeatRecipeOrTrade,
             this.keySaveHotbarActivator,
             this.keyLoadHotbarActivator,
             this.keyAdvancements,
@@ -816,8 +819,6 @@ public class Options {
       )
       .flatMap(Stream::of)
       .toArray(KeyMapping[]::new);
-   private static final int MAX_DEFERRED_MOD_KEY_MAPPINGS = 512;
-   private final Map<String, String> deferredModKeyMappings = new LinkedHashMap<>();
    protected Minecraft minecraft;
    private final File optionsFile;
    private CameraType cameraType = CameraType.FIRST_PERSON;
@@ -944,6 +945,20 @@ public class Options {
       0,
       var1 -> this.minecraft.resizeGui()
    );
+   public static final int DEBUG_GUI_SCALE_UNCHANGED = -1;
+   private static final Component DEBUG_GUI_SCALE_TOOLTIP = Component.translatable("options.debugGuiScale.tooltip");
+   private final OptionInstance<Integer> debugGuiScale = new OptionInstance<>(
+      "options.guiScale", OptionInstance.cachedConstantTooltip(DEBUG_GUI_SCALE_TOOLTIP), (caption, value) -> {
+         return switch (value) {
+            case -1 -> Component.translatable("options.debugGuiScale.unchanged");
+            case 0 -> Component.translatable("options.guiScale.auto");
+            default -> Component.literal(Integer.toString(value));
+         };
+      }, new OptionInstance.ClampingLazyMaxIntRange(-1, () -> {
+         Minecraft minecraftx = Minecraft.getInstance();
+         return !minecraftx.isRunning() ? 2147483646 : minecraftx.getWindow().calculateScale(0, minecraftx.isEnforceUnicode());
+      }, 2147483646), 0, var0 -> {}
+   );
    private final OptionInstance<ParticleStatus> particles = new OptionInstance<>(
       "options.particles",
       OptionInstance.noTooltip(),
@@ -984,12 +999,10 @@ public class Options {
       var0 -> {
          SoundManager soundManager = Minecraft.getInstance().getSoundManager();
          soundManager.reload();
-         soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+         soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
       }
    );
-   // Eagler: no Narrator onboarding on web — text2speech is unavailable on TeaVM, so the
-   // "Welcome to Minecraft!" accessibility screen is pure noise for every fresh profile.
-   public boolean onboardAccessibility = !net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive();
+   public boolean onboardAccessibility = true;
    private static final Component MUSIC_FREQUENCY_TOOLTIP = Component.translatable("options.music_frequency.tooltip");
    private final OptionInstance<MusicManager.MusicFrequency> musicFrequency = new OptionInstance<>(
       "options.music_frequency",
@@ -1057,9 +1070,12 @@ public class Options {
       return this.preferredGraphicsBackend;
    }
 
+   public OptionInstance<Boolean> preferDXGIPresent() {
+      return this.preferDXGIPresent;
+   }
+
    public boolean isRestartRequiredToApplyVideoSettings() {
-      return this.preferredGraphicsBackend.get() != this.preferredGraphicsBackendFromStartup
-         || this.exclusiveFullscreen.get() != this.exclusiveFullscreenFromStartup;
+      return this.preferredGraphicsBackend.get() != this.preferredGraphicsBackendFromStartup || this.preferDXGIPresent.get() != this.preferDXGIFromStartup;
    }
 
    public void applyGraphicsPreset(final GraphicsPreset value) {
@@ -1096,12 +1112,12 @@ public class Options {
       return this.vignette;
    }
 
-   public OptionInstance<Boolean> improvedTransparency() {
-      return this.improvedTransparency;
+   public OptionInstance<Boolean> improvedFog() {
+      return this.improvedFog;
    }
 
-   public OptionInstance<Boolean> eaglerOptimizedShader() {
-      return this.eaglerOptimizedShader;
+   public OptionInstance<Boolean> improvedTransparency() {
+      return this.improvedTransparency;
    }
 
    public OptionInstance<Boolean> ambientOcclusion() {
@@ -1241,20 +1257,16 @@ public class Options {
       return this.mouseWheelSensitivity;
    }
 
-   public OptionInstance<Boolean> rawMouseInput() {
-      return this.rawMouseInput;
-   }
-
-   public OptionInstance<Boolean> rdpMouseMode() {
-      return this.rdpMouseMode;
-   }
-
-   public OptionInstance<Boolean> touchControls() {
-      return this.touchControls;
-   }
-
    public OptionInstance<Boolean> allowCursorChanges() {
       return this.allowCursorChanges;
+   }
+
+   public OptionInstance<Boolean> quitShortcuts() {
+      return this.quitShortcuts;
+   }
+
+   public OptionInstance<Boolean> ctrlClickEmulatesRightClick() {
+      return this.ctrlClickEmulatesRightClick;
    }
 
    public OptionInstance<Boolean> autoJump() {
@@ -1394,6 +1406,10 @@ public class Options {
       return this.exclusiveFullscreen;
    }
 
+   public OptionInstance<Boolean> macFullscreenMenuVisibility() {
+      return this.macFullscreenMenuVisibility;
+   }
+
    public OptionInstance<Boolean> bobView() {
       return this.bobView;
    }
@@ -1424,10 +1440,6 @@ public class Options {
 
    public OptionInstance<Boolean> showAutosaveIndicator() {
       return this.showAutosaveIndicator;
-   }
-
-   public OptionInstance<Boolean> showPerformanceCounters() {
-      return this.showPerformanceCounters;
    }
 
    public OptionInstance<Boolean> onlyShowSecureChat() {
@@ -1487,6 +1499,10 @@ public class Options {
       return this.guiScale;
    }
 
+   public OptionInstance<Integer> debugGuiScale() {
+      return this.debugGuiScale;
+   }
+
    public OptionInstance<ParticleStatus> particles() {
       return this.particles;
    }
@@ -1516,34 +1532,24 @@ public class Options {
       this.minecraft = minecraft;
       this.optionsFile = new File(workingDirectory, "options.txt");
       boolean largeDistances = Runtime.getRuntime().maxMemory() >= 1000000000L;
-      // Eagler (web): single-thread meshing + worldgen make big view distances the #1
-      // frame-time cost — default 6/5 chunks (eag26 low-end profile; Matej 2026-07-11).
-      // A saved options.txt still overrides these defaults via load() below.
-      boolean eaglerWeb = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webGpuBackendFactory != null;
       this.renderDistance = new OptionInstance<>(
          "options.renderDistance",
          OptionInstance.noTooltip(),
          (caption, value) -> genericValueLabel(caption, Component.translatable("options.chunks", value)),
          new OptionInstance.IntRange(2, largeDistances ? 32 : 16, false),
-         eaglerWeb ? 4 : 12,
+         12,
          var1 -> this.setGraphicsPresetToCustom()
       );
       this.simulationDistance = new OptionInstance<>(
          "options.simulationDistance",
          OptionInstance.noTooltip(),
          (caption, value) -> genericValueLabel(caption, Component.translatable("options.chunks", value)),
-         new OptionInstance.IntRange(eaglerWeb || SharedConstants.DEBUG_ALLOW_LOW_SIM_DISTANCE ? 2 : 5, largeDistances ? 32 : 16, false),
-         eaglerWeb ? 5 : 12,
+         new OptionInstance.IntRange(SharedConstants.DEBUG_ALLOW_LOW_SIM_DISTANCE ? 2 : 5, largeDistances ? 32 : 16, false),
+         12,
          var1 -> this.setGraphicsPresetToCustom()
       );
       this.syncWrites = Util.getPlatform() == Util.OS.WINDOWS;
       this.load();
-      // Eagler (web): fabulous transparency's post-chain cannot compile on the WebGL2
-      // backend and hard-crashes the client — force it off no matter what a saved
-      // options.txt or a direct Video Settings toggle says (presets also exclude it).
-      if (eaglerWeb && this.improvedTransparency.get()) {
-         this.improvedTransparency.set(false);
-      }
    }
 
    public float getBackgroundOpacity(final float defaultOpacity) {
@@ -1574,17 +1580,20 @@ public class Options {
       access.process("glintSpeed", this.glintSpeed);
       access.process("glintStrength", this.glintStrength);
       access.process("preferredGraphicsBackend", this.preferredGraphicsBackend);
+      access.process("preferDXGIPresent", this.preferDXGIPresent);
       access.process("graphicsPreset", this.graphicsPreset);
       access.process("prioritizeChunkUpdates", this.prioritizeChunkUpdates);
       access.process("fullscreen", this.fullscreen);
       access.process("exclusiveFullscreen", this.exclusiveFullscreen);
+      access.process("macFullscreenMenuVisibility", this.macFullscreenMenuVisibility);
       access.process("gamma", this.gamma);
       access.process("guiScale", this.guiScale);
+      access.process("debugGuiScale", this.debugGuiScale);
       access.process("maxAnisotropyBit", this.maxAnisotropyBit);
       access.process("textureFiltering", this.textureFiltering);
       access.process("maxFps", this.framerateLimit);
+      access.process("improvedFog", this.improvedFog);
       access.process("improvedTransparency", this.improvedTransparency);
-      access.process("eaglerOptimizedShader", this.eaglerOptimizedShader);
       access.process("inactivityFpsLimit", this.inactivityFpsLimit);
       access.process("mipmapLevels", this.mipmapLevels);
       access.process("narrator", this.narrator);
@@ -1654,17 +1663,15 @@ public class Options {
       access.process("attackIndicator", this.attackIndicator);
       this.tutorialStep = access.process("tutorialStep", this.tutorialStep, TutorialSteps::getByName, TutorialSteps::getName);
       access.process("mouseWheelSensitivity", this.mouseWheelSensitivity);
-      access.process("rawMouseInput", this.rawMouseInput);
-      access.process("eaglerRdpMouse", this.rdpMouseMode);
-      access.process("eaglerTouchControls", this.touchControls);
       access.process("allowCursorChanges", this.allowCursorChanges);
+      access.process("quitShortcuts", this.quitShortcuts);
+      access.process("ctrlClickEmulatesRightClick", this.ctrlClickEmulatesRightClick);
       this.glDebugVerbosity = access.process("glDebugVerbosity", this.glDebugVerbosity);
       this.skipMultiplayerWarning = access.process("skipMultiplayerWarning", this.skipMultiplayerWarning);
       access.process("hideMatchedNames", this.hideMatchedNames);
       this.joinedFirstServer = access.process("joinedFirstServer", this.joinedFirstServer);
       this.syncWrites = access.process("syncChunkWrites", this.syncWrites);
       access.process("showAutosaveIndicator", this.showAutosaveIndicator);
-      access.process("eaglerPerformanceCounters", this.showPerformanceCounters);
       access.process("allowServerListing", this.allowServerListing);
       access.process("inGameNotification", this.inGameNotification);
       access.process("sharePresence", this.sharePresence);
@@ -1678,7 +1685,18 @@ public class Options {
       access.process("musicToast", this.musicToast);
       access.process("musicFrequency", this.musicFrequency);
 
-      this.processModKeyMappings(access);
+      for (KeyMapping keyMapping : this.keyMappings) {
+         String currentValue = keyMapping.saveString();
+         String newValue = access.process("key_" + keyMapping.getName(), currentValue);
+         if (!currentValue.equals(newValue)) {
+            try {
+               keyMapping.setKey(InputConstants.getKey(newValue));
+            } catch (IllegalArgumentException e) {
+               LOGGER.warn("Invalid keyMapping {} = {}, unbinding", new Object[]{keyMapping.getName(), newValue, e});
+               keyMapping.setKey(InputConstants.UNKNOWN);
+            }
+         }
+      }
 
       for (SoundSource source : SoundSource.values()) {
          access.process("soundCategory_" + source.getName(), this.soundSourceVolumes.get(source));
@@ -1693,43 +1711,15 @@ public class Options {
       }
    }
 
-   private void processModKeyMappings(final Options.FieldAccess access) {
-      for (KeyMapping keyMapping : this.keyMappings) {
-         String currentValue = keyMapping.saveString();
-         String newValue = access.process("key_" + keyMapping.getName(), currentValue);
-         if (!currentValue.equals(newValue)) {
-            keyMapping.setKey(InputConstants.getKey(newValue));
-         }
-      }
-      for (Map.Entry<String, String> deferred : this.deferredModKeyMappings.entrySet()) {
-         deferred.setValue(access.process("key_" + deferred.getKey(), deferred.getValue()));
-      }
-   }
-
    public void load() {
       try {
-         // Eagler storage seam (1.8 GameSettings method): options live in
-         // EagRuntime storage key "g" (gzip'd options.txt text). Keep this
-         // first for profile-import compatibility, but fall back to the
-         // persistent game-directory options.txt. Some browser containers
-         // (notably externalfile: URLs) expose localStorage for the session
-         // while not retaining it across launches; the game-directory VFS is
-         // backed by the worlds IndexedDB in that case.
-         byte[] eaglerOptionsData = net.lax1dude.eaglercraft.v1_8.EagRuntime.getStorage("g");
-         String optionsText = eaglerOptionsData == null ? null : decodeStoredOptions(eaglerOptionsData);
-         if (optionsText == null && eaglerOptionsData != null) {
-            LOGGER.warn("Ignoring corrupt local options storage; trying options.txt");
-         }
-         if (optionsText == null) {
-            if (!this.optionsFile.exists()) {
-               return;
-            }
-            optionsText = Files.toString(this.optionsFile, StandardCharsets.UTF_8);
+         if (!this.optionsFile.exists()) {
+            return;
          }
 
          CompoundTag rawOptions = new CompoundTag();
 
-         try (BufferedReader reader = new BufferedReader(new java.io.StringReader(optionsText))) {
+         try (BufferedReader reader = Files.newReader(this.optionsFile, StandardCharsets.UTF_8)) {
             reader.lines().forEach(line -> {
                try {
                   Iterator<String> iterator = OPTION_SPLITTER.split(line).iterator();
@@ -1741,16 +1731,6 @@ public class Options {
          }
 
          final CompoundTag options = this.dataFix(rawOptions);
-         this.deferredModKeyMappings.clear();
-         for (String optionName : options.keySet()) {
-            if (this.deferredModKeyMappings.size() >= MAX_DEFERRED_MOD_KEY_MAPPINGS) break;
-            if (!optionName.startsWith("key_") || optionName.length() <= 4 || optionName.length() > 132) continue;
-            String translation = optionName.substring(4);
-            if (KeyMapping.get(translation) != null) continue;
-            options.getString(optionName).ifPresent(value -> {
-               if (value.length() <= 128) this.deferredModKeyMappings.put(translation, value);
-            });
-         }
          this.processOptions(
             new Options.FieldAccess() {
                private @Nullable String getValue(final String name) {
@@ -1835,64 +1815,12 @@ public class Options {
          );
          options.getString("fullscreenResolution").ifPresent(fullscreenResolution -> this.fullscreenVideoModeString = fullscreenResolution);
          KeyMapping.resetMapping();
-         net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.setRemoteDesktopMouseMode(this.rdpMouseMode.get());
-         net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.setTouchControlsEnabled(this.touchControls.get());
       } catch (Exception e) {
          LOGGER.error("Failed to load options", e);
       }
 
       this.preferredGraphicsBackendFromStartup = this.preferredGraphicsBackend.get();
-      this.exclusiveFullscreenFromStartup = this.exclusiveFullscreen.get();
-   }
-
-   public InputConstants.Key eaglerResolveSavedKeyMapping(final String translation) {
-      String saved = this.deferredModKeyMappings.get(translation);
-      return saved == null ? null : InputConstants.getKey(saved);
-   }
-
-   public void eaglerDiscardUnclaimedSavedKeyMappings() {
-      this.deferredModKeyMappings.clear();
-   }
-
-   public boolean eaglerRegisterKeyMappings(final List<KeyMapping> mappings,
-         final List<InputConstants.Key> savedKeys) {
-      if (mappings.isEmpty() || mappings.size() != savedKeys.size()) return false;
-      for (KeyMapping mapping : mappings) {
-         if (mapping == null || KeyMapping.get(mapping.getName()) != mapping
-               || Arrays.stream(this.keyMappings).anyMatch(existing -> existing == mapping)) return false;
-      }
-      KeyMapping[] expanded = Arrays.copyOf(this.keyMappings, this.keyMappings.length + mappings.size());
-      for (int i = 0; i < mappings.size(); i++) {
-         KeyMapping mapping = mappings.get(i);
-         InputConstants.Key saved = savedKeys.get(i);
-         if (saved != null) mapping.setKey(saved);
-         expanded[this.keyMappings.length + i] = mapping;
-      }
-      this.keyMappings = expanded;
-      for (KeyMapping mapping : mappings) this.deferredModKeyMappings.remove(mapping.getName());
-      KeyMapping.resetMapping();
-      return true;
-   }
-
-   public boolean eaglerUnregisterKeyMappings(final List<KeyMapping> mappings) {
-      if (mappings.isEmpty()) return false;
-      List<KeyMapping> kept = new ArrayList<>(this.keyMappings.length);
-      int removed = 0;
-      for (KeyMapping existing : this.keyMappings) {
-         boolean owned = mappings.stream().anyMatch(mapping -> existing == mapping);
-         if (owned) removed++; else kept.add(existing);
-      }
-      if (removed != mappings.size()) return false;
-      for (KeyMapping mapping : mappings) {
-         if (this.deferredModKeyMappings.size() < MAX_DEFERRED_MOD_KEY_MAPPINGS
-               || this.deferredModKeyMappings.containsKey(mapping.getName())) {
-            this.deferredModKeyMappings.put(mapping.getName(), mapping.saveString());
-         }
-      }
-      KeyMapping.eaglerUnregister(mappings);
-      this.keyMappings = kept.toArray(KeyMapping[]::new);
-      KeyMapping.resetMapping();
-      return true;
+      this.preferDXGIFromStartup = this.preferDXGIPresent.get();
    }
 
    private static boolean isTrue(final String value) {
@@ -1915,13 +1843,7 @@ public class Options {
    }
 
    public void save() {
-      // Serialize the canonical options.txt text once, then keep both storage
-      // paths in sync. "g" preserves Eagler profile import/export and older
-      // browser data, while options.txt uses the durable game-directory VFS.
-      String optionsText = null;
-      final boolean[] serializationFailed = new boolean[1];
-      final java.io.StringWriter optionsTextOut = new java.io.StringWriter(8192);
-      try (final PrintWriter writer = new PrintWriter(optionsTextOut)) {
+      try (final PrintWriter writer = new PrintWriter(new OutputStreamWriter(new FileOutputStream(this.optionsFile), StandardCharsets.UTF_8))) {
          writer.println("version:" + SharedConstants.getCurrentVersion().dataVersion().version());
          this.processOptions(
             new Options.FieldAccess() {
@@ -1934,10 +1856,7 @@ public class Options {
                public <T> void process(final String name, final OptionInstance<T> option) {
                   option.codec()
                      .encodeStart(JsonOps.INSTANCE, option.get())
-                     .ifError(error -> {
-                        serializationFailed[0] = true;
-                        Options.LOGGER.error("Error saving option {}: {}", option, error.message());
-                     })
+                     .ifError(error -> Options.LOGGER.error("Error saving option {}: {}", option, error.message()))
                      .ifSuccess(element -> {
                         this.writePrefix(name);
                         writer.println(Options.GSON.toJson(element));
@@ -1984,83 +1903,11 @@ public class Options {
          if (fullscreenVideoModeString != null) {
             writer.println("fullscreenResolution:" + fullscreenVideoModeString);
          }
-         if (!serializationFailed[0]) {
-            optionsText = optionsTextOut.toString();
-         }
       } catch (Exception e) {
-         LOGGER.error("Failed to serialize options", e);
+         LOGGER.error("Failed to save options", e);
       }
-
-      // Never replace either persistence copy with a partially serialized
-      // document. The gzip bytes are also built completely before the file
-      // rename or localStorage update is attempted.
-      if (optionsText == null) {
-         LOGGER.error("Skipping options persistence after serialization failure");
-         return;
-      }
-
-      final byte[] compressedOptions = encodeStoredOptions(optionsText);
-      if (compressedOptions == null) {
-         LOGGER.error("Skipping options persistence after compression failure");
-         return;
-      }
-
-      if (!writeOptionsFile(this.optionsFile, optionsText)) {
-         LOGGER.error("Failed to save options.txt; retaining the previous file");
-      }
-
-      // The gzip stream was closed successfully before this update, so the
-      // profile/localStorage copy cannot contain a partial document.
-      net.lax1dude.eaglercraft.v1_8.EagRuntime.setStorage("g", compressedOptions);
 
       this.broadcastOptions();
-   }
-
-   /** Decode and fully consume the gzip stream before accepting its text. */
-   static @Nullable String decodeStoredOptions(final byte[] data) {
-      try (java.io.InputStream input = net.lax1dude.eaglercraft.v1_8.EaglerZLIB.newGZIPInputStream(
-            new net.lax1dude.eaglercraft.v1_8.EaglerInputStream(data))) {
-         return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-      } catch (Exception e) {
-         return null;
-      }
-   }
-
-   /** Compress a complete options document, or return null without a commit. */
-   static @Nullable byte[] encodeStoredOptions(final String optionsText) {
-      final net.lax1dude.eaglercraft.v1_8.EaglerOutputStream output =
-            new net.lax1dude.eaglercraft.v1_8.EaglerOutputStream();
-      try (java.io.OutputStream gzip = net.lax1dude.eaglercraft.v1_8.EaglerZLIB.newGZIPOutputStream(output)) {
-         gzip.write(optionsText.getBytes(StandardCharsets.UTF_8));
-      } catch (Exception e) {
-         return null;
-      }
-      return output.toByteArray();
-   }
-
-   /** Write to a sibling temp file, then replace the target only after close. */
-   static boolean writeOptionsFile(final File optionsFile, final String optionsText) {
-      final File tempFile = new File(optionsFile.getPath() + ".tmp");
-      try (java.io.OutputStreamWriter writer = new OutputStreamWriter(
-            new FileOutputStream(tempFile), StandardCharsets.UTF_8)) {
-         writer.write(optionsText);
-      } catch (Exception e) {
-         try {
-            java.nio.file.Files.deleteIfExists(tempFile.toPath());
-         } catch (Exception ignored) {
-         }
-         return false;
-      }
-
-      boolean moved = Util.safeMoveFile(tempFile.toPath(), optionsFile.toPath(),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-      if (!moved) {
-         try {
-            java.nio.file.Files.deleteIfExists(tempFile.toPath());
-         } catch (Exception ignored) {
-         }
-      }
-      return moved;
    }
 
    private @Nullable String getFullscreenVideoModeString() {
@@ -2119,7 +1966,7 @@ public class Options {
    }
 
    public void loadSelectedResourcePacks(final PackRepository repository) {
-      Set<String> selected = Sets.newLinkedHashSet();
+      Set<String> selected = new LinkedHashSet<>();
       Iterator<String> iterator = this.resourcePacks.iterator();
 
       while (iterator.hasNext()) {
@@ -2155,22 +2002,8 @@ public class Options {
    }
 
    private static List<String> readListOfStrings(final String value) {
-      List<String> result = Lists.newArrayList();
-
-      try {
-         JsonElement root = LenientJsonParser.parse(value);
-         if (root != null && root.isJsonArray()) {
-            for (JsonElement element : root.getAsJsonArray()) {
-               if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
-                  result.add(element.getAsString());
-               }
-            }
-         }
-      } catch (RuntimeException exception) {
-         LOGGER.warn("Ignoring malformed resource-pack list in options", exception);
-      }
-
-      return result;
+      List<String> result = GsonHelper.fromNullableJson(GSON, value, LIST_OF_STRINGS_TYPE);
+      return result != null ? result : new ArrayList<>();
    }
 
    public File getFile() {
@@ -2204,6 +2037,31 @@ public class Options {
 
    public int getEffectiveRenderDistance() {
       return this.serverRenderDistance > 0 ? Math.min(this.renderDistance.get(), this.serverRenderDistance) : this.renderDistance.get();
+   }
+
+   public void extractRenderState(final OptionsRenderState optionsState) {
+      optionsState.cloudRange = this.cloudRange().get();
+      optionsState.cutoutLeaves = this.cutoutLeaves().get();
+      optionsState.improvedFog = this.improvedFog().get();
+      optionsState.improvedTransparency = this.improvedTransparency().get();
+      optionsState.ambientOcclusion = this.ambientOcclusion().get();
+      optionsState.menuBackgroundBlurriness = this.getMenuBackgroundBlurriness();
+      optionsState.panoramaSpeed = this.panoramaSpeed().get();
+      optionsState.maxAnisotropyValue = this.maxAnisotropyValue();
+      optionsState.textureFiltering = this.textureFiltering().get();
+      optionsState.bobView = this.bobView().get();
+      optionsState.screenEffectScale = this.screenEffectScale().get().floatValue();
+      optionsState.glintSpeed = this.glintSpeed().get();
+      optionsState.glintStrength = this.glintStrength().get();
+      optionsState.damageTiltStrength = this.damageTiltStrength().get();
+      optionsState.backgroundForChatOnly = this.backgroundForChatOnly().get();
+      optionsState.textBackgroundOpacity = this.textBackgroundOpacity().get().floatValue();
+      optionsState.cloudStatus = this.getCloudStatus();
+      optionsState.cameraType = this.getCameraType();
+      optionsState.renderDistance = this.getEffectiveRenderDistance();
+      optionsState.chunkSectionFadeInTime = this.chunkSectionFadeInTime().get();
+      optionsState.prioritizeChunkUpdates = this.prioritizeChunkUpdates().get();
+      optionsState.fov = this.fov().get();
    }
 
    private static Component pixelValueLabel(final Component caption, final int value) {

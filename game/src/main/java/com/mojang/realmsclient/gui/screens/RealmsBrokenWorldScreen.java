@@ -1,6 +1,5 @@
 package com.mojang.realmsclient.gui.screens;
 
-import com.google.common.collect.Lists;
 import com.mojang.logging.LogUtils;
 import com.mojang.realmsclient.RealmsMainScreen;
 import com.mojang.realmsclient.client.RealmsClient;
@@ -13,14 +12,15 @@ import com.mojang.realmsclient.util.RealmsTextureManager;
 import com.mojang.realmsclient.util.RealmsUtil;
 import com.mojang.realmsclient.util.task.OpenServerTask;
 import com.mojang.realmsclient.util.task.SwitchSlotTask;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
@@ -42,7 +42,7 @@ public class RealmsBrokenWorldScreen extends RealmsScreen {
       Component.translatable("mco.brokenworld.message.line1"), Component.translatable("mco.brokenworld.message.line2")
    };
    private int leftX;
-   private final List<Integer> slotsThatHasBeenDownloaded = Lists.newArrayList();
+   private final List<Integer> slotsThatHasBeenDownloaded = new ArrayList<>();
    private int animTick;
 
    public RealmsBrokenWorldScreen(final Screen lastScreen, final long serverId, final boolean isMinigame) {
@@ -112,8 +112,8 @@ public class RealmsBrokenWorldScreen extends RealmsScreen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int xm, final int ym, final float a) {
-      super.extractRenderState(graphics, xm, ym, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       graphics.centeredText(this.font, this.title, this.width / 2, 17, -1);
 
       for (int i = 0; i < this.message.length; i++) {
@@ -127,8 +127,6 @@ public class RealmsBrokenWorldScreen extends RealmsScreen {
                   graphics,
                   this.getFramePositionX(entry.getKey()),
                   row(1) + 5,
-                  xm,
-                  ym,
                   this.serverData.activeSlot == entry.getKey() && !this.isMinigame(),
                   entry.getValue().options.getSlotName(entry.getKey()),
                   entry.getKey(),
@@ -141,8 +139,6 @@ public class RealmsBrokenWorldScreen extends RealmsScreen {
                   graphics,
                   this.getFramePositionX(entry.getKey()),
                   row(1) + 5,
-                  xm,
-                  ym,
                   this.serverData.activeSlot == entry.getKey() && !this.isMinigame(),
                   entry.getValue().options.getSlotName(entry.getKey()),
                   entry.getKey(),
@@ -235,8 +231,6 @@ public class RealmsBrokenWorldScreen extends RealmsScreen {
       final GuiGraphicsExtractor graphics,
       final int x,
       final int y,
-      final int xm,
-      final int ym,
       final boolean active,
       final String text,
       final int i,
@@ -261,12 +255,12 @@ public class RealmsBrokenWorldScreen extends RealmsScreen {
 
       if (active) {
          float c = 0.9F + 0.1F * Mth.cos(this.animTick * 0.2F);
-         graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x + 3, y + 3, 0.0F, 0.0F, 74, 74, 74, 74, 74, 74, ARGB.colorFromFloat(1.0F, c, c, c));
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_FRAME_SPRITE, x, y, 80, 80);
+         graphics.blit(GuiPipeline.TEXTURED, texture, x + 3, y + 3, 0.0F, 0.0F, 74, 74, 74, 74, 74, 74, ARGB.colorFromFloat(1.0F, c, c, c));
+         graphics.blitSprite(GuiPipeline.TEXTURED, SLOT_FRAME_SPRITE, x, y, 80, 80);
       } else {
          int color = ARGB.colorFromFloat(1.0F, 0.56F, 0.56F, 0.56F);
-         graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x + 3, y + 3, 0.0F, 0.0F, 74, 74, 74, 74, 74, 74, color);
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_FRAME_SPRITE, x, y, 80, 80, color);
+         graphics.blit(GuiPipeline.TEXTURED, texture, x + 3, y + 3, 0.0F, 0.0F, 74, 74, 74, 74, 74, 74, color);
+         graphics.blitSprite(GuiPipeline.TEXTURED, SLOT_FRAME_SPRITE, x, y, 80, 80, color);
       }
 
       graphics.centeredText(this.font, text, x + 40, y + 66, -1);

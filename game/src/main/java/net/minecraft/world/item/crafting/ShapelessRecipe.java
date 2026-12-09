@@ -62,7 +62,7 @@ public class ShapelessRecipe extends NormalCraftingRecipe {
          return false;
       } else {
          return input.size() == 1 && this.ingredients.size() == 1
-            ? ((Ingredient)this.ingredients.getFirst()).test(input.getItem(0))
+            ? this.ingredients.getFirst().test(input.getItem(0))
             : input.stackedContents().canCraft(this, null);
       }
    }

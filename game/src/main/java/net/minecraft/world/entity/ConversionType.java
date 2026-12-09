@@ -126,7 +126,8 @@ public enum ConversionType {
 
       to.setCustomNameVisible(from.isCustomNameVisible());
       to.setSharedFlagOnFire(from.isOnFire());
-      to.setInvulnerable(from.isInvulnerable());
+      to.setPermanentlyInvulnerable(from.isPermanentlyInvulnerable());
+      to.setInvulnerableTime(from.getInvulnerableTime());
       to.setNoGravity(from.isNoGravity());
       to.setPortalCooldown(from.getPortalCooldown());
       to.setSilent(from.isSilent());
@@ -146,6 +147,10 @@ public enum ConversionType {
 
       if (from instanceof Zombie fromZombie && fromZombie.canBreakDoors() && to instanceof Zombie toZombie) {
          toZombie.setCanBreakDoors(true);
+      }
+
+      if (from instanceof Bucketable fromBucketable && to instanceof Bucketable toBucketable) {
+         toBucketable.setFromBucket(fromBucketable.fromBucket());
       }
    }
 

@@ -14,7 +14,7 @@ public record MethodInfo<Params, Result>(String description, Optional<ParamInfo<
    }
 
    private static <Params> Optional<ParamInfo<Params>> toOptional(final List<ParamInfo<Params>> list) {
-      return list.isEmpty() ? Optional.empty() : Optional.of((ParamInfo<Params>)list.getFirst());
+      return list.isEmpty() ? Optional.empty() : Optional.of(list.getFirst());
    }
 
    private static <Params> List<ParamInfo<Params>> toList(final Optional<ParamInfo<Params>> opt) {

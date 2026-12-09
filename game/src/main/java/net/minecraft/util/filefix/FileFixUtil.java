@@ -2,10 +2,12 @@ package net.minecraft.util.filefix;
 
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
 import net.minecraft.util.FileUtil;
 import org.slf4j.Logger;
@@ -19,11 +21,11 @@ public class FileFixUtil {
       if (Files.exists(fromAbsolute)) {
          Path toAbsolute = baseDirectory.resolve(to);
          if (Files.exists(toAbsolute)) {
-            LOGGER.warn("Target already exists, skipping move from {} to {}", from, to);
-         } else {
-            FileUtil.createDirectoriesSafe(toAbsolute.getParent());
-            Files.move(fromAbsolute, toAbsolute, StandardCopyOption.COPY_ATTRIBUTES);
+            throw new FileAlreadyExistsException(String.format(Locale.ROOT, "Cannot move file from %s to %s: Target already exists", from, to));
          }
+
+         FileUtil.createDirectoriesSafe(toAbsolute.getParent());
+         Files.move(fromAbsolute, toAbsolute, StandardCopyOption.COPY_ATTRIBUTES);
       }
    }
 
@@ -34,9 +36,9 @@ public class FileFixUtil {
             try {
                try (Stream<Path> paths = Files.list(toDelete)) {
                   List<Path> files = paths.toList();
-                  if (files.size() == 1 && ((Path)files.getFirst()).getFileName().toString().equals(".DS_Store")) {
+                  if (files.size() == 1 && files.getFirst().getFileName().toString().equals(".DS_Store")) {
                      LOGGER.debug("Attempting to delete DS_Store at '{}'", toDelete);
-                     if (!Files.deleteIfExists((Path)files.getFirst())) {
+                     if (!Files.deleteIfExists(files.getFirst())) {
                         LOGGER.warn("Failed to delete file '{}' at '{}'", files.getFirst(), toDelete);
                      }
                   }

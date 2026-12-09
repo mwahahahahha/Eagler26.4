@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.List;
@@ -34,7 +33,6 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class CandleBlock extends AbstractCandleBlock implements SimpleWaterloggedBlock {
-   public static final MapCodec<CandleBlock> CODEC = simpleCodec(CandleBlock::new);
    public static final int MIN_CANDLES = 1;
    public static final int MAX_CANDLES = 4;
    public static final IntegerProperty CANDLES = BlockStateProperties.CANDLES;
@@ -65,11 +63,6 @@ public class CandleBlock extends AbstractCandleBlock implements SimpleWaterlogge
       Block.box(5.0, 0.0, 6.0, 10.0, 6.0, 11.0),
       Block.box(5.0, 0.0, 5.0, 11.0, 6.0, 10.0)
    };
-
-   @Override
-   public MapCodec<CandleBlock> codec() {
-      return CODEC;
-   }
 
    public CandleBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -103,13 +96,13 @@ public class CandleBlock extends AbstractCandleBlock implements SimpleWaterlogge
 
    @Override
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
-      BlockState state = context.getLevel().getBlockState(context.getClickedPos());
+      BlockState state = context.getClickedBlockState();
       if (state.is(this)) {
          return state.cycle(CANDLES);
       }
 
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
-      boolean isWaterSource = replacedFluidState.is(Fluids.WATER);
+      FluidState replacedFluidState = context.getClickedFluidState();
+      boolean isWaterSource = replacedFluidState.isSourceOfType(Fluids.WATER);
       return super.getStateForPlacement(context).setValue(WATERLOGGED, isWaterSource);
    }
 
@@ -133,7 +126,7 @@ public class CandleBlock extends AbstractCandleBlock implements SimpleWaterlogge
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override
@@ -148,12 +141,12 @@ public class CandleBlock extends AbstractCandleBlock implements SimpleWaterlogge
 
    @Override
    public boolean placeLiquid(final LevelAccessor level, final BlockPos pos, final BlockState state, final FluidState fluidState) {
-      if (!state.getValue(WATERLOGGED) && fluidState.is(Fluids.WATER)) {
+      if (!state.getValue(WATERLOGGED) && fluidState.isSourceOfType(Fluids.WATER)) {
          BlockState newState = state.setValue(WATERLOGGED, true);
          if (state.getValue(LIT)) {
             extinguish(null, newState, level, pos);
          } else {
-            level.setBlock(pos, newState, 3);
+            level.setBlockAndUpdate(pos, newState);
          }
 
          level.scheduleTick(pos, fluidState.getType(), fluidState.getType().getTickDelay(level));

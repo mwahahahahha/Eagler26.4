@@ -2,10 +2,15 @@ package com.mojang.realmsclient.client;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.mojang.logging.LogUtils;
 import com.mojang.realmsclient.RealmsMainScreen;
 import com.mojang.realmsclient.dto.BackupList;
+import com.mojang.realmsclient.dto.DownloadSessionResponseDto;
 import com.mojang.realmsclient.dto.GuardedSerializer;
+import com.mojang.realmsclient.dto.InviteCodeList;
+import com.mojang.realmsclient.dto.InviteCodeRequestDto;
 import com.mojang.realmsclient.dto.Ops;
 import com.mojang.realmsclient.dto.OutboundPlayer;
 import com.mojang.realmsclient.dto.PendingInvite;
@@ -13,6 +18,7 @@ import com.mojang.realmsclient.dto.PendingInvitesList;
 import com.mojang.realmsclient.dto.PingResult;
 import com.mojang.realmsclient.dto.PlayerInfo;
 import com.mojang.realmsclient.dto.PreferredRegionsDto;
+import com.mojang.realmsclient.dto.RealmTierConfigurationDto;
 import com.mojang.realmsclient.dto.RealmsConfigurationDto;
 import com.mojang.realmsclient.dto.RealmsDescriptionDto;
 import com.mojang.realmsclient.dto.RealmsJoinInformation;
@@ -40,12 +46,15 @@ import com.mojang.realmsclient.util.UploadTokenCache;
 import com.mojang.util.UndashedUuid;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
 import net.minecraft.WorldVersion;
@@ -77,6 +86,19 @@ public class RealmsClient {
    private static final String TRIALS_RESOURCE = "trial";
    private static final String NOTIFICATIONS_RESOURCE = "notifications";
    private static final String FEATURE_FLAGS_RESOURCE = "feature/v1";
+   private static final String INVITE_CODES_RESOURCE = "api/v1.0/invite/codes";
+   private static final String CONTENT_UPLOAD_RESOURCE = "api/v1.0/realms/$REALM_ID/slots/$SLOT_ID/upload";
+   private static final String CONTENT_V2_UPLOAD_FLAG = "v2upload";
+   private static final String CONTENT_DOWNLOAD_RESOURCE = "api/v1.0/realms/$REALM_ID/slots/$SLOT_ID/download/latest";
+   private static final String CONTENT_V2_DOWNLOAD_FLAG = "download_v2";
+   private static final String ACCEPT_HEADER = "Accept";
+   private static final String APPLICATION_JSON = "application/json";
+   private static final String CLIENT_VERSION_HEADER = "Client-Version";
+   private static final String MOJANG_AUTH_HEADER = "x-mojangauth";
+   private static final String REALMS_PLATFORM_HEADER = "X-Realms-Platform";
+   private static final String PATH_INVITE_CODES_UPDATE = "/update";
+   private static final String PATH_INVITE_CODES_DELETE = "/delete/$CODE";
+   private static final String PATH_INVITE_CODES_USE = "/use";
    private static final String PATH_LIST_ALL_REALMS = "/listUserWorldsOfType/any";
    private static final String PATH_CREATE_SNAPSHOT_REALM = "/$PARENT_WORLD_ID/createPrereleaseRealm";
    private static final String PATH_SNAPSHOT_ELIGIBLE_REALMS = "/listPrereleaseEligibleWorlds";
@@ -96,6 +118,9 @@ public class RealmsClient {
    private static final String PATH_REJECT_INVITE = "/reject/$INVITATION_ID";
    private static final String PATH_UNINVITE_MYSELF = "/$WORLD_ID";
    private static final String PATH_WORLD_CONFIGURE = "/$WORLD_ID/configuration";
+   private static final String PATH_WORLD_TIER_CONFIGURATION = "/$WORLD_ID/configuration/tier";
+   private static final String PATH_WORLD_RENDER_DISTANCE = "/$WORLD_ID/configuration/renderDistance/$RENDER_DISTANCE";
+   private static final String PATH_WORLD_SIM_DISTANCE = "/$WORLD_ID/configuration/simDistance/$SIM_DISTANCE";
    private static final String PATH_SLOT = "/$WORLD_ID/slot/$SLOT_ID";
    private static final String PATH_WORLD_OPEN = "/$WORLD_ID/open";
    private static final String PATH_WORLD_CLOSE = "/$WORLD_ID/close";
@@ -146,6 +171,14 @@ public class RealmsClient {
 
    public Set<String> getFeatureFlags() {
       return this.featureFlags.join();
+   }
+
+   public boolean isContentV2UploadEnabled() {
+      return this.getFeatureFlags().contains("v2upload");
+   }
+
+   private boolean isContentV2DownloadEnabled() {
+      return this.getFeatureFlags().contains("download_v2");
    }
 
    private Set<String> fetchFeatureFlags() {
@@ -224,6 +257,44 @@ public class RealmsClient {
       String asciiUrl = this.url("worlds" + "/$ID".replace("$ID", String.valueOf(realmId)));
       String json = this.execute(Request.get(asciiUrl));
       return RealmsServer.parse(GSON, json);
+   }
+
+   public RealmTierConfigurationDto getRealmTierConfiguration(final long realmId) throws RealmsServiceException {
+      String asciiUrl = this.url("worlds" + "/$WORLD_ID/configuration/tier".replace("$WORLD_ID", String.valueOf(realmId)));
+      String json = this.execute(Request.get(asciiUrl));
+
+      try {
+         RealmTierConfigurationDto tierConfiguration = GSON.fromJson(json, RealmTierConfigurationDto.class);
+         if (tierConfiguration != null && tierConfiguration.renderDistance() != null && tierConfiguration.simDistance() != null) {
+            return tierConfiguration;
+         }
+
+         LOGGER.error("Could not parse Realm tier configuration: {}", json);
+      } catch (Exception e) {
+         LOGGER.error("Could not parse Realm tier configuration", e);
+      }
+
+      throw new RealmsServiceException(RealmsError.CustomError.configurationError());
+   }
+
+   public void updateRenderDistance(final long realmId, final int renderDistance) throws RealmsServiceException {
+      String asciiUrl = this.url(
+         "worlds"
+            + "/$WORLD_ID/configuration/renderDistance/$RENDER_DISTANCE"
+               .replace("$WORLD_ID", String.valueOf(realmId))
+               .replace("$RENDER_DISTANCE", String.valueOf(renderDistance))
+      );
+      this.execute(Request.put(asciiUrl, ""));
+   }
+
+   public void updateSimulationDistance(final long realmId, final int simulationDistance) throws RealmsServiceException {
+      String asciiUrl = this.url(
+         "worlds"
+            + "/$WORLD_ID/configuration/simDistance/$SIM_DISTANCE"
+               .replace("$WORLD_ID", String.valueOf(realmId))
+               .replace("$SIM_DISTANCE", String.valueOf(simulationDistance))
+      );
+      this.execute(Request.put(asciiUrl, ""));
    }
 
    public PreferredRegionsDto getPreferredRegionSelections() throws RealmsServiceException {
@@ -305,6 +376,50 @@ public class RealmsClient {
       String asciiUrl = this.url("invites" + "/$WORLD_ID".replace("$WORLD_ID", String.valueOf(realmId)));
       String json = this.execute(Request.post(asciiUrl, GSON.toJson(playerInfo)));
       return RealmsServer.parse(GSON, json).players;
+   }
+
+   public InviteCodeList inviteCodes(final long realmId) throws RealmsServiceException {
+      Request<?> request = this.inviteCodesRequest(realmId);
+      String json = this.execute(request);
+      return InviteCodeList.parse(json);
+   }
+
+   private Request<?> inviteCodesRequest(final long realmId) {
+      String asciiUrl = frontendV2Url("api/v1.0/invite/codes", "realmId=" + realmId);
+      return frontendV2Request(Request.get(asciiUrl), this.minecraft.getUser().getAccessToken());
+   }
+
+   private static Request<?> frontendV2Request(final Request<?> request, final String accessToken) {
+      request.connection.setRequestProperty("x-mojangauth", accessToken);
+      if (ENVIRONMENT == RealmsClient.Environment.LOCAL) {
+         request.connection.setRequestProperty("X-Realms-Platform", "Java");
+      }
+
+      return request;
+   }
+
+   public void createInviteCode(final long realmId, final boolean enabled, final @Nullable Instant expiration) throws RealmsServiceException {
+      InviteCodeRequestDto request = new InviteCodeRequestDto(null, realmId, enabled, expiration == null ? null : expiration.toEpochMilli());
+      String asciiUrl = frontendV2Url("api/v1.0/invite/codes", null);
+      this.execute(frontendV2Request(Request.post(asciiUrl, GSON.toJson(request)), this.minecraft.getUser().getAccessToken()));
+   }
+
+   public void updateInviteCode(final long realmId, final String code, final boolean enabled, final @Nullable Instant expiration) throws RealmsServiceException {
+      InviteCodeRequestDto request = new InviteCodeRequestDto(code, realmId, enabled, expiration == null ? null : expiration.toEpochMilli());
+      String asciiUrl = frontendV2Url("api/v1.0/invite/codes/update", null);
+      this.execute(frontendV2Request(Request.post(asciiUrl, GSON.toJson(request)), this.minecraft.getUser().getAccessToken()));
+   }
+
+   public void deleteInviteCode(final String code) throws RealmsServiceException {
+      String asciiUrl = frontendV2Url("api/v1.0/invite/codes" + "/delete/$CODE".replace("$CODE", code), null);
+      this.execute(frontendV2Request(Request.delete(asciiUrl), this.minecraft.getUser().getAccessToken()));
+   }
+
+   public void redeemInviteCode(final String code) throws RealmsServiceException {
+      String asciiUrl = frontendV2Url("api/v1.0/invite/codes/use", null) + "/" + code.trim();
+      Request<?> request = frontendV2Request(Request.post(asciiUrl, ""), this.minecraft.getUser().getAccessToken());
+      request.connection.setRequestProperty("Accept", "application/json");
+      this.execute(request);
    }
 
    public BackupList backupsFor(final long realmId) throws RealmsServiceException {
@@ -425,11 +540,46 @@ public class RealmsClient {
    }
 
    public WorldDownload requestDownloadInfo(final long realmId, final int slotId) throws RealmsServiceException {
+      if (this.isContentV2DownloadEnabled()) {
+         return this.requestContentV2DownloadInfo(realmId, slotId);
+      }
+
       String asciiUrl = this.url(
          "worlds" + "/$WORLD_ID/slot/$SLOT_ID/download".replace("$WORLD_ID", String.valueOf(realmId)).replace("$SLOT_ID", String.valueOf(slotId))
       );
       String json = this.execute(Request.get(asciiUrl));
       return WorldDownload.parse(json);
+   }
+
+   private WorldDownload requestContentV2DownloadInfo(final long realmId, final int slotId) throws RealmsServiceException {
+      String resource = "api/v1.0/realms/$REALM_ID/slots/$SLOT_ID/download/latest"
+         .replace("$REALM_ID", String.valueOf(realmId))
+         .replace("$SLOT_ID", String.valueOf(slotId));
+      String json = this.execute(this.contentV2Request(resource, "type=Vanilla", ""), true);
+
+      try {
+         DownloadSessionResponseDto responseDto = GSON.fromJson(json, DownloadSessionResponseDto.class);
+         DownloadSessionResponseDto.Result result = responseDto == null ? null : responseDto.result();
+         if (result != null && "Ready".equals(result.status()) && result.downloadUrl() != null) {
+            return new WorldDownload(
+               result.downloadUrl(), Objects.requireNonNullElse(result.resourcePackUrl(), ""), Objects.requireNonNullElse(result.resourcePackHash(), "")
+            );
+         }
+
+         LOGGER.error("Realms download session was not ready: {}", result == null ? null : result.status());
+      } catch (JsonParseException e) {
+         LOGGER.error("Could not parse Realms download session", e);
+      }
+
+      throw new RealmsServiceException(RealmsError.CustomError.downloadFailed());
+   }
+
+   private Request<?> contentV2Request(final String resource, final @Nullable String queryString, final String body) {
+      Request<?> request = frontendV2Request(Request.post(frontendV2Url(resource, queryString), body), this.minecraft.getUser().getAccessToken());
+      request.connection.setRequestProperty("Client-Version", SharedConstants.getCurrentVersion().name());
+      request.connection.setRequestProperty("X-Realms-Platform", "Java");
+      request.connection.setInstanceFollowRedirects(false);
+      return request;
    }
 
    public @Nullable UploadInfo requestUploadInfo(final long realmId) throws RealmsServiceException {
@@ -441,6 +591,28 @@ public class RealmsClient {
       }
 
       return uploadInfo;
+   }
+
+   public CompletableFuture<String> createContentV2UploadSession(final long realmId, final int slotId, final String archiveFormat) {
+      String resource = "api/v1.0/realms/$REALM_ID/slots/$SLOT_ID/upload"
+         .replace("$REALM_ID", String.valueOf(realmId))
+         .replace("$SLOT_ID", String.valueOf(slotId));
+      JsonObject body = new JsonObject();
+      body.addProperty("archiveFormat", archiveFormat);
+      Request<?> request = this.contentV2Request(resource, null, body.toString());
+      CompletableFuture<String> response = CompletableFuture.supplyAsync(() -> {
+         try {
+            return this.execute(request, true);
+         } catch (RealmsServiceException e) {
+            throw new CompletionException(e);
+         }
+      }, Util.nonCriticalIoPool());
+      response.whenComplete((result, error) -> {
+         if (error != null) {
+            request.cancel();
+         }
+      });
+      return response;
    }
 
    public void rejectInvitation(final String invitationId) throws RealmsServiceException {
@@ -492,37 +664,54 @@ public class RealmsClient {
       }
    }
 
+   private static String frontendV2Url(final String path, final @Nullable String queryString) {
+      try {
+         return new URI(ENVIRONMENT.protocol, ENVIRONMENT.frontendV2Url, "/" + path, queryString, null).toASCIIString();
+      } catch (URISyntaxException e) {
+         throw new IllegalArgumentException(path, e);
+      }
+   }
+
    private String execute(final Request<?> request) throws RealmsServiceException {
+      return this.execute(request, false);
+   }
+
+   private String execute(final Request<?> request, final boolean requireOkResponse) throws RealmsServiceException {
       request.cookie("sid", this.sessionId);
       request.cookie("user", this.username);
       WorldVersion version = SharedConstants.getCurrentVersion();
       request.cookie("version", version.name());
-      request.addVersionHeaders(version.protocolVersion(), RealmsMainScreen.isSnapshot());
+      request.addVersionHeaders(version.id(), version.protocolVersion(), RealmsMainScreen.isSnapshot());
 
       try {
          int responseCode = request.responseCode();
+         String retryAfterHeader = requireOkResponse ? request.getHeader("Retry-After") : null;
          if (responseCode != 503 && responseCode != 277) {
             String responseText = request.text();
-            if (responseCode >= 200 && responseCode < 300) {
-               return responseText;
-            }
+            if (!requireOkResponse || responseCode >= 200 && responseCode < 300) {
+               if (responseCode >= 200 && responseCode < 300) {
+                  return responseText;
+               }
 
-            if (responseCode == 401) {
-               String authenticationHeader = request.getHeader("WWW-Authenticate");
-               LOGGER.info("Could not authorize you against Realms server: {}", authenticationHeader);
-               throw new RealmsServiceException(new RealmsError.AuthenticationError(authenticationHeader));
-            }
+               if (responseCode == 401) {
+                  String authenticationHeader = request.getHeader("WWW-Authenticate");
+                  LOGGER.info("Could not authorize you against Realms server: {}", authenticationHeader);
+                  throw new RealmsServiceException(new RealmsError.AuthenticationError(authenticationHeader));
+               }
 
-            String contentType = request.connection.getContentType();
-            if (contentType != null && contentType.startsWith("text/html")) {
-               throw new RealmsServiceException(RealmsError.CustomError.htmlPayload(responseCode, responseText));
-            }
+               String contentType = request.connection.getContentType();
+               if (contentType != null && contentType.startsWith("text/html")) {
+                  throw new RealmsServiceException(RealmsError.CustomError.htmlPayload(responseCode, responseText));
+               }
 
-            RealmsError error = RealmsError.parse(responseCode, responseText);
-            throw new RealmsServiceException(error);
+               RealmsError error = RealmsError.parse(responseCode, responseText);
+               throw new RealmsServiceException(error);
+            } else {
+               throw new RealmsServiceException(RealmsError.CustomError.noPayload(responseCode), retryAfterHeader);
+            }
          } else {
             int pauseTime = request.getRetryAfterHeader();
-            throw new RetryCallException(pauseTime, responseCode);
+            throw new RetryCallException(pauseTime, responseCode, retryAfterHeader);
          }
       } catch (RealmsHttpException e) {
          throw new RealmsServiceException(RealmsError.CustomError.connectivityError(e));
@@ -536,17 +725,24 @@ public class RealmsClient {
    }
 
    public enum Environment {
-      PRODUCTION("pc.realms.minecraft.net", "java.frontendlegacy.realms.minecraft-services.net", "https"),
-      STAGE("pc-stage.realms.minecraft.net", "java.frontendlegacy.stage-c2a40e62.realms.minecraft-services.net", "https"),
-      LOCAL("localhost:8080", "localhost:8080", "http");
+      PRODUCTION("pc.realms.minecraft.net", "java.frontendlegacy.realms.minecraft-services.net", "java.frontend.realms.minecraft-services.net", "https"),
+      STAGE(
+         "pc-stage.realms.minecraft.net",
+         "java.frontendlegacy.stage-c2a40e62.realms.minecraft-services.net",
+         "java.frontend.stage-c2a40e62.realms.minecraft-services.net",
+         "https"
+      ),
+      LOCAL("localhost:8080", "localhost:8080", "localhost:8080", "http");
 
       public final String baseUrl;
       public final String alternativeUrl;
+      public final String frontendV2Url;
       public final String protocol;
 
-      Environment(final String baseUrl, final String alternativeUrl, final String protocol) {
+      Environment(final String baseUrl, final String alternativeUrl, final String frontendV2Url, final String protocol) {
          this.baseUrl = baseUrl;
          this.alternativeUrl = alternativeUrl;
+         this.frontendV2Url = frontendV2Url;
          this.protocol = protocol;
       }
 

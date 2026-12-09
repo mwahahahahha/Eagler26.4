@@ -19,14 +19,14 @@ public class KeyframeTrackSampler<T> {
    private static <T> List<KeyframeTrackSampler.Segment<T>> bakeSegments(final KeyframeTrack<T> track, final Optional<Integer> periodTicks) {
       List<Keyframe<T>> keyframes = track.keyframes();
       if (keyframes.size() == 1) {
-         T value = (T)((Keyframe)keyframes.getFirst()).value();
+         T value = keyframes.getFirst().value();
          return List.of(new KeyframeTrackSampler.Segment<>(EasingType.CONSTANT, value, 0, value, 0));
       }
 
       List<KeyframeTrackSampler.Segment<T>> segments = new ArrayList<>();
       if (periodTicks.isPresent()) {
-         Keyframe<T> firstKeyframe = (Keyframe<T>)keyframes.getFirst();
-         Keyframe<T> lastKeyframe = (Keyframe<T>)keyframes.getLast();
+         Keyframe<T> firstKeyframe = keyframes.getFirst();
+         Keyframe<T> lastKeyframe = keyframes.getLast();
          segments.add(new KeyframeTrackSampler.Segment<>(track, lastKeyframe, lastKeyframe.ticks() - periodTicks.get(), firstKeyframe, firstKeyframe.ticks()));
          addSegmentsFromKeyframes(track, keyframes, segments);
          segments.add(new KeyframeTrackSampler.Segment<>(track, lastKeyframe, lastKeyframe.ticks(), firstKeyframe, firstKeyframe.ticks() + periodTicks.get()));
@@ -70,7 +70,7 @@ public class KeyframeTrackSampler<T> {
          }
       }
 
-      return (KeyframeTrackSampler.Segment<T>)this.segments.getLast();
+      return this.segments.getLast();
    }
 
    private long loopTicks(final long ticks) {

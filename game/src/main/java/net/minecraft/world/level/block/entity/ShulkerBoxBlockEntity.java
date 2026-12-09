@@ -116,7 +116,7 @@ public class ShulkerBoxBlockEntity extends RandomizableContainerBlockEntity impl
          List<Entity> entities = level.getEntities(null, aabb);
          if (!entities.isEmpty()) {
             for (Entity entity : entities) {
-               if (entity.getPistonPushReaction() != PushReaction.IGNORE) {
+               if (entity.getPistonPushReaction() != PushReaction.IGNORE_ENTITY) {
                   entity.move(
                      MoverType.SHULKER_BOX,
                      new Vec3(

@@ -55,6 +55,10 @@ public class DrawableGizmoPrimitives implements GizmoPrimitives {
       }
    }
 
+   public boolean isEmpty() {
+      return this.isEmpty;
+   }
+
    public record Group(
       boolean opaque,
       List<DrawableGizmoPrimitives.Line> lines,

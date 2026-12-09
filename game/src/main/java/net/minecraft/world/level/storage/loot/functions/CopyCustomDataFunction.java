@@ -1,14 +1,16 @@
 package net.minecraft.world.level.storage.loot.functions;
 
 import com.google.common.collect.Iterables;
-import com.google.common.collect.Lists;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 import net.minecraft.commands.arguments.NbtPathArgument;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -40,9 +42,9 @@ public class CopyCustomDataFunction extends LootItemConditionalFunction {
    private final List<CopyCustomDataFunction.CopyOperation> operations;
 
    private CopyCustomDataFunction(
-      final List<LootItemCondition> predicates, final NbtProvider source, final List<CopyCustomDataFunction.CopyOperation> operations
+      final Optional<Holder<LootItemCondition>> condition, final NbtProvider source, final List<CopyCustomDataFunction.CopyOperation> operations
    ) {
-      super(predicates);
+      super(condition);
       this.source = source;
       this.operations = List.copyOf(operations);
    }
@@ -53,8 +55,7 @@ public class CopyCustomDataFunction extends LootItemConditionalFunction {
    }
 
    @Override
-   public void validate(final ValidationContext context) {
-      super.validate(context);
+   public void validateCustom(final ValidationContext context) {
       Validatable.validate(context, "source", this.source);
    }
 
@@ -93,7 +94,7 @@ public class CopyCustomDataFunction extends LootItemConditionalFunction {
 
    public static class Builder extends LootItemConditionalFunction.Builder<CopyCustomDataFunction.Builder> {
       private final NbtProvider source;
-      private final List<CopyCustomDataFunction.CopyOperation> ops = Lists.newArrayList();
+      private final List<CopyCustomDataFunction.CopyOperation> ops = new ArrayList<>();
 
       private Builder(final NbtProvider source) {
          this.source = source;
@@ -119,7 +120,7 @@ public class CopyCustomDataFunction extends LootItemConditionalFunction {
 
       @Override
       public LootItemFunction build() {
-         return new CopyCustomDataFunction(this.getConditions(), this.source, this.ops);
+         return new CopyCustomDataFunction(this.getCondition(), this.source, this.ops);
       }
    }
 

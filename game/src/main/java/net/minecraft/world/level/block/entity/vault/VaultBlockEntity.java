@@ -6,7 +6,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -56,7 +56,7 @@ public class VaultBlockEntity extends BlockEntity {
    }
 
    @Override
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return Util.make(
          new CompoundTag(), tag -> tag.store("shared_data", VaultSharedData.CODEC, registries.createSerializationContext(NbtOps.INSTANCE), this.sharedData)
       );
@@ -289,7 +289,7 @@ public class VaultBlockEntity extends BlockEntity {
       ) {
          VaultState currentVaultState = currentBlockState.getValue(VaultBlock.STATE);
          VaultState newVaultState = newBlockState.getValue(VaultBlock.STATE);
-         serverLevel.setBlock(pos, newBlockState, 3);
+         serverLevel.setBlockAndUpdate(pos, newBlockState);
          currentVaultState.onTransition(serverLevel, pos, newVaultState, config, sharedData, newBlockState.getValue(VaultBlock.OMINOUS));
       }
 

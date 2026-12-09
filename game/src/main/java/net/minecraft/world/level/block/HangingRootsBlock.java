@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -20,14 +19,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class HangingRootsBlock extends Block implements SimpleWaterloggedBlock {
-   public static final MapCodec<HangingRootsBlock> CODEC = simpleCodec(HangingRootsBlock::new);
    private static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
    private static final VoxelShape SHAPE = Block.column(12.0, 10.0, 16.0);
-
-   @Override
-   public MapCodec<HangingRootsBlock> codec() {
-      return CODEC;
-   }
 
    protected HangingRootsBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -41,15 +34,15 @@ public class HangingRootsBlock extends Block implements SimpleWaterloggedBlock {
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
       BlockState state = super.getStateForPlacement(context);
       if (state != null) {
-         FluidState fluidState = context.getLevel().getFluidState(context.getClickedPos());
-         return state.setValue(WATERLOGGED, fluidState.is(Fluids.WATER));
+         FluidState fluidState = context.getClickedFluidState();
+         return state.setValue(WATERLOGGED, fluidState.isSourceOfType(Fluids.WATER));
       } else {
          return null;
       }

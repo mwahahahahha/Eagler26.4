@@ -2,8 +2,9 @@ package net.minecraft.client.gui.screens;
 
 import com.google.common.hash.Hashing;
 import com.mojang.blaze3d.platform.NativeImage;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +15,8 @@ public class FaviconTexture implements AutoCloseable {
    private static final int HEIGHT = 64;
    private final TextureManager textureManager;
    private final Identifier textureLocation;
-   private @Nullable DynamicTexture texture;
+   private @Nullable TextureResources texture;
+   private boolean uploaded;
    private boolean closed;
 
    private FaviconTexture(final TextureManager textureManager, final Identifier textureLocation) {
@@ -36,25 +38,22 @@ public class FaviconTexture implements AutoCloseable {
    }
 
    public void upload(final NativeImage image) {
-      if (image.getWidth() == 64 && image.getHeight() == 64) {
-         try {
-            this.checkOpen();
-            if (this.texture == null) {
-               this.texture = new DynamicTexture(() -> "Favicon " + this.textureLocation, image);
-            } else {
-               this.texture.setPixels(image);
-               this.texture.upload();
-            }
-
-            this.textureManager.register(this.textureLocation, this.texture);
-         } catch (Throwable t) {
-            image.close();
-            this.clear();
-            throw t;
+      try (image) {
+         if (image.getWidth() != 64 || image.getHeight() != 64) {
+            throw new IllegalArgumentException("Icon must be 64x64, but was " + image.getWidth() + "x" + image.getHeight());
          }
-      } else {
-         image.close();
-         throw new IllegalArgumentException("Icon must be 64x64, but was " + image.getWidth() + "x" + image.getHeight());
+
+         this.checkOpen();
+         if (this.texture != null) {
+            this.texture.close();
+         }
+
+         this.texture = TextureResources.from2dImage(() -> "Favicon " + this.textureLocation, image);
+         this.textureManager.registerProvider(this.textureLocation, new ExternalTextureProvider(this.texture));
+         this.uploaded = true;
+      } catch (Throwable t) {
+         this.clear();
+         throw t;
       }
    }
 
@@ -68,7 +67,7 @@ public class FaviconTexture implements AutoCloseable {
    }
 
    public Identifier textureLocation() {
-      return this.texture != null ? this.textureLocation : MISSING_LOCATION;
+      return this.uploaded ? this.textureLocation : MISSING_LOCATION;
    }
 
    @Override

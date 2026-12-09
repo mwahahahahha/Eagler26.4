@@ -1,7 +1,6 @@
 package net.minecraft.server.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -9,10 +8,11 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.function.Predicate;
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.item.ItemPredicateArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,34 +25,45 @@ public class ClearInventoryCommands {
    private static final DynamicCommandExceptionType ERROR_MULTIPLE = new DynamicCommandExceptionType(
       count -> Component.translatableEscape("clear.failed.multiple", count)
    );
+   private static final CommandResponseTracker.Messages<ServerPlayer> RESPONSE_TEST = CommandResponseTracker.messages(
+      (player, totalValue) -> Component.translatable("commands.clear.test.single", totalValue, player.getDisplayName()),
+      (playerCount, totalValue) -> Component.translatable("commands.clear.test.multiple", totalValue, playerCount)
+   );
+   private static final CommandResponseTracker.Messages<ServerPlayer> RESPONSE_CLEAR = CommandResponseTracker.messages(
+      (player, totalValue) -> Component.translatable("commands.clear.success.single", totalValue, player.getDisplayName()),
+      (playerCount, totalValue) -> Component.translatable("commands.clear.success.multiple", totalValue, playerCount)
+   );
+   private static final CommandResponseTracker.Dispatch<CommandSyntaxException, ServerPlayer> ERROR_DISPATCH = new CommandResponseTracker.Dispatch<>(
+      (player, var1) -> ERROR_SINGLE.create(player.getDisplayName()), (playerCount, var1) -> ERROR_MULTIPLE.create(playerCount)
+   );
 
-   public static void register(final CommandDispatcher<CommandSourceStack> dispatcher, final CommandBuildContext context) {
+   public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
          (LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("clear")
-                  .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
+                  .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
                .executes(
                   c -> clearUnlimited(
-                     (CommandSourceStack)c.getSource(), Collections.singleton(((CommandSourceStack)c.getSource()).getPlayerOrException()), i -> true
+                     (CommandSourceStack)c.getSource(), Collections.singleton(((CommandSourceStack)c.getSource()).getPlayerOrException()), var0x -> true
                   )
                ))
             .then(
                ((RequiredArgumentBuilder)Commands.argument("targets", EntityArgument.players())
-                     .executes(c -> clearUnlimited((CommandSourceStack)c.getSource(), EntityArgument.getPlayers(c, "targets"), i -> true)))
+                     .executes(c -> clearUnlimited((CommandSourceStack)c.getSource(), EntityArgument.getPlayers(c, "targets"), var0x -> true)))
                   .then(
-                     ((RequiredArgumentBuilder)Commands.argument("item", ItemPredicateArgument.itemPredicate(context))
+                     ((RequiredArgumentBuilder)Commands.argument("item", ItemPredicateArgument.itemPredicate())
                            .executes(
                               c -> clearUnlimited(
                                  (CommandSourceStack)c.getSource(), EntityArgument.getPlayers(c, "targets"), ItemPredicateArgument.getItemPredicate(c, "item")
                               )
                            ))
                         .then(
-                           Commands.argument("maxCount", IntegerArgumentType.integer(0))
+                           Commands.argument("maxCount", IntegerArgument.integer(0))
                               .executes(
                                  c -> clearInventory(
                                     (CommandSourceStack)c.getSource(),
                                     EntityArgument.getPlayers(c, "targets"),
                                     ItemPredicateArgument.getItemPredicate(c, "item"),
-                                    IntegerArgumentType.getInteger(c, "maxCount")
+                                    IntegerArgument.getInteger(c, "maxCount")
                                  )
                               )
                         )
@@ -68,35 +79,21 @@ public class ClearInventoryCommands {
    private static int clearInventory(
       final CommandSourceStack source, final Collection<ServerPlayer> players, final Predicate<ItemStack> predicate, final int maxCount
    ) throws CommandSyntaxException {
-      int count = 0;
+      CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+      boolean countingOnly = maxCount == 0;
 
       for (ServerPlayer player : players) {
-         count += player.getInventory().clearOrCountMatchingItems(predicate, maxCount, player.inventoryMenu.getCraftSlots());
-         player.containerMenu.broadcastChanges();
-         player.inventoryMenu.slotsChanged(player.getInventory());
+         tracker.track(player, player.getInventory().clearOrCountMatchingItems(predicate, countingOnly, maxCount, player.inventoryMenu.getCraftSlots()));
+         if (!countingOnly) {
+            player.containerMenu.broadcastChanges();
+            player.inventoryMenu.slotsChanged(player.getInventory());
+         }
       }
 
-      if (count == 0) {
-         if (players.size() == 1) {
-            throw ERROR_SINGLE.create(players.iterator().next().getName());
-         } else {
-            throw ERROR_MULTIPLE.create(players.size());
-         }
+      if (tracker.totalValue() == 0) {
+         throw (CommandSyntaxException)tracker.dispatch(CommandResponseTracker.ElementType.ANY, ERROR_DISPATCH);
       } else {
-         int finalCount = count;
-         if (maxCount == 0) {
-            if (players.size() == 1) {
-               source.sendSuccess(() -> Component.translatable("commands.clear.test.single", finalCount, players.iterator().next().getDisplayName()), true);
-            } else {
-               source.sendSuccess(() -> Component.translatable("commands.clear.test.multiple", finalCount, players.size()), true);
-            }
-         } else if (players.size() == 1) {
-            source.sendSuccess(() -> Component.translatable("commands.clear.success.single", finalCount, players.iterator().next().getDisplayName()), true);
-         } else {
-            source.sendSuccess(() -> Component.translatable("commands.clear.success.multiple", finalCount, players.size()), true);
-         }
-
-         return count;
+         return tracker.sendFeedback(source, true, CommandResponseTracker.ElementType.NON_ZERO, maxCount == 0 ? RESPONSE_TEST : RESPONSE_CLEAR);
       }
    }
 }

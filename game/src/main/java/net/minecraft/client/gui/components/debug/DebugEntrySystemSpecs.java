@@ -1,19 +1,36 @@
 package net.minecraft.client.gui.components.debug;
 
-import com.mojang.blaze3d.platform.GLX;
-import com.mojang.blaze3d.systems.DeviceInfo;
-import com.mojang.blaze3d.systems.DeviceType;
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.device.DeviceInfo;
+import com.mojang.renderpearl.api.device.DeviceType;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
+import oshi.hardware.CentralProcessor;
+import oshi.spi.SystemInfoFactory;
 
 public class DebugEntrySystemSpecs implements DebugScreenEntry {
-   private static final Identifier GROUP = Identifier.withDefaultNamespace("system");
+   private static @Nullable String cpuInfo;
+
+   public static String getCpuInfo() {
+      if (cpuInfo == null) {
+         cpuInfo = "<unknown>";
+
+         try {
+            CentralProcessor processor = SystemInfoFactory.create().getHardware().getProcessor();
+            cpuInfo = String.format(Locale.ROOT, "%dx %s", processor.getLogicalProcessorCount(), processor.getProcessorIdentifier().getName())
+               .replaceAll("\\s+", " ");
+         } catch (Throwable var1) {
+         }
+      }
+
+      return cpuInfo;
+   }
 
    @Override
    public void display(
@@ -23,19 +40,31 @@ public class DebugEntrySystemSpecs implements DebugScreenEntry {
       final @Nullable LevelChunk serverChunk
    ) {
       DeviceInfo deviceInfo = RenderSystem.getDevice().getDeviceInfo();
-      var webCpuInfo = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webCpuInfo;
+      Window window = Minecraft.getInstance().getWindow();
+      displayer.addFactToGroup(DebugGroups.SYSTEM_SPECS, "Java", fact -> fact.value(System.getProperty("java.version")));
+      displayer.addFactToGroup(DebugGroups.SYSTEM_SPECS, "CPU", fact -> fact.value(getCpuInfo()));
+      displayer.addFactToGroup(
+         DebugGroups.SYSTEM_SPECS,
+         "Display",
+         fact -> fact.value(window.getWidth()).text("x").value(window.getHeight()).text(" (").value(deviceInfo.vendorName()).text(")")
+      );
+      displayer.addFactToGroup(
+         DebugGroups.SYSTEM_SPECS,
+         "Window",
+         fact -> fact.value(window.getScreenWidth())
+            .text("x")
+            .value(window.getScreenHeight())
+            .text(" (")
+            .formattedValue("%.2f", window.getPixelDensity())
+            .text("x pixel density)")
+      );
+      if (Util.getPlatform() == Util.OS.WINDOWS) {
+         displayer.addFactToGroup(DebugGroups.SYSTEM_SPECS, "DXGI", fact -> fact.value(Minecraft.getInstance().windowSurface().isDXGI() ? "On" : "Off"));
+      }
+
       displayer.addToGroup(
-         GROUP,
+         DebugGroups.SYSTEM_SPECS,
          List.of(
-            String.format(Locale.ROOT, "Java: %s", System.getProperty("java.version")),
-            String.format(Locale.ROOT, "CPU: %s", webCpuInfo != null ? webCpuInfo.get() : GLX._getCpuInfo()),
-            String.format(
-               Locale.ROOT,
-               "Display: %dx%d (%s)",
-               Minecraft.getInstance().getWindow().getWidth(),
-               Minecraft.getInstance().getWindow().getHeight(),
-               deviceInfo.vendorName()
-            ),
             String.format(Locale.ROOT, "%s%s", deviceInfo.name(), this.typeName(deviceInfo.type())),
             String.format(Locale.ROOT, "%s %s", deviceInfo.backendName(), this.firstLine(deviceInfo.driverInfo()))
          )

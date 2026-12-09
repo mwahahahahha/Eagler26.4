@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.ItemTags;
@@ -34,6 +35,7 @@ import net.minecraft.world.entity.Crackiness;
 import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.EntityAttachments;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -230,7 +232,7 @@ public class Wolf extends TamableAnimal implements NeutralMob {
 
    @Override
    protected void playStepSound(final BlockPos pos, final BlockState blockState) {
-      this.playSound(this.getSoundSet().stepSound().value(), 0.15F, 1.0F);
+      this.getSoundSet().stepSound().ifPresent(s -> this.playSound((Holder<SoundEvent>)s, 0.15F, 1.0F));
    }
 
    @Override
@@ -276,24 +278,26 @@ public class Wolf extends TamableAnimal implements NeutralMob {
    }
 
    @Override
-   protected SoundEvent getAmbientSound() {
+   protected @Nullable SoundEvent getAmbientSound() {
       if (this.isAngry()) {
-         return this.getSoundSet().growlSound().value();
+         return this.getSoundSet().growlSound().map(Holder::value).orElse(null);
       } else if (this.random.nextInt(3) == 0) {
-         return this.isTame() && this.getHealth() < 20.0F ? this.getSoundSet().whineSound().value() : this.getSoundSet().pantSound().value();
+         return this.isTame() && this.getHealth() < 20.0F
+            ? this.getSoundSet().whineSound().map(Holder::value).orElse(null)
+            : this.getSoundSet().pantSound().map(Holder::value).orElse(null);
       } else {
-         return this.getSoundSet().ambientSound().value();
+         return this.getSoundSet().ambientSound().map(Holder::value).orElse(null);
       }
    }
 
    @Override
-   protected SoundEvent getHurtSound(final DamageSource source) {
-      return this.canArmorAbsorb(source) ? SoundEvents.WOLF_ARMOR_DAMAGE : this.getSoundSet().hurtSound().value();
+   protected @Nullable SoundEvent getHurtSound(final DamageSource source) {
+      return this.canArmorAbsorb(source) ? SoundEvents.WOLF_ARMOR_DAMAGE : this.getSoundSet().hurtSound().map(Holder::value).orElse(null);
    }
 
    @Override
-   protected SoundEvent getDeathSound() {
-      return this.getSoundSet().deathSound().value();
+   protected @Nullable SoundEvent getDeathSound() {
+      return this.getSoundSet().deathSound().map(Holder::value).orElse(null);
    }
 
    @Override
@@ -451,12 +455,20 @@ public class Wolf extends TamableAnimal implements NeutralMob {
    public InteractionResult mobInteract(final Player player, final InteractionHand hand) {
       ItemStack itemStack = player.getItemInHand(hand);
       if (this.isTame()) {
-         if (this.isFood(itemStack) && this.getHealth() < this.getMaxHealth()) {
+         if (this.isFood(itemStack) && this.canHealNaturally()) {
             this.feed(player, hand, itemStack, 2.0F, 2.0F);
             return InteractionResult.SUCCESS;
          }
 
-         if (!itemStack.is(ItemTags.WOLF_COLLAR_DYES) || !this.isOwnedBy(player)) {
+         if (itemStack.is(ItemTags.WOLF_COLLAR_DYES) && this.isOwnedBy(player)) {
+            DyeColor color = itemStack.get(DataComponents.DYE);
+            if (color != null && color != this.getCollarColor()) {
+               this.level().playSound(player, this, SoundEvents.DYE_USE, SoundSource.PLAYERS);
+               this.setCollarColor(color);
+               itemStack.consume(1, player);
+               return InteractionResult.SUCCESS;
+            }
+         } else {
             if (this.isEquippableInSlot(itemStack, EquipmentSlot.BODY) && !this.isWearingBodyArmor() && this.isOwnedBy(player) && !this.isBaby()) {
                this.setItemSlotAndDropWhenKilled(EquipmentSlot.BODY, itemStack.copyWithCount(1));
                itemStack.consume(1, player);
@@ -475,32 +487,25 @@ public class Wolf extends TamableAnimal implements NeutralMob {
                armor.setDamageValue(Math.max(0, armor.getDamageValue() - repairUnit));
                return InteractionResult.SUCCESS;
             }
-
-            InteractionResult interactionResult = super.mobInteract(player, hand);
-            if (!interactionResult.consumesAction() && this.isOwnedBy(player)) {
-               this.setOrderedToSit(!this.isOrderedToSit());
-               this.jumping = false;
-               this.navigation.stop();
-               this.setTarget(null);
-               return InteractionResult.SUCCESS.withoutItem();
-            }
-
-            return interactionResult;
          }
 
-         DyeColor color = itemStack.get(DataComponents.DYE);
-         if (color != null && color != this.getCollarColor()) {
-            this.setCollarColor(color);
-            itemStack.consume(1, player);
-            return InteractionResult.SUCCESS;
+         InteractionResult interactionResult = super.mobInteract(player, hand);
+         if (!interactionResult.consumesAction() && this.isOwnedBy(player)) {
+            this.setOrderedToSit(!this.isOrderedToSit());
+            this.jumping = false;
+            this.navigation.stop();
+            this.setTarget(null);
+            return InteractionResult.SUCCESS.withoutItem();
+         } else {
+            return interactionResult;
          }
       } else if (!this.level().isClientSide() && itemStack.is(Items.BONE) && !this.isAngry()) {
          itemStack.consume(1, player);
          this.tryToTame(player);
          return InteractionResult.SUCCESS_SERVER;
+      } else {
+         return super.mobInteract(player, hand);
       }
-
-      return super.mobInteract(player, hand);
    }
 
    private void tryToTame(final Player player) {
@@ -516,7 +521,7 @@ public class Wolf extends TamableAnimal implements NeutralMob {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 8) {
          this.isShaking = true;
          this.shakeAnim = 0.0F;

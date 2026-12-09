@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
@@ -17,16 +16,14 @@ import org.jspecify.annotations.Nullable;
 
 public final class PatchedDataComponentMap implements DataComponentMap {
    private final DataComponentMap prototype;
-   private Reference2ObjectMap<DataComponentType<?>, Optional<?>> patch;
+   private Reference2ObjectMap<DataComponentType<?>, Object> patch;
    private boolean copyOnWrite;
 
    public PatchedDataComponentMap(final DataComponentMap prototype) {
       this(prototype, Reference2ObjectMaps.emptyMap(), true);
    }
 
-   private PatchedDataComponentMap(
-      final DataComponentMap prototype, final Reference2ObjectMap<DataComponentType<?>, Optional<?>> patch, final boolean copyOnWrite
-   ) {
+   private PatchedDataComponentMap(final DataComponentMap prototype, final Reference2ObjectMap<DataComponentType<?>, Object> patch, final boolean copyOnWrite) {
       this.prototype = prototype;
       this.patch = patch;
       this.copyOnWrite = copyOnWrite;
@@ -42,18 +39,18 @@ public final class PatchedDataComponentMap implements DataComponentMap {
       return map;
    }
 
-   private static boolean isPatchSanitized(final DataComponentMap prototype, final Reference2ObjectMap<DataComponentType<?>, Optional<?>> patch) {
+   private static boolean isPatchSanitized(final DataComponentMap prototype, final Reference2ObjectMap<DataComponentType<?>, Object> patch) {
       ObjectIterator var2 = Reference2ObjectMaps.fastIterable(patch).iterator();
 
       while (var2.hasNext()) {
-         Entry<DataComponentType<?>, Optional<?>> entry = (Entry<DataComponentType<?>, Optional<?>>)var2.next();
+         Entry<DataComponentType<?>, Object> entry = (Entry<DataComponentType<?>, Object>)var2.next();
          Object defaultValue = prototype.get(entry.getKey());
-         Optional<?> value = entry.getValue();
-         if (value.isPresent() && value.get().equals(defaultValue)) {
+         Object value = entry.getValue();
+         if (value.equals(defaultValue)) {
             return false;
          }
 
-         if (value.isEmpty() && defaultValue == null) {
+         if (Removed.isRemoved(value) && defaultValue == null) {
             return false;
          }
       }
@@ -73,31 +70,31 @@ public final class PatchedDataComponentMap implements DataComponentMap {
    public <T> @Nullable T set(final DataComponentType<T> type, final @Nullable T value) {
       this.ensureMapOwnership();
       T defaultValue = this.prototype.get(type);
-      Optional<T> lastValue;
+      Object lastValue;
       if (Objects.equals(value, defaultValue)) {
-         lastValue = (Optional<T>)this.patch.remove(type);
+         lastValue = this.patch.remove(type);
       } else {
-         lastValue = (Optional<T>)this.patch.put(type, Optional.ofNullable(value));
+         lastValue = this.patch.put(type, Removed.nullToRemoved(value));
       }
 
-      return lastValue != null ? lastValue.orElse(defaultValue) : defaultValue;
+      return lastValue != null ? Objects.requireNonNullElse((T)Removed.removedToNull(lastValue), defaultValue) : defaultValue;
    }
 
    public <T> @Nullable T set(final TypedDataComponent<T> value) {
       return this.set(value.type(), value.value());
    }
 
-   public <T> @Nullable T remove(final DataComponentType<? extends T> type) {
+   public <T> T remove(final DataComponentType<? extends T> type) {
       this.ensureMapOwnership();
       T defaultValue = this.prototype.get(type);
-      Optional<? extends T> lastValue;
+      Object lastValue;
       if (defaultValue != null) {
-         lastValue = (Optional<? extends T>)this.patch.put(type, Optional.empty());
+         lastValue = this.patch.put(type, Removed.INSTANCE);
       } else {
-         lastValue = (Optional<? extends T>)this.patch.remove(type);
+         lastValue = this.patch.remove(type);
       }
 
-      return (T)(lastValue != null ? lastValue.orElse(null) : defaultValue);
+      return (T)(lastValue != null ? Removed.removedToNull(lastValue) : defaultValue);
    }
 
    public void applyPatch(final DataComponentPatch patch) {
@@ -105,21 +102,21 @@ public final class PatchedDataComponentMap implements DataComponentMap {
       ObjectIterator var2 = Reference2ObjectMaps.fastIterable(patch.map).iterator();
 
       while (var2.hasNext()) {
-         Entry<DataComponentType<?>, Optional<?>> entry = (Entry<DataComponentType<?>, Optional<?>>)var2.next();
+         Entry<DataComponentType<?>, Object> entry = (Entry<DataComponentType<?>, Object>)var2.next();
          this.applyPatch(entry.getKey(), entry.getValue());
       }
    }
 
-   private void applyPatch(final DataComponentType<?> type, final Optional<?> value) {
+   private void applyPatch(final DataComponentType<?> type, final Object value) {
       Object defaultValue = this.prototype.get(type);
-      if (value.isPresent()) {
-         if (value.get().equals(defaultValue)) {
+      if (Removed.isNotRemoved(value)) {
+         if (value.equals(defaultValue)) {
             this.patch.remove(type);
          } else {
             this.patch.put(type, value);
          }
       } else if (defaultValue != null) {
-         this.patch.put(type, Optional.empty());
+         this.patch.put(type, Removed.INSTANCE);
       } else {
          this.patch.remove(type);
       }
@@ -159,9 +156,9 @@ public final class PatchedDataComponentMap implements DataComponentMap {
       ObjectIterator var2 = Reference2ObjectMaps.fastIterable(this.patch).iterator();
 
       while (var2.hasNext()) {
-         it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Optional<?>> entry = (it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Optional<?>>)var2.next();
-         Optional<?> value = (Optional<?>)entry.getValue();
-         if (value.isPresent()) {
+         it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Object> entry = (it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Object>)var2.next();
+         Object value = entry.getValue();
+         if (Removed.isNotRemoved(value)) {
             components.add((DataComponentType<?>)entry.getKey());
          } else {
             components.remove(entry.getKey());
@@ -181,9 +178,10 @@ public final class PatchedDataComponentMap implements DataComponentMap {
       ObjectIterator var2 = Reference2ObjectMaps.fastIterable(this.patch).iterator();
 
       while (var2.hasNext()) {
-         it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Optional<?>> entry = (it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Optional<?>>)var2.next();
-         if (((Optional)entry.getValue()).isPresent()) {
-            components.add(TypedDataComponent.createUnchecked((DataComponentType)entry.getKey(), ((Optional)entry.getValue()).get()));
+         it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Object> entry = (it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Object>)var2.next();
+         Object value = entry.getValue();
+         if (Removed.isNotRemoved(value)) {
+            components.add(TypedDataComponent.createUnchecked((DataComponentType)entry.getKey(), value));
          }
       }
 
@@ -202,8 +200,8 @@ public final class PatchedDataComponentMap implements DataComponentMap {
       ObjectIterator var2 = Reference2ObjectMaps.fastIterable(this.patch).iterator();
 
       while (var2.hasNext()) {
-         it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Optional<?>> entry = (it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Optional<?>>)var2.next();
-         boolean inPatch = ((Optional)entry.getValue()).isPresent();
+         it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Object> entry = (it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<DataComponentType<?>, Object>)var2.next();
+         boolean inPatch = Removed.isNotRemoved(entry.getValue());
          boolean inPrototype = this.prototype.has((DataComponentType<?>)entry.getKey());
          if (inPatch != inPrototype) {
             size += inPatch ? 1 : -1;

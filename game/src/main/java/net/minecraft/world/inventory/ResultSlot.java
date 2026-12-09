@@ -2,6 +2,7 @@ package net.minecraft.world.inventory;
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -16,7 +17,7 @@ public class ResultSlot extends Slot {
    private int removeCount;
 
    public ResultSlot(final Player player, final CraftingContainer craftSlots, final Container container, final int id, final int x, final int y) {
-      super(container, id, x, y);
+      super(container, id, x, y, Slot.Section.RESULT);
       this.player = player;
       this.craftSlots = craftSlots;
    }
@@ -111,7 +112,7 @@ public class ResultSlot extends Slot {
                   replacement.grow(itemStack.getCount());
                   this.craftSlots.setItem(slot, replacement);
                } else if (!this.player.getInventory().add(replacement)) {
-                  this.player.drop(replacement, false);
+                  this.player.drop(replacement, false, Prediction.PREDICTED);
                }
             }
          }

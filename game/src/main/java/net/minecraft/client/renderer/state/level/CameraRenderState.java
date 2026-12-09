@@ -16,8 +16,10 @@ public class CameraRenderState {
    public boolean initialized;
    public boolean isPanoramicMode;
    public boolean isFrustumCaptured;
+   public boolean isFirstPerson;
    public boolean smartCull;
    public Quaternionf orientation = new Quaternionf();
+   public float cameraEntityPartialTicks;
    public Frustum cullFrustum = new Frustum(new Matrix4f(), new Matrix4f());
    public FogType fogType = FogType.NONE;
    public FogData fogData = new FogData();

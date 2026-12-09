@@ -1,16 +1,15 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.BubbleColumnUpParticleOptions;
+import net.minecraft.core.particles.WaterCurrentDownParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.InsideBlockEffectApplier;
@@ -35,14 +34,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class BubbleColumnBlock extends Block implements BucketPickup {
-   public static final MapCodec<BubbleColumnBlock> CODEC = simpleCodec(BubbleColumnBlock::new);
    public static final BooleanProperty DRAG_DOWN = BlockStateProperties.DRAG;
    private static final int CHECK_PERIOD = 5;
-
-   @Override
-   public MapCodec<BubbleColumnBlock> codec() {
-      return CODEC;
-   }
 
    public BubbleColumnBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -71,7 +64,7 @@ public class BubbleColumnBlock extends Block implements BucketPickup {
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return Fluids.WATER.getSource(false);
+      return Fluids.WATER.getSource();
    }
 
    public static void updateColumn(final Block bubbleColumn, final LevelAccessor level, final BlockPos occupyAt, final BlockState belowState) {
@@ -97,15 +90,7 @@ public class BubbleColumnBlock extends Block implements BucketPickup {
    }
 
    private static boolean canOccupy(final Block bubbleColumn, final BlockState occupyState) {
-      if (occupyState.is(bubbleColumn)) {
-         return true;
-      }
-
-      FluidState occupyFluid = occupyState.getFluidState();
-      return occupyFluid.is(FluidTags.BUBBLE_COLUMN_CAN_OCCUPY)
-         && occupyState.getBlock() instanceof LiquidBlock
-         && occupyFluid.isSource()
-         && occupyFluid.getAmount() >= 8;
+      return occupyState.is(bubbleColumn) ? true : occupyState.getBlock() instanceof LiquidBlock && LiquidBlock.shouldBubbleColumnOccupy(occupyState);
    }
 
    private static BlockState getColumnState(final Block bubbleColumn, final BlockState belowState, final BlockState occupyState) {
@@ -126,7 +111,7 @@ public class BubbleColumnBlock extends Block implements BucketPickup {
       double y = pos.getY();
       double z = pos.getZ();
       if (state.getValue(DRAG_DOWN)) {
-         level.addAlwaysVisibleParticle(ParticleTypes.CURRENT_DOWN, x + 0.5, y + 0.8, z, 0.0, 0.0, 0.0);
+         level.addAlwaysVisibleParticle(WaterCurrentDownParticleOptions.DEFAULT, x + 0.5, y + 0.8, z, 0.0, 0.0, 0.0);
          if (random.nextInt(200) == 0) {
             level.playLocalSound(
                x,
@@ -140,8 +125,10 @@ public class BubbleColumnBlock extends Block implements BucketPickup {
             );
          }
       } else {
-         level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE_COLUMN_UP, x + 0.5, y, z + 0.5, 0.0, 0.04, 0.0);
-         level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE_COLUMN_UP, x + random.nextFloat(), y + random.nextFloat(), z + random.nextFloat(), 0.0, 0.04, 0.0);
+         level.addAlwaysVisibleParticle(BubbleColumnUpParticleOptions.HALF_POP, x + 0.5, y, z + 0.5, 0.0, 0.04, 0.0);
+         level.addAlwaysVisibleParticle(
+            BubbleColumnUpParticleOptions.HALF_POP, x + random.nextFloat(), y + random.nextFloat(), z + random.nextFloat(), 0.0, 0.04, 0.0
+         );
          if (random.nextInt(200) == 0) {
             level.playLocalSound(
                x,

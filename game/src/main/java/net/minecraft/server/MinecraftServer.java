@@ -2,9 +2,6 @@ package net.minecraft.server;
 
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.google.common.collect.Sets;
 import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.jtracy.DiscontinuousFrame;
@@ -20,11 +17,14 @@ import java.net.Proxy;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.KeyPair;
+import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,7 +62,9 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.data.worldgen.features.MiscOverworldFeatures;
 import net.minecraft.gametest.framework.GameTestTicker;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.PacketProcessor;
+import net.minecraft.network.ServerConnectionDetails;
 import net.minecraft.network.chat.ChatDecorator;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
@@ -105,8 +107,6 @@ import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.server.players.UserWhiteList;
 import net.minecraft.server.waypoints.ServerWaypointManager;
 import net.minecraft.tags.TagLoader;
-import net.minecraft.util.Crypt;
-import net.minecraft.util.CryptException;
 import net.minecraft.util.FileUtil;
 import net.minecraft.util.ModCheck;
 import net.minecraft.util.Mth;
@@ -115,6 +115,7 @@ import net.minecraft.util.PngInfo;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.TimeUtil;
 import net.minecraft.util.Util;
+import net.minecraft.util.crypto.SessionKeyExchange;
 import net.minecraft.util.debug.ServerDebugSubscribers;
 import net.minecraft.util.debugchart.SampleLogger;
 import net.minecraft.util.debugchart.TpsDebugDimensions;
@@ -145,7 +146,6 @@ import net.minecraft.world.entity.npc.wanderingtrader.WanderingTraderSpawner;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.flag.FeatureFlags;
-import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.CustomSpawner;
@@ -155,9 +155,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.TicketStorage;
 import net.minecraft.world.level.WorldDataConfiguration;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.FuelValues;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.ChunkIOErrorReporter;
 import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
@@ -203,7 +201,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    private static final int MAX_STATUS_PLAYER_SAMPLE = 12;
    public static final int SPAWN_POSITION_SEARCH_RADIUS = 5;
    private static final int SERVER_ACTIVITY_MONITOR_SECONDS_BETWEEN_NOTIFICATIONS = 30;
-   private static final Map<String, String> LEGACY_WORLD_NAMES_FOR_REALMS_LOG = Map.of("overworld", "world", "the_nether", "DIM-1", "the_end", "DIM1");
+   protected static final long DEFAULT_MIN_REKEY_TIME_MS = 60L * TimeUtil.MILLISECONDS_PER_SECOND;
    private static final int AUTOSAVE_INTERVAL = 6000;
    private static final int MIMINUM_AUTOSAVE_TICKS = 100;
    private static final int MAX_TICK_LATENCY = 3;
@@ -214,10 +212,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    public static final Supplier<GameRules> DEFAULT_GAME_RULES = () -> new GameRules(WorldDataConfiguration.DEFAULT.enabledFeatures());
    public static final NameAndId ANONYMOUS_PLAYER_PROFILE = new NameAndId(Util.NIL_UUID, "Anonymous Player");
    public static final String SERVER_THREAD_NAME = "Server thread";
+   public static final Component SERVER_COMMAND_SENDER_NAME = Component.literal("Server");
    protected final LevelStorageSource.LevelStorageAccess storageSource;
    protected final PlayerDataStorage playerDataStorage;
    private final SavedDataStorage savedDataStorage;
-   private final List<Runnable> tickables = Lists.newArrayList();
+   private final List<Runnable> tickables = new ArrayList<>();
    private final GameRules gameRules;
    private MetricsRecorder metricsRecorder = InactiveMetricsRecorder.INSTANCE;
    private Consumer<ProfileResults> onMetricsRecordingStopped = results -> this.stopRecordingMetrics();
@@ -225,8 +224,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    private boolean willStartRecordingMetrics;
    private MinecraftServer.@Nullable TimeProfiler debugCommandProfiler;
    private boolean debugCommandProfilerDelayStart;
-   private net.lax1dude.eaglercraft.v1_8.sp.server.EaglerBoundedTickProfiler eaglerBoundedTickProfiler;
-   private long eaglerTickProfileSequence;
    private final ServerConnectionListener connection;
    private final LevelLoadListener levelLoadListener;
    private @Nullable ServerStatus status;
@@ -236,7 +233,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    private String localIp;
    private int port = -1;
    private final LayeredRegistryAccess<RegistryLayer> registries;
-   private final Map<ResourceKey<Level>, ServerLevel> levels = Maps.newLinkedHashMap();
+   private final Map<ResourceKey<Level>, ServerLevel> levels = new LinkedHashMap<>();
    private PlayerList playerList;
    private volatile boolean running = true;
    private boolean stopped;
@@ -249,7 +246,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    private int playerIdleTimeout;
    private final long[] tickTimesNanos = new long[100];
    private long aggregatedTickTimesNanos = 0L;
-   private @Nullable KeyPair keyPair;
+   private final SessionKeyExchange.ServerSideFactory connectionPeerFactory;
    private @Nullable GameProfile singleplayerProfile;
    private boolean isDemo;
    private volatile boolean isReady;
@@ -286,8 +283,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    private final ServerDebugSubscribers debugSubscribers = new ServerDebugSubscribers(this);
    protected final WorldData worldData;
    private LevelData.RespawnData effectiveRespawnData = LevelData.RespawnData.DEFAULT;
-   private final PotionBrewing potionBrewing;
-   private FuelValues fuelValues;
    private int emptyTicks;
    private volatile boolean isSaving;
    private final SuppressedExceptionCollector suppressedExceptions = new SuppressedExceptionCollector();
@@ -299,18 +294,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    public static <S extends MinecraftServer> S spin(final Function<Thread, S> factory) {
       AtomicReference<S> serverReference = new AtomicReference<>();
       Thread thread = new Thread(() -> serverReference.get().runServer(), "Server thread");
-      // Eagler/TeaVM (c82): catch-all for anything that ESCAPES runServer()'s own try/catch
-      // (e.g. from the finally's onServerExit, or the green-thread trampoline). The default
-      // handler logs `e` whose Java stack is empty on native-wrapped exceptions, so also dump
-      // the JS stack — otherwise the next "81s behind" escape is an anonymous "A.D$T" again.
-      thread.setUncaughtExceptionHandler((t, e) -> {
-         LOGGER.error("Uncaught exception in server thread", e);
-         try {
-            LOGGER.error("[EAGDBG] Server-thread escape JS stack:\n{}",
-               net.lax1dude.eaglercraft.v1_8.EagRuntime.getStackTrace(e));
-         } catch (Throwable ignored) {
-         }
-      });
+      thread.setUncaughtExceptionHandler((t, e) -> LOGGER.error("Uncaught exception in server thread", e));
       if (Runtime.getRuntime().availableProcessors() > 4) {
          thread.setPriority(8);
       }
@@ -332,7 +316,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       final Services services,
       final LevelLoadListener levelLoadListener,
       final boolean propagatesCrashes,
-      final NotificationManager notificationManager
+      final NotificationManager notificationManager,
+      final long minRekeyTimeMs
    ) {
       super("Server", propagatesCrashes);
       this.registries = worldStem.registries();
@@ -340,18 +325,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          throw new IllegalStateException("Missing Overworld dimension data");
       }
 
-      // Eagler: global saved data (worlds/<id>/data) lives on the VFS in hosted mode
-      this.savedDataStorage = new SavedDataStorage(
-         storageSource.getLevelPath(LevelResource.DATA),
-         fixerUpper,
-         this.registries.compositeAccess(),
-         net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-            ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.getGlobalSavedDataPath(storageSource.getLevelId())
-            : null
-      );
+      this.savedDataStorage = new SavedDataStorage(storageSource.getLevelPath(LevelResource.DATA), fixerUpper, this.registries.compositeAccess());
       this.worldData = worldStem.worldDataAndGenSettings().data();
       this.worldGenSettings = worldStem.worldDataAndGenSettings().genSettings();
       this.savedDataStorage.set(WorldGenSettings.TYPE, this.worldGenSettings);
+      this.connectionPeerFactory = new SessionKeyExchange.ServerSideFactory(new SecureRandom(), minRekeyTimeMs);
       this.proxy = proxy;
       this.packRepository = packRepository;
       this.resources = new MinecraftServer.ReloadableResources(worldStem.resourceManager(), worldStem.dataPackResources());
@@ -371,9 +349,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       this.structureTemplateManager = new StructureTemplateManager(worldStem.resourceManager(), storageSource, fixerUpper, blockLookup);
       this.serverThread = serverThread;
       this.executor = Util.backgroundExecutor();
-      this.potionBrewing = PotionBrewing.bootstrap(this.worldData.enabledFeatures());
       this.resources.managers.getRecipeManager().finalizeRecipeLoading(this.worldData.enabledFeatures());
-      this.fuelValues = FuelValues.vanillaBurnTimes(this.registries.compositeAccess(), this.worldData.enabledFeatures());
       this.tickFrame = TracyClient.createDiscontinuousFrame("Server Tick");
       this.notificationManager = notificationManager;
       this.serverActivityMonitor = new ServerActivityMonitor(notificationManager, 30);
@@ -442,15 +418,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       boolean isDebug = this.worldData.isDebugWorld();
       Registry<LevelStem> dimensions = this.registries.compositeAccess().lookupOrThrow(Registries.LEVEL_STEM);
       WorldOptions worldOptions = this.worldGenSettings.options();
-      long seed = worldOptions.seed();
-      long biomeZoomSeed = BiomeManager.obfuscateSeed(seed);
       List<CustomSpawner> overworldCustomSpawners = ImmutableList.of(
          new PhantomSpawner(), new PatrolSpawner(), new CatSpawner(), new VillageSiege(), new WanderingTraderSpawner(this.savedDataStorage)
       );
       LevelStem overworldData = dimensions.getValue(LevelStem.OVERWORLD);
-      ServerLevel overworld = new ServerLevel(
-         this, this.executor, this.storageSource, levelData, Level.OVERWORLD, overworldData, isDebug, biomeZoomSeed, overworldCustomSpawners, true
-      );
+      ServerLevel overworld = new ServerLevel(this, this.executor, this.storageSource, levelData, Level.OVERWORLD, overworldData, overworldCustomSpawners, true);
       this.levels.put(Level.OVERWORLD, overworld);
       this.scoreboard.load(this.savedDataStorage.computeIfAbsent(ScoreboardSaveData.TYPE).getData());
       this.commandStorage = new CommandStorage(this.savedDataStorage);
@@ -467,13 +439,17 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
             try {
                overworld.fillReportDetails(report);
-            } catch (Throwable var19) {
+            } catch (Throwable var15) {
             }
 
             throw new ReportedException(report);
          }
 
          levelData.setInitialized(true);
+      }
+
+      if (isDebug) {
+         this.tickRateManager.setFrozen(true);
       }
 
       GlobalPos focusPos = this.selectLevelLoadFocusPos();
@@ -485,9 +461,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          if (name != LevelStem.OVERWORLD) {
             ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, name.identifier());
             DerivedLevelData derivedLevelData = new DerivedLevelData(this.worldData, levelData);
-            level = new ServerLevel(
-               this, this.executor, this.storageSource, derivedLevelData, dimension, entry.getValue(), isDebug, biomeZoomSeed, ImmutableList.of(), false
-            );
+            level = new ServerLevel(this, this.executor, this.storageSource, derivedLevelData, dimension, entry.getValue(), ImmutableList.of(), false);
             this.levels.put(dimension, level);
          } else {
             level = overworld;
@@ -507,7 +481,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          levelData.setSpawn(LevelData.RespawnData.of(level.dimension(), BlockPos.ZERO.above(80), 0.0F, 0.0F));
       } else {
          ServerChunkCache chunkSource = level.getChunkSource();
-         ChunkPos spawnChunk = ChunkPos.containing(chunkSource.randomState().sampler().findSpawnPosition());
+         ChunkPos spawnChunk = chunkSource.getGenerator().getOrigin(chunkSource.randomState());
          levelLoadListener.start(LevelLoadListener.Stage.PREPARE_GLOBAL_SPAWN, 0);
          levelLoadListener.updateFocus(level.dimension(), spawnChunk);
          int height = chunkSource.getGenerator().getSpawnHeight(level);
@@ -522,15 +496,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          int dXChunk = 0;
          int dZChunk = -1;
 
-		 int spawnSearchDiameter = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isBrowserRuntime() ? 1 : 11;
-		 int spawnSearchRadius = spawnSearchDiameter / 2;
-			 // Generating up to 121 candidate chunks before opening a new browser world can
-			 // spend tens of seconds before the loading screen makes any progress. Probe the
-			 // sampler-selected center on web; PlayerSpawnFinder still validates/fixes the
-			 // final player position asynchronously before login.
-         for (int i = 0; i < Mth.square(spawnSearchDiameter); i++) {
-            if (xChunkOffset >= -spawnSearchRadius && xChunkOffset <= spawnSearchRadius
-				  && zChunkOffset >= -spawnSearchRadius && zChunkOffset <= spawnSearchRadius) {
+         for (int i = 0; i < Mth.square(11); i++) {
+            if (xChunkOffset >= -5 && xChunkOffset <= 5 && zChunkOffset >= -5 && zChunkOffset <= 5) {
                BlockPos testedPos = PlayerSpawnFinder.getSpawnPosInChunk(level, new ChunkPos(spawnChunk.x() + xChunkOffset, spawnChunk.z() + zChunkOffset));
                if (testedPos != null) {
                   levelData.setSpawn(LevelData.RespawnData.of(level.dimension(), testedPos, 0.0F, 0.0F));
@@ -550,7 +517,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
          if (spawnBonusChest) {
             level.registryAccess()
-               .lookup(Registries.CONFIGURED_FEATURE)
+               .lookup(Registries.FEATURE)
                .flatMap(registry -> registry.get(MiscOverworldFeatures.BONUS_CHEST))
                .ifPresent(feature -> feature.value().place(level, chunkSource.getGenerator(), level.getRandom(), levelData.getRespawnData().pos()));
          }
@@ -560,10 +527,13 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    }
 
    private void setupDebugLevel(final WorldData worldData) {
-      worldData.setDifficulty(Difficulty.PEACEFUL);
+      worldData.setDifficulty(Difficulty.NORMAL);
       worldData.setDifficultyLocked(true);
       ServerLevelData levelData = worldData.overworldData();
       this.getGameRules().set(GameRules.ADVANCE_WEATHER, false, this);
+      this.getGameRules().set(GameRules.ADVANCE_TIME, false, this);
+      this.getGameRules().set(GameRules.SPAWN_WANDERING_TRADERS, false, this);
+      this.getGameRules().set(GameRules.TNT_EXPLODES, false, this);
       this.clockManager.moveToTimeMarker(this.registryAccess().getOrThrow(WorldClocks.OVERWORLD), ClockTimeMarkers.NOON);
       levelData.setGameType(GameType.SPECTATOR);
    }
@@ -632,20 +602,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          this.savedDataStorage.scheduleSave();
       }
 
-      if (flush) {
-         for (ServerLevel level : this.getAllLevels()) {
-            String storageName = level.getChunkSource().chunkMap.getStorageName();
-            LOGGER.info("ThreadedAnvilChunkStorage ({}): All chunks are saved", LEGACY_WORLD_NAMES_FOR_REALMS_LOG.getOrDefault(storageName, storageName));
-         }
-
-         LOGGER.info("ThreadedAnvilChunkStorage: All dimensions are saved");
-      }
-
       return result;
    }
 
    public boolean saveEverything(final boolean silent, final boolean flush, final boolean force) {
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.saveStarted();
       try {
          this.isSaving = true;
          this.getPlayerList().saveAll();
@@ -654,7 +614,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          return result;
       } finally {
          this.isSaving = false;
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.saveCompleted();
       }
    }
 
@@ -664,10 +623,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    }
 
    protected void stopServer() {
-      if (this.eaglerBoundedTickProfiler != null && this.eaglerBoundedTickProfiler.finishAtBoundary(
-         this.tickCount, net.lax1dude.eaglercraft.v1_8.sp.server.EaglerBoundedTickProfiler.Stop.TEARDOWN)) {
-         this.eaglerBoundedTickProfiler = null;
-      }
       this.packetProcessor.close();
       if (this.metricsRecorder.isRecording()) {
          this.cancelRecordingMetrics();
@@ -679,7 +634,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       if (this.playerList != null) {
          LOGGER.info("Saving players");
          this.playerList.saveAll();
-         this.playerList.removeAll();
+         this.playerList.removeAllForShutdown();
       }
 
       LOGGER.info("Saving worlds");
@@ -747,14 +702,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       }
    }
 
-   // Eagler: stop the server tick loop WITHOUT IntegratedServer.halt's blocking
-   // executeBlocking player-removal (which cross-thread-deadlocks on the single-thread
-   // web runtime). Called by the client terminal-crash handler so the integrated server
-   // green thread stops generating chunks and frees CPU/RAM instead of churning forever.
-   public final void eaglerForceStop() {
-      this.running = false;
-   }
-
    protected void runServer() {
       try {
          if (!this.initServer()) {
@@ -774,16 +721,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
             } else {
                thisTickNanos = this.tickRateManager.nanosecondsPerTick();
                long behindTimeNanos = Util.getNanos() - this.nextTickTimeNanos;
-               if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-                  && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-                     != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP
-                  && behindTimeNanos > 5L * thisTickNanos) {
-                  // Hidden tabs throttle worker timers. Do not replay that stale wall-clock
-                  // debt when the tab returns; simulation time remains tick-based.
-                  this.nextTickTimeNanos = Util.getNanos();
-                  this.lastOverloadWarningNanos = this.nextTickTimeNanos;
-                  behindTimeNanos = 0L;
-               }
                if (behindTimeNanos > OVERLOADED_THRESHOLD_NANOS + 20L * thisTickNanos
                   && this.nextTickTimeNanos - this.lastOverloadWarningNanos >= OVERLOADED_WARNING_INTERVAL_NANOS + 100L * thisTickNanos) {
                   long ticks = behindTimeNanos / thisTickNanos;
@@ -799,51 +736,18 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
             if (this.debugCommandProfilerDelayStart) {
                this.debugCommandProfilerDelayStart = false;
                this.debugCommandProfiler = new MinecraftServer.TimeProfiler(Util.getNanos(), this.tickCount);
-               if (this.eaglerBoundedTickProfiler != null) {
-                  this.eaglerBoundedTickProfiler.finishAtBoundary(this.tickCount,
-                     net.lax1dude.eaglercraft.v1_8.sp.server.EaglerBoundedTickProfiler.Stop.RESTART);
-               }
-               this.eaglerBoundedTickProfiler = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerBoundedTickProfiler
-                  .startIfEnabled(++this.eaglerTickProfileSequence, this.tickCount);
             }
 
             this.nextTickTimeNanos += thisTickNanos;
 
-            boolean eaglerProfileTickCompleted = false;
             try (Profiler.Scope ignored = Profiler.use(this.createProfiler())) {
                this.processPacketsAndTick(sprinting);
                ProfilerFiller profiler = Profiler.get();
                profiler.push("nextTickWait");
                this.mayHaveDelayedTasks = true;
-               boolean interactiveWeb = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-                  && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-                     != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP
-                  && net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerState.isInteractiveWorldgen();
-               // A permanently busy browser chunk queue must consume only the idle part
-               // of this tick. Giving it a fresh full tick after simulation finishes can
-               // push every following tick late despite a healthy tick-method time.
-               // Blocking chunk dependencies still use managedBlock's required-task path.
-               this.delayedTasksMaxNextTickTimeNanos = interactiveWeb
-                  ? this.nextTickTimeNanos : Math.max(Util.getNanos() + thisTickNanos, this.nextTickTimeNanos);
+               this.delayedTasksMaxNextTickTimeNanos = Math.max(Util.getNanos() + thisTickNanos, this.nextTickTimeNanos);
                this.startMeasuringTaskExecutionTime();
-               // An overloaded green-thread tick can miss every deadline. In that
-               // case managedBlock returns without waitForTasks, so the browser
-               // never runs the supervisor timer that receives input and flushes
-               // entity packets. Record lateness before waiting: a healthy timer
-               // also returns at its deadline and must not pay an extra yield.
-               boolean eaglerOverdueInteractiveTick = interactiveWeb && !sprinting
-                  && !this.isPaused() && Util.getNanos() >= this.nextTickTimeNanos;
                this.waitUntilNextTick();
-               if (eaglerOverdueInteractiveTick && this.running && !this.isPaused()) {
-                  boolean eaglerLogYield = this.isTickTimeLoggingEnabled();
-                  long eaglerYieldStarted = eaglerLogYield ? Util.getNanos() : 0L;
-                  // A real browser timer lets the supervisor's pending timer run;
-                  // another immediately requeued MessageChannel can starve it.
-                  net.lax1dude.eaglercraft.v1_8.EagUtils.sleep(0);
-                  if (eaglerLogYield) {
-                     this.idleTimeNanos += Util.getNanos() - eaglerYieldStarted;
-                  }
-               }
                this.finishMeasuringTaskExecutionTime();
                if (sprinting) {
                   this.tickRateManager.endTickWork();
@@ -851,14 +755,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
                profiler.pop();
                this.logFullTickTime();
-               eaglerProfileTickCompleted = true;
             } finally {
-               // /debug stop may run inside a packet handler. Keep the same filler
-               // installed until Profiler.Scope has closed, then emit/release once.
-               if (this.eaglerBoundedTickProfiler != null
-                  && this.eaglerBoundedTickProfiler.afterScope(this.tickCount, eaglerProfileTickCompleted)) {
-                  this.eaglerBoundedTickProfiler = null;
-               }
                this.endMetricsRecordingTick();
             }
 
@@ -867,14 +764,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          }
       } catch (Throwable t) {
          LOGGER.error("Encountered an unexpected exception", t);
-         // Eagler/TeaVM (c82): native-wrapped exceptions ("A.D$T at classes.js:..") carry an
-         // EMPTY Java stack, so the line above names nothing useful. Dump the JS stack (the real
-         // throw site) BEFORE building the crash report. Log-only; crash semantics unchanged.
-         try {
-            LOGGER.error("[EAGDBG] Server-tick JS stack:\n{}",
-               net.lax1dude.eaglercraft.v1_8.EagRuntime.getStackTrace(t));
-         } catch (Throwable ignored) {
-         }
          CrashReport report = constructOrExtractCrashReport(t);
          this.fillSystemReport(report.getSystemReport());
          Path file = this.getServerDirectory().resolve("crash-reports").resolve("crash-" + Util.getFilenameFormattedDateTime() + "-server.txt");
@@ -952,26 +841,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    }
 
    protected void waitUntilNextTick() {
-      boolean eaglerPerf = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled();
-      long preDrainStarted = eaglerPerf ? Util.getNanos() : 0L;
-      long preDrainHeadroom = eaglerPerf ? Math.max(0L, this.nextTickTimeNanos - preDrainStarted) : 0L;
       this.runAllTasks();
-      if (eaglerPerf) {
-         long preDrainOverrun = Util.getNanos() - preDrainStarted - preDrainHeadroom;
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase(
-            "wait.preDrainOverrun", preDrainOverrun / TimeUtil.NANOSECONDS_PER_MILLISECOND);
-      }
       this.waitingForNextTick = true;
 
       try {
-         long managedStarted = eaglerPerf ? Util.getNanos() : 0L;
-         long managedHeadroom = eaglerPerf ? Math.max(0L, this.nextTickTimeNanos - managedStarted) : 0L;
          this.managedBlock(() -> !this.haveTime());
-         if (eaglerPerf) {
-            long managedOverrun = Util.getNanos() - managedStarted - managedHeadroom;
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase(
-               "wait.managedOverrun", managedOverrun / TimeUtil.NANOSECONDS_PER_MILLISECOND);
-         }
       } finally {
          this.waitingForNextTick = false;
       }
@@ -982,41 +856,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       boolean shouldLogTime = this.isTickTimeLoggingEnabled();
       long waitStart = shouldLogTime ? Util.getNanos() : 0L;
       long waitNanos = this.waitingForNextTick ? this.nextTickTimeNanos - Util.getNanos() : 100000L;
-      boolean eaglerPerf = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled();
-      long eaglerWaitStarted = eaglerPerf ? Util.getNanos() : 0L;
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-         && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-            != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP) {
-         // TeaVM's LockSupport path parks this green thread in its internal EventQueue,
-         // while hosted worldgen resumes through browser MessageChannel callbacks. Under
-         // continuous generation those callbacks can keep re-entering Wasm before the
-         // internal timer queue gets a turn, even after this tick's deadline has passed.
-         // Put only the server's 20 TPS wait on the browser timer queue. Worldgen keeps
-         // its cheap MessageChannel slices and performs a bounded browser-timer handoff
-         // only when this deadline is due, so we avoid both scheduler starvation and the
-         // thousands of clamped timers caused by timing every worldgen continuation.
-         if (this.waitingForNextTick) {
-            long waitMillis = Math.max(0L, (waitNanos + 999999L) / 1000000L);
-            net.lax1dude.eaglercraft.v1_8.sp.server.internal.ServerPlatformSingleplayer.tickContinue(
-               Math.min(waitMillis, 50L));
-         } else {
-            // managedBlock() also reaches this method while synchronously waiting for
-            // chunk/light futures. Those futures are completed by cooperative
-            // MessageChannel continuations, so putting each 100 us poll on the browser
-            // timer queue turns it into a clamped multi-millisecond wait on constrained
-            // browsers. Yield to the same FIFO continuation queue instead; only the
-            // actual 20 TPS idle sleep above needs timer ordering.
-            net.lax1dude.eaglercraft.v1_8.sp.server.internal.ServerPlatformSingleplayer.immediateContinue();
-         }
-      } else {
-         LockSupport.parkNanos("waiting for tasks", waitNanos);
-      }
-      if (eaglerPerf) {
-         long expectedNanos = Math.max(0L, Math.min(waitNanos, 50L * TimeUtil.NANOSECONDS_PER_MILLISECOND));
-         long waitOverrun = Util.getNanos() - eaglerWaitStarted - expectedNanos;
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase(
-            "wait.timerOverrun", waitOverrun / TimeUtil.NANOSECONDS_PER_MILLISECOND);
-      }
+      LockSupport.parkNanos("waiting for tasks", waitNanos);
       if (shouldLogTime) {
          this.idleTimeNanos = this.idleTimeNanos + (Util.getNanos() - waitStart);
       }
@@ -1038,29 +878,14 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    }
 
    private boolean pollTaskInternal() {
-      boolean eaglerPerf = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled();
-      long taskStarted = eaglerPerf ? Util.getNanos() : 0L;
       if (super.pollTask()) {
-         if (eaglerPerf) {
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase(
-               "wait.mainTask", (Util.getNanos() - taskStarted) / TimeUtil.NANOSECONDS_PER_MILLISECOND);
-         }
          return true;
       }
 
       if (this.tickRateManager.isSprinting() || this.shouldRunAllTasks() || this.haveTime()) {
          for (ServerLevel level : this.getAllLevels()) {
-            long chunkTaskStarted = eaglerPerf ? Util.getNanos() : 0L;
             if (level.getChunkSource().pollTask()) {
-               if (eaglerPerf) {
-                  net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase(
-                     "wait.chunkTask", (Util.getNanos() - chunkTaskStarted) / TimeUtil.NANOSECONDS_PER_MILLISECOND);
-               }
                return true;
-            }
-            if (eaglerPerf) {
-               net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase(
-                  "wait.chunkPollEmpty", (Util.getNanos() - chunkTaskStarted) / TimeUtil.NANOSECONDS_PER_MILLISECOND);
             }
          }
       }
@@ -1136,7 +961,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          }
       }
 
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickPhase("tickServer");
       this.tickCount++;
       this.tickRateManager.tick();
       this.tickChildren(haveTime);
@@ -1147,31 +971,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
       this.ticksUntilAutosave--;
       if (this.ticksUntilAutosave <= 0) {
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickPhase("autosave");
          this.autoSave();
       }
 
       ProfilerFiller profiler = Profiler.get();
       profiler.push("tallying");
       long tickTime = Util.getNanos() - nano;
-	  if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-			&& net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-				!= net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP) {
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerState.updateNextServerTickDeadline(
-			 this.nextTickTimeNanos - Util.getNanos());
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerState.recordServerTickMillis(
-			 tickTime / TimeUtil.NANOSECONDS_PER_MILLISECOND);
-		 if (net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()) {
-			net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTick(
-				tickTime / TimeUtil.NANOSECONDS_PER_MILLISECOND);
-		 }
-		}
-		// Completion mirrors the perfdebug-gated start below. The rolling TPS
-		// counters above remain hosted-web-only, but desktop perfdebug still
-		// needs a completed heartbeat tick.
-		if (net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()) {
-			net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickCompleted(this.tickCount);
-		}
       int tickIndex = this.tickCount % 100;
       this.aggregatedTickTimesNanos = this.aggregatedTickTimesNanos - this.tickTimesNanos[tickIndex];
       this.aggregatedTickTimesNanos += tickTime;
@@ -1185,17 +990,9 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       ProfilerFiller profiler = Profiler.get();
       profiler.push("tick");
       this.tickFrame.start();
-		// Keep the liveness bookends symmetric on every perfdebug target. The
-		// aggregate EaglerServerState/TPS report below is web-only, but the
-		// supervisor heartbeat is also used by desktop perfdebug runs.
-		if (net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()) {
-			net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickStarted(this.tickCount + 1);
-		}
       profiler.push("scheduledPacketProcessing");
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickPhase("packets");
       this.packetProcessor.processQueuedPackets();
       profiler.pop();
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickPhase("tickServer");
       this.tickServer(sprinting ? () -> false : this::haveTime);
       this.tickFrame.end();
       profiler.pop();
@@ -1239,11 +1036,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
    protected abstract SampleLogger getTickTimeLogger();
 
-	/** Eagler worker control-plane bridge for the client-side compact TPS display. */
-	public final SampleLogger getTickTimeLoggerForEagler() {
-		return this.getTickTimeLogger();
-	}
-
    public abstract boolean isTickTimeLoggingEnabled();
 
    private ServerStatus buildServerStatus() {
@@ -1253,7 +1045,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          Optional.of(players),
          Optional.of(ServerStatus.Version.current()),
          Optional.ofNullable(this.statusIcon),
-         this.enforceSecureProfile()
+         this.enforceSecureProfile(),
+         Optional.ofNullable(this.statusContactDetails())
       );
    }
 
@@ -1279,9 +1072,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
    protected void tickChildren(final BooleanSupplier haveTime) {
       ProfilerFiller profiler = Profiler.get();
-	  boolean eaglerPerfEnabled = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled();
-	  long eaglerPhaseStarted = eaglerPerfEnabled
-			? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
       this.getPlayerList().getPlayers().forEach(playerx -> playerx.connection.suspendFlushing());
       profiler.push("commandFunctions");
       this.getFunctions().tick();
@@ -1299,13 +1089,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       }
 
       profiler.push("levels");
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickPhase("levels");
       this.updateEffectiveRespawnData();
-	  long eaglerPreFinished = eaglerPerfEnabled
-			? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
-      if (net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()) {
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.beginChunkResidencyTick();
-      }
 
       for (ServerLevel level : this.getAllLevels()) {
          profiler.push(() -> level + " " + level.dimension().identifier());
@@ -1324,14 +1108,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       }
 
       profiler.popPush("connection");
-	  net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickPhase("connection");
-	  long eaglerLevelsFinished = eaglerPerfEnabled
-			? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
       this.tickConnection();
       profiler.popPush("players");
-	  net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickPhase("players");
-	  long eaglerConnectionFinished = eaglerPerfEnabled
-			? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
       this.playerList.tick();
       profiler.popPush("debugSubscribers");
       this.debugSubscribers.tick();
@@ -1347,27 +1125,14 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       }
 
       profiler.popPush("send chunks");
-	  net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverTickPhase("sendChunks");
-	  long eaglerPlayersFinished = eaglerPerfEnabled
-			? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
 
       for (ServerPlayer player : this.playerList.getPlayers()) {
          player.connection.chunkSender.sendNextChunks(player);
          player.connection.resumeFlushing();
       }
-	  long eaglerSendChunksFinished = eaglerPerfEnabled
-			? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
 
       profiler.pop();
       this.serverActivityMonitor.tick();
-	  if (eaglerPerfEnabled) {
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.serverPhases(
-				eaglerPreFinished - eaglerPhaseStarted,
-				eaglerLevelsFinished - eaglerPreFinished,
-				eaglerConnectionFinished - eaglerLevelsFinished,
-				eaglerPlayersFinished - eaglerConnectionFinished,
-				eaglerSendChunksFinished - eaglerPlayersFinished);
-	  }
    }
 
    private void updateEffectiveRespawnData() {
@@ -1445,7 +1210,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       systemReport.setDetail("Server Running", () -> Boolean.toString(this.running));
       if (this.playerList != null) {
          systemReport.setDetail(
-            "Player Count", () -> this.playerList.getPlayerCount() + " / " + this.playerList.getMaxPlayers() + "; " + this.playerList.getPlayers()
+            "All players",
+            () -> {
+               List<ServerPlayer> players = this.playerList.getPlayers();
+               return players.size()
+                  + " / "
+                  + this.playerList.getMaxPlayers()
+                  + "; "
+                  + players.stream().map(p -> p.debugInfo(true)).collect(Collectors.joining(", "));
+            }
          );
       }
 
@@ -1473,11 +1246,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
    @Override
    public void sendSystemMessage(final Component message) {
-      LOGGER.info(message.getString());
+      LOGGER.info("System chat: {}", message.getString());
    }
 
-   public KeyPair getKeyPair() {
-      return Objects.requireNonNull(this.keyPair);
+   public SessionKeyExchange.ServerSideFactory connectionPeerFactory() {
+      return this.connectionPeerFactory;
    }
 
    public int getPort() {
@@ -1498,20 +1271,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
    public boolean isSingleplayer() {
       return this.singleplayerProfile != null;
-   }
-
-   protected void initializeKeyPair() {
-      try {
-         this.keyPair = Crypt.generateKeyPair();
-      } catch (CryptException e) {
-         if (net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-               != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP) {
-            // The browser's local server connection does not use RSA.
-            this.keyPair = null;
-         } else {
-            throw new IllegalStateException("Failed to generate key pair", e);
-         }
-      }
    }
 
    public void setDifficulty(final Difficulty difficulty, final boolean ignoreLock) {
@@ -1643,7 +1402,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       return this.isReady;
    }
 
-   public boolean publishServer(final MinecraftServer.MultiplayerScope scope, final @Nullable GameType gameMode, final boolean allowCommands, final int port) {
+   public boolean publishServer(final MinecraftServer.MultiplayerScope scope, final boolean allowCommands, final int port) {
       return false;
    }
 
@@ -1660,6 +1419,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    }
 
    public boolean repliesToStatus() {
+      return true;
+   }
+
+   public boolean enableLegacyStatus() {
       return true;
    }
 
@@ -1722,6 +1485,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       return false;
    }
 
+   public @Nullable String statusContactDetails() {
+      return null;
+   }
+
    public long getNextTickTime() {
       return this.nextTickTimeNanos;
    }
@@ -1740,7 +1507,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
    public CompletableFuture<Void> reloadResources(final Collection<String> packsToEnable) {
       CompletableFuture<Void> result = CompletableFuture.<ImmutableList>supplyAsync(
-            () -> packsToEnable.stream().map(this.packRepository::getPack).filter(Objects::nonNull).map(Pack::open).collect(ImmutableList.toImmutableList()),
+            () -> packsToEnable.stream()
+               .map(this.packRepository::getPack)
+               .filter(Objects::nonNull)
+               .flatMap(Pack::open)
+               .collect(ImmutableList.toImmutableList()),
             this
          )
          .thenCompose(
@@ -1777,7 +1548,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
             this.getPlayerList().reloadResources();
             this.functionManager.replaceLibrary(this.resources.managers.getFunctionLibrary());
             this.structureTemplateManager.onResourceManagerReload(this.resources.resourceManager);
-            this.fuelValues = FuelValues.vanillaBurnTimes(this.registries.compositeAccess(), this.worldData.enabledFeatures());
          }, this);
       if (this.isSameThread()) {
          this.managedBlock(result::isDone);
@@ -1797,7 +1567,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          return configureRepositoryWithSelection(packRepository, List.of("vanilla"), forcedFeatures, false);
       }
 
-      Set<String> selected = Sets.newLinkedHashSet();
+      Set<String> selected = new LinkedHashSet<>();
 
       for (String id : dataPackConfig.getEnabled()) {
          if (packRepository.isAvailable(id)) {
@@ -1895,7 +1665,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          PlayerList playerList = this.getPlayerList();
          UserWhiteList whiteList = playerList.getWhiteList();
 
-         for (ServerPlayer player : Lists.newArrayList(playerList.getPlayers())) {
+         for (ServerPlayer player : List.copyOf(playerList.getPlayers())) {
             if (!whiteList.isWhiteListed(player.nameAndId())) {
                player.connection.disconnect(Component.translatable("multiplayer.disconnect.not_whitelisted"));
             }
@@ -1911,18 +1681,14 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       return this.resources.managers.getCommands();
    }
 
-   public CommandSourceStack createCommandSourceStack() {
+   public @Nullable CommandSourceStack createCommandSourceStack() {
       ServerLevel level = this.findRespawnDimension();
+      return level == null ? null : this.createCommandSourceStack(level);
+   }
+
+   public CommandSourceStack createCommandSourceStack(final ServerLevel level) {
       return new CommandSourceStack(
-         this,
-         Vec3.atLowerCornerOf(this.getRespawnData().pos()),
-         Vec2.ZERO,
-         level,
-         LevelBasedPermissionSet.OWNER,
-         "Server",
-         Component.literal("Server"),
-         this,
-         null
+         this, Vec3.atLowerCornerOf(level.getRespawnData().pos()), Vec2.ZERO, level, LevelBasedPermissionSet.OWNER, SERVER_COMMAND_SENDER_NAME, this
       );
    }
 
@@ -2048,15 +1814,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    public LevelBasedPermissionSet getProfilePermissions(final NameAndId nameAndId) {
       if (this.getPlayerList().isOp(nameAndId)) {
          ServerOpListEntry opListEntry = this.getPlayerList().getOps().get(nameAndId);
-         if (opListEntry != null) {
-            return opListEntry.permissions();
-         } else if (this.isSingleplayerOwner(nameAndId)) {
-            return LevelBasedPermissionSet.OWNER;
-         } else if (this.isSingleplayer()) {
-            return this.getPlayerList().isAllowCommandsForAllPlayers() ? LevelBasedPermissionSet.OWNER : LevelBasedPermissionSet.ALL;
-         } else {
-            return this.operatorUserPermissions();
-         }
+         return opListEntry != null ? opListEntry.permissions() : this.operatorUserPermissions();
       } else {
          return LevelBasedPermissionSet.ALL;
       }
@@ -2100,7 +1858,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
    private void dumpGameRules(final Path path) throws IOException {
       try (Writer output = Files.newBufferedWriter(path)) {
-         final List<String> entries = Lists.newArrayList();
+         final List<String> entries = new ArrayList<>();
          final GameRules gameRules = this.getGameRules();
          gameRules.visitGameRuleTypes(new GameRuleTypeVisitor() {
             @Override
@@ -2143,7 +1901,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       try (Writer output = Files.newBufferedWriter(path)) {
          List<NativeModuleLister.NativeModuleInfo> modules;
          try {
-            modules = Lists.newArrayList(NativeModuleLister.listModules());
+            modules = new ArrayList<>(NativeModuleLister.listModules());
          } catch (Throwable t) {
             LOGGER.warn("Failed to list native modules", t);
             return;
@@ -2175,8 +1933,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       }
 
       this.metricsRecorder.startTick();
-      ProfilerFiller profiler = SingleTickProfiler.decorateFiller(this.metricsRecorder.getProfiler(), SingleTickProfiler.createTickProfiler("Server"));
-      return this.eaglerBoundedTickProfiler == null ? profiler : ProfilerFiller.combine(profiler, this.eaglerBoundedTickProfiler);
+      return SingleTickProfiler.decorateFiller(this.metricsRecorder.getProfiler(), SingleTickProfiler.createTickProfiler("Server"));
    }
 
    protected void endMetricsRecordingTick() {
@@ -2212,16 +1969,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       return this.storageSource.getLevelPath(resource);
    }
 
-   // Eagler: level folder id for the VFS-backed storage bridges (hosted mode)
-   public String eaglerLevelId() {
-      return this.storageSource.getLevelId();
-   }
-
    public boolean forceSynchronousWrites() {
       return true;
    }
 
-   public StructureTemplateManager getStructureManager() {
+   public StructureTemplateManager getStructureTemplateManager() {
       return this.structureTemplateManager;
    }
 
@@ -2253,6 +2005,13 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       return null;
    }
 
+   public boolean forceGameMode() {
+      return false;
+   }
+
+   public void setForceGameMode(final boolean forceGameMode) {
+   }
+
    public ResourceManager getResourceManager() {
       return this.resources.resourceManager;
    }
@@ -2276,9 +2035,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
       ProfileResults results = this.debugCommandProfiler.stop(Util.getNanos(), this.tickCount);
       this.debugCommandProfiler = null;
-      if (this.eaglerBoundedTickProfiler != null) {
-         this.eaglerBoundedTickProfiler.requestStop(net.lax1dude.eaglercraft.v1_8.sp.server.EaglerBoundedTickProfiler.Stop.COMMAND);
-      }
       return results;
    }
 
@@ -2385,6 +2141,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
       return false;
    }
 
+   @Override
+   public boolean acceptsConnection(final Connection connection, final ServerConnectionDetails details) {
+      return true;
+   }
+
    private void storeChunkIoError(final CrashReport report, final ChunkPos pos, final RegionStorageInfo storageInfo) {
       Util.ioPool().execute(() -> {
          try {
@@ -2440,14 +2201,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
    public void reportPacketHandlingException(final Throwable throwable, final PacketType<?> packetType) {
       this.suppressedExceptions.addEntry("packet/" + packetType, throwable);
-   }
-
-   public PotionBrewing potionBrewing() {
-      return this.potionBrewing;
-   }
-
-   public FuelValues fuelValues() {
-      return this.fuelValues;
    }
 
    public ServerLinks serverLinks() {

@@ -1,18 +1,16 @@
 package net.minecraft.client.renderer.texture;
 
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.platform.Transparency;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import java.nio.ByteBuffer;
-import net.minecraft.client.renderer.SpriteCoordinateExpander;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 
-public class TextureAtlasSprite implements AutoCloseable {
+public class TextureAtlasSprite implements UvMapping, AutoCloseable {
    private final Identifier atlasLocation;
    private final SpriteContents contents;
    private final int x;
@@ -88,6 +86,7 @@ public class TextureAtlasSprite implements AutoCloseable {
       return this.contents != null ? this.contents.transparency() : Transparency.TRANSLUCENT;
    }
 
+   @Override
    public float getU(final float offset) {
       float diff = this.u1 - this.u0;
       return this.u0 + diff * offset;
@@ -101,6 +100,7 @@ public class TextureAtlasSprite implements AutoCloseable {
       return this.v1;
    }
 
+   @Override
    public float getV(final float offset) {
       float diff = this.v1 - this.v0;
       return this.v0 + diff * offset;
@@ -117,10 +117,6 @@ public class TextureAtlasSprite implements AutoCloseable {
 
    public void uploadFirstFrame(final GpuTexture destination, final int level) {
       this.contents.uploadFirstFrame(destination, level);
-   }
-
-   public VertexConsumer wrap(final VertexConsumer buffer) {
-      return new SpriteCoordinateExpander(buffer, this);
    }
 
    public boolean isAnimated() {

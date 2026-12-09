@@ -1,13 +1,12 @@
 package net.minecraft.util.filefix.fixes;
 
-import com.google.common.collect.Maps;
 import com.mojang.datafixers.schemas.Schema;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.OptionalDynamic;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongArrayList;
-import it.unimi.dsi.fastutil.longs.LongList;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -18,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -46,7 +46,7 @@ import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 public class LegacyStructureFileFix extends FileFix {
    public static final int STRUCTURE_RANGE = 8;
    public static final List<String> OVERWORLD_LEGACY_STRUCTURES = List.of("Monument", "Stronghold", "Mineshaft", "Temple", "Mansion");
-   public static final Map<String, String> LEGACY_TO_CURRENT_MAP = Util.make(Maps.newHashMap(), map -> {
+   public static final Map<String, String> LEGACY_TO_CURRENT_MAP = Util.make(new HashMap<>(), map -> {
       map.put("Iglu", "Igloo");
       map.put("TeDP", "Desert_Pyramid");
       map.put("TeJP", "Jungle_Pyramid");
@@ -71,11 +71,13 @@ public class LegacyStructureFileFix extends FileFix {
                .toList();
             RegionStorageInfo overworldInfo = new RegionStorageInfo("overworld", OVERWORLD_KEY, "chunk");
             List<FileAccess<SavedDataNbt>> netherStructureData = NETHER_LEGACY_STRUCTURES.stream()
-               .map(structureId -> getLegacyStructureData(files, structureId))
+               .flatMap(
+                  structureId -> Stream.of(getLegacyStructureData(files, structureId), getLegacyStructureData(files, FileRelation.OLD_NETHER, structureId))
+               )
                .toList();
             RegionStorageInfo netherInfo = new RegionStorageInfo("the_nether", NETHER_KEY, "chunk");
             List<FileAccess<SavedDataNbt>> endStructureData = END_LEGACY_STRUCTURES.stream()
-               .map(structureId -> getLegacyStructureData(files, structureId))
+               .flatMap(structureId -> Stream.of(getLegacyStructureData(files, structureId), getLegacyStructureData(files, FileRelation.OLD_END, structureId)))
                .toList();
             RegionStorageInfo endInfo = new RegionStorageInfo("the_end", END_KEY, "chunk");
             FileAccess<LevelDat> levelDat = files.getFileAccess(FileResourceTypes.LEVEL_DAT, FileRelation.ORIGIN.forFile("level.dat"));
@@ -151,9 +153,13 @@ public class LegacyStructureFileFix extends FileFix {
    }
 
    private static FileAccess<SavedDataNbt> getLegacyStructureData(final FileAccessProvider files, final String structureId) {
+      return getLegacyStructureData(files, FileRelation.OLD_OVERWORLD, structureId);
+   }
+
+   private static FileAccess<SavedDataNbt> getLegacyStructureData(final FileAccessProvider files, final FileRelation dimension, final String structureId) {
       return files.getFileAccess(
          FileResourceTypes.savedData(References.SAVED_DATA_STRUCTURE_FEATURE_INDICES, CompressedNbt.MissingSeverity.MINOR),
-         FileRelation.DATA.forFile(structureId + ".dat")
+         dimension.resolve(FileRelation.DATA).forFile(structureId + ".dat")
       );
    }
 
@@ -167,7 +173,7 @@ public class LegacyStructureFileFix extends FileFix {
          long pos = ChunkPos.pack(value.get("ChunkX").asInt(0), value.get("ChunkZ").asInt(0));
          List<Dynamic<Tag>> childList = value.get("Children").asList(Function.identity());
          if (!childList.isEmpty()) {
-            Optional<String> id = ((Dynamic)childList.getFirst()).get("id").asString().result().map(LEGACY_TO_CURRENT_MAP::get);
+            Optional<String> id = childList.getFirst().get("id").asString().result().map(LEGACY_TO_CURRENT_MAP::get);
             if (id.isPresent()) {
                value = value.set("id", value.createString(id.get()));
             }
@@ -276,7 +282,7 @@ public class LegacyStructureFileFix extends FileFix {
       }
    }
 
-   public record LegacyStructureData(Map<String, Dynamic<?>> starts, Map<String, LongList> indexes) {
+   public record LegacyStructureData(Map<String, Dynamic<?>> starts, Map<String, LongSet> indexes) {
       public LegacyStructureData() {
          this(new HashMap<>(), new HashMap<>());
       }
@@ -286,7 +292,7 @@ public class LegacyStructureFileFix extends FileFix {
       }
 
       public void addIndex(final String id, final long sourcePos) {
-         this.indexes.computeIfAbsent(id, l -> new LongArrayList()).add(sourcePos);
+         this.indexes.computeIfAbsent(id, l -> new LongLinkedOpenHashSet()).add(sourcePos);
       }
    }
 }

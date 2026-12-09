@@ -56,16 +56,16 @@ public class BlockModelLighter {
       int light3 = this.cache.getLightCoords(state3, level, pos);
       float shade3 = this.cache.getShadeBrightness(state3, level, pos);
       BlockState corner0 = level.getBlockState(pos.setWithOffset(basePosition, info.corners[0]).move(direction));
-      boolean translucent0 = !corner0.isViewBlocking(level, pos) || corner0.getLightDampening() == 0;
+      boolean lightPermeable0 = corner0.isLightPermeable();
       BlockState corner1 = level.getBlockState(pos.setWithOffset(basePosition, info.corners[1]).move(direction));
-      boolean translucent1 = !corner1.isViewBlocking(level, pos) || corner1.getLightDampening() == 0;
+      boolean lightPermeable1 = corner1.isLightPermeable();
       BlockState corner2 = level.getBlockState(pos.setWithOffset(basePosition, info.corners[2]).move(direction));
-      boolean translucent2 = !corner2.isViewBlocking(level, pos) || corner2.getLightDampening() == 0;
+      boolean lightPermeable2 = corner2.isLightPermeable();
       BlockState corner3 = level.getBlockState(pos.setWithOffset(basePosition, info.corners[3]).move(direction));
-      boolean translucent3 = !corner3.isViewBlocking(level, pos) || corner3.getLightDampening() == 0;
+      boolean lightPermeable3 = corner3.isLightPermeable();
       float shadeCorner02;
       int lightCorner02;
-      if (!translucent2 && !translucent0) {
+      if (!lightPermeable2 && !lightPermeable0) {
          shadeCorner02 = shade0;
          lightCorner02 = light0;
       } else {
@@ -77,7 +77,7 @@ public class BlockModelLighter {
 
       float shadeCorner03;
       int lightCorner03;
-      if (!translucent3 && !translucent0) {
+      if (!lightPermeable3 && !lightPermeable0) {
          shadeCorner03 = shade0;
          lightCorner03 = light0;
       } else {
@@ -89,7 +89,7 @@ public class BlockModelLighter {
 
       float shadeCorner12;
       int lightCorner12;
-      if (!translucent2 && !translucent1) {
+      if (!lightPermeable2 && !lightPermeable1) {
          shadeCorner12 = shade0;
          lightCorner12 = light0;
       } else {
@@ -101,7 +101,7 @@ public class BlockModelLighter {
 
       float shadeCorner13;
       int lightCorner13;
-      if (!translucent3 && !translucent1) {
+      if (!lightPermeable3 && !lightPermeable1) {
          shadeCorner13 = shade0;
          lightCorner13 = light0;
       } else {
@@ -143,21 +143,29 @@ public class BlockModelLighter {
          float vert3weight23 = this.faceShape[info.vert3Weights[2].index] * this.faceShape[info.vert3Weights[3].index];
          float vert3weight45 = this.faceShape[info.vert3Weights[4].index] * this.faceShape[info.vert3Weights[5].index];
          float vert3weight67 = this.faceShape[info.vert3Weights[6].index] * this.faceShape[info.vert3Weights[7].index];
-         outputInstance.setColor(
+         outputInstance.setBrightness(
             remap.vert0,
-            ARGB.gray(Math.clamp(tempShade1 * vert0weight01 + tempShade2 * vert0weight23 + tempShade3 * vert0weight45 + tempShade4 * vert0weight67, 0.0F, 1.0F))
+            (short)ARGB.as8BitChannel(
+               Math.clamp(tempShade1 * vert0weight01 + tempShade2 * vert0weight23 + tempShade3 * vert0weight45 + tempShade4 * vert0weight67, 0.0F, 1.0F)
+            )
          );
-         outputInstance.setColor(
+         outputInstance.setBrightness(
             remap.vert1,
-            ARGB.gray(Math.clamp(tempShade1 * vert1weight01 + tempShade2 * vert1weight23 + tempShade3 * vert1weight45 + tempShade4 * vert1weight67, 0.0F, 1.0F))
+            (short)ARGB.as8BitChannel(
+               Math.clamp(tempShade1 * vert1weight01 + tempShade2 * vert1weight23 + tempShade3 * vert1weight45 + tempShade4 * vert1weight67, 0.0F, 1.0F)
+            )
          );
-         outputInstance.setColor(
+         outputInstance.setBrightness(
             remap.vert2,
-            ARGB.gray(Math.clamp(tempShade1 * vert2weight01 + tempShade2 * vert2weight23 + tempShade3 * vert2weight45 + tempShade4 * vert2weight67, 0.0F, 1.0F))
+            (short)ARGB.as8BitChannel(
+               Math.clamp(tempShade1 * vert2weight01 + tempShade2 * vert2weight23 + tempShade3 * vert2weight45 + tempShade4 * vert2weight67, 0.0F, 1.0F)
+            )
          );
-         outputInstance.setColor(
+         outputInstance.setBrightness(
             remap.vert3,
-            ARGB.gray(Math.clamp(tempShade1 * vert3weight01 + tempShade2 * vert3weight23 + tempShade3 * vert3weight45 + tempShade4 * vert3weight67, 0.0F, 1.0F))
+            (short)ARGB.as8BitChannel(
+               Math.clamp(tempShade1 * vert3weight01 + tempShade2 * vert3weight23 + tempShade3 * vert3weight45 + tempShade4 * vert3weight67, 0.0F, 1.0F)
+            )
          );
          int _tc1 = LightCoordsUtil.smoothBlend(light3, light0, lightCorner03, lightCenter);
          int _tc2 = LightCoordsUtil.smoothBlend(light2, light0, lightCorner02, lightCenter);
@@ -184,14 +192,14 @@ public class BlockModelLighter {
          outputInstance.setLightCoords(remap.vert1, LightCoordsUtil.smoothBlend(light2, light0, lightCorner02, lightCenter));
          outputInstance.setLightCoords(remap.vert2, LightCoordsUtil.smoothBlend(light2, light1, lightCorner12, lightCenter));
          outputInstance.setLightCoords(remap.vert3, LightCoordsUtil.smoothBlend(light3, light1, lightCorner13, lightCenter));
-         outputInstance.setColor(remap.vert0, ARGB.gray(lightLevel1));
-         outputInstance.setColor(remap.vert1, ARGB.gray(lightLevel2));
-         outputInstance.setColor(remap.vert2, ARGB.gray(lightLevel3));
-         outputInstance.setColor(remap.vert3, ARGB.gray(lightLevel4));
+         outputInstance.setBrightness(remap.vert0, (short)ARGB.as8BitChannel(lightLevel1));
+         outputInstance.setBrightness(remap.vert1, (short)ARGB.as8BitChannel(lightLevel2));
+         outputInstance.setBrightness(remap.vert2, (short)ARGB.as8BitChannel(lightLevel3));
+         outputInstance.setBrightness(remap.vert3, (short)ARGB.as8BitChannel(lightLevel4));
       }
 
       CardinalLighting cardinalLighting = level.cardinalLighting();
-      outputInstance.scaleColor(quad.materialInfo().shade() ? cardinalLighting.byFace(direction) : cardinalLighting.up());
+      outputInstance.scaleBrightness(getDirectionalBrightness(cardinalLighting, quad, direction));
    }
 
    public void prepareQuadFlat(
@@ -211,8 +219,7 @@ public class BlockModelLighter {
       }
 
       CardinalLighting cardinalLighting = level.cardinalLighting();
-      float directionalBrightness = quad.materialInfo().shade() ? cardinalLighting.byFace(quad.direction()) : cardinalLighting.up();
-      outputInstance.setColor(ARGB.gray(directionalBrightness));
+      outputInstance.setBrightness((short)ARGB.as8BitChannel(getDirectionalBrightness(cardinalLighting, quad, quad.direction())));
    }
 
    private void prepareQuadShape(
@@ -270,6 +277,11 @@ public class BlockModelLighter {
          case WEST -> minX == maxX && (minX < 1.0E-4F || state.isCollisionShapeFullBlock(level, pos));
          case EAST -> minX == maxX && (maxX > 0.9999F || state.isCollisionShapeFullBlock(level, pos));
       };
+   }
+
+   private static float getDirectionalBrightness(final CardinalLighting cardinalLighting, final BakedQuad quad, final Direction actualDirection) {
+      Direction shadeDirectionOverride = quad.materialInfo().shadeDirectionOverride();
+      return shadeDirectionOverride != null ? cardinalLighting.byFace(shadeDirectionOverride) : cardinalLighting.byFace(actualDirection);
    }
 
    public static void enableCaching() {

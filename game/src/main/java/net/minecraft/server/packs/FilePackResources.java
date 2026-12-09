@@ -1,7 +1,6 @@
 package net.minecraft.server.packs;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Sets;
 import com.mojang.logging.LogUtils;
 import java.io.File;
 import java.io.IOException;
@@ -9,9 +8,11 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import net.minecraft.resources.Identifier;
@@ -21,7 +22,7 @@ import org.apache.commons.io.IOUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
-public class FilePackResources extends AbstractPackResources {
+public class FilePackResources extends AbstractPackMetadataResources implements PackResources {
    private static final Logger LOGGER = LogUtils.getLogger();
    private final FilePackResources.SharedZipFileAccess zipFileAccess;
    private final String prefix;
@@ -68,7 +69,7 @@ public class FilePackResources extends AbstractPackResources {
       }
 
       Enumeration<? extends ZipEntry> entries = zipFile.entries();
-      Set<String> namespaces = Sets.newHashSet();
+      Set<String> namespaces = new HashSet<>();
       String typePrefix = this.addPrefix(type.getDirectory() + "/");
 
       while (entries.hasMoreElements()) {
@@ -141,18 +142,18 @@ public class FilePackResources extends AbstractPackResources {
       }
 
       @Override
-      public PackResources openPrimary(final PackLocationInfo location) {
+      public PackMetadataResources openMetadata(final PackLocationInfo location) {
          FilePackResources.SharedZipFileAccess fileAccess = new FilePackResources.SharedZipFileAccess(this.content);
          return new FilePackResources(location, fileAccess, "");
       }
 
       @Override
-      public PackResources openFull(final PackLocationInfo location, final Pack.Metadata metadata) {
+      public Stream<PackResources> openResources(final PackLocationInfo location, final Pack.Metadata metadata) {
          FilePackResources.SharedZipFileAccess fileAccess = new FilePackResources.SharedZipFileAccess(this.content);
          PackResources primary = new FilePackResources(location, fileAccess, "");
          List<String> overlays = metadata.overlays();
          if (overlays.isEmpty()) {
-            return primary;
+            return Stream.of(primary);
          }
 
          List<PackResources> overlayResources = new ArrayList<>(overlays.size());
@@ -161,7 +162,7 @@ public class FilePackResources extends AbstractPackResources {
             overlayResources.add(new FilePackResources(location, fileAccess, overlay));
          }
 
-         return new CompositePackResources(primary, overlayResources);
+         return Stream.of(new OverlayedPackResources(primary, overlayResources));
       }
    }
 

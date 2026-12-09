@@ -42,7 +42,7 @@ public class SpawnEggItem extends Item {
    public InteractionResult useOn(final UseOnContext context) {
       Level level = context.getLevel();
       ItemStack itemStack = context.getItemInHand();
-      EntityType<?> type = getType(itemStack);
+      EntityType<?> type = TypedEntityData.getType(itemStack);
       if (type == null || !type.canSpawn(level)) {
          return InteractionResult.FAIL;
       } else if (!(level instanceof ServerLevel serverLevel)) {
@@ -59,7 +59,14 @@ public class SpawnEggItem extends Item {
 
                return InteractionResult.FAIL;
             } else {
-               spawnerHolder.setEntityId(type, level.getRandom());
+               Player player = context.getPlayer();
+               TypedEntityData<EntityType<?>> entityData = itemStack.get(DataComponents.ENTITY_DATA);
+               if (player != null && entityData != null && level.getServer().getPlayerList().isOp(player.nameAndId())) {
+                  spawnerHolder.setEntityData(entityData, level.getRandom());
+               } else {
+                  spawnerHolder.setEntityId(type, level.getRandom());
+               }
+
                level.sendBlockUpdated(pos, blockState, blockState, 3);
                level.gameEvent(context.getPlayer(), GameEvent.BLOCK_CHANGE, pos);
                itemStack.shrink(1);
@@ -104,7 +111,7 @@ public class SpawnEggItem extends Item {
          return InteractionResult.PASS;
       }
 
-      EntityType<?> type = getType(itemStack);
+      EntityType<?> type = TypedEntityData.getType(itemStack);
       if (type == null || !type.canSpawn(level)) {
          return InteractionResult.FAIL;
       }
@@ -131,16 +138,11 @@ public class SpawnEggItem extends Item {
    }
 
    public static boolean spawnsEntity(final ItemStack itemStack, final EntityType<?> type) {
-      return Objects.equals(getType(itemStack), type);
+      return Objects.equals(TypedEntityData.getType(itemStack), type);
    }
 
    public static Optional<Holder<Item>> byId(final EntityType<?> type) {
       return BuiltInRegistries.ITEM.componentLookup().findMatching(DataComponents.ENTITY_DATA, c -> c.type() == type).findAny();
-   }
-
-   public static @Nullable EntityType<?> getType(final ItemStack itemStack) {
-      TypedEntityData<EntityType<?>> entityData = itemStack.get(DataComponents.ENTITY_DATA);
-      return entityData != null ? entityData.type() : null;
    }
 
    public static Optional<Mob> spawnOffspringFromSpawnEgg(

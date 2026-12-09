@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.CommonComponents;
@@ -76,7 +77,7 @@ public class OptimizeWorldScreen extends Screen {
       final LevelStorageSource.LevelStorageAccess levelSource,
       final WorldData worldData,
       final boolean eraseCache,
-      final RegistryAccess registryAccess
+      final HolderLookup.Provider registryAccess
    ) {
       super(Component.translatable("optimizeWorld.title", worldData.getLevelSettings().levelName()));
       this.callback = callback;
@@ -116,8 +117,8 @@ public class OptimizeWorldScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       graphics.centeredText(this.font, this.title, this.width / 2, 20, -1);
       int x0 = this.width / 2 - 150;
       int x1 = this.width / 2 + 150;

@@ -5,10 +5,11 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
 public class DebugMemoryUntracker {
-   private static final @Nullable MethodHandle UNTRACK = GLX.make(() -> {
+   private static final @Nullable MethodHandle UNTRACK = Util.make(() -> {
       try {
          Lookup lookup = MethodHandles.lookup();
          Class<?> debugAllocator = Class.forName("org.lwjgl.system.MemoryManage$DebugAllocator");

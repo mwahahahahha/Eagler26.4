@@ -3,19 +3,20 @@ package net.minecraft.world.level.storage.loot.functions;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.StructureTags;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
+import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.saveddata.maps.MapDecorationType;
 import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
@@ -24,8 +25,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.minecraft.world.phys.Vec3;
 
-public class ExplorationMapFunction extends LootItemConditionalFunction {
-   public static final TagKey<Structure> DEFAULT_DESTINATION = StructureTags.ON_TREASURE_MAPS;
+public class ExplorationMapFunction extends LootItemConditionalFunction.ContextUser {
    public static final Holder<MapDecorationType> DEFAULT_DECORATION = MapDecorationTypes.WOODLAND_MANSION;
    public static final byte DEFAULT_ZOOM = 2;
    public static final int DEFAULT_SEARCH_RADIUS = 50;
@@ -34,7 +34,7 @@ public class ExplorationMapFunction extends LootItemConditionalFunction {
       i -> commonFields(i)
          .and(
             i.group(
-               TagKey.codec(Registries.STRUCTURE).optionalFieldOf("destination", DEFAULT_DESTINATION).forGetter(f -> f.destination),
+               RegistryCodecs.holderSet(Registries.STRUCTURE).fieldOf("destination").forGetter(f -> f.destination),
                MapDecorationType.CODEC.optionalFieldOf("decoration", DEFAULT_DECORATION).forGetter(f -> f.mapDecoration),
                Codec.BYTE.optionalFieldOf("zoom", (byte)2).forGetter(f -> f.zoom),
                Codec.INT.optionalFieldOf("search_radius", 50).forGetter(f -> f.searchRadius),
@@ -43,21 +43,21 @@ public class ExplorationMapFunction extends LootItemConditionalFunction {
          )
          .apply(i, ExplorationMapFunction::new)
    );
-   private final TagKey<Structure> destination;
+   private final HolderSet<Structure> destination;
    private final Holder<MapDecorationType> mapDecoration;
    private final byte zoom;
    private final int searchRadius;
    private final boolean skipKnownStructures;
 
    private ExplorationMapFunction(
-      final List<LootItemCondition> predicates,
-      final TagKey<Structure> destination,
+      final Optional<Holder<LootItemCondition>> condition,
+      final HolderSet<Structure> destination,
       final Holder<MapDecorationType> mapDecoration,
       final byte zoom,
       final int searchRadius,
       final boolean skipKnownStructures
    ) {
-      super(predicates);
+      super(condition);
       this.destination = destination;
       this.mapDecoration = mapDecoration;
       this.zoom = zoom;
@@ -71,50 +71,62 @@ public class ExplorationMapFunction extends LootItemConditionalFunction {
    }
 
    @Override
-   public Set<ContextKey<?>> getReferencedContextParams() {
+   public Set<ContextKey<?>> getRequiredParams() {
       return Set.of(LootContextParams.ORIGIN);
    }
 
    @Override
    public ItemStack run(final ItemStack itemStack, final LootContext context) {
-      if (!itemStack.is(Items.MAP)) {
+      if (itemStack.isEmpty()) {
          return itemStack;
       }
 
-      Vec3 lootPos = context.getOptionalParameter(LootContextParams.ORIGIN);
-      if (lootPos != null) {
-         ServerLevel level = context.getLevel();
-         BlockPos nearestMapStructure = level.findNearestMapStructure(
-            this.destination, BlockPos.containing(lootPos), this.searchRadius, this.skipKnownStructures
-         );
-         if (nearestMapStructure != null) {
-            ItemStack map = MapItem.create(level, nearestMapStructure.getX(), nearestMapStructure.getZ(), this.zoom, true, true);
-            MapItem.renderBiomePreviewMap(level, map);
-            MapItemSavedData.addTargetDecoration(map, nearestMapStructure, "+", this.mapDecoration);
-            return map;
-         }
+      Vec3 lootPos = context.getOptional(LootContextParams.ORIGIN);
+      if (lootPos == null) {
+         return itemStack;
       }
 
+      ServerLevel level = context.getLevel();
+      BlockPos lootBlockPos = BlockPos.containing(lootPos);
+      if (this.skipKnownStructures) {
+         this.claimStructureAt(level, lootBlockPos);
+      }
+
+      BlockPos nearestMapStructure = level.findNearestMapStructure(this.destination, lootBlockPos, this.searchRadius, this.skipKnownStructures);
+      if (nearestMapStructure == null) {
+         return itemStack;
+      }
+
+      MapItem.applyNewSavedData(level, itemStack, nearestMapStructure.getX(), nearestMapStructure.getZ(), this.zoom, true, true);
+      MapItem.renderBiomePreviewMap(level, itemStack);
+      MapItemSavedData.addTargetDecoration(itemStack, nearestMapStructure, "+", this.mapDecoration);
       return itemStack;
    }
 
-   public static ExplorationMapFunction.Builder makeExplorationMap() {
-      return new ExplorationMapFunction.Builder();
+   private void claimStructureAt(final ServerLevel level, final BlockPos pos) {
+      StructureManager structureManager = level.structureManager();
+      StructureStart start = structureManager.getStructureAt(pos, this.destination);
+      if (start != null && start.canBeReferenced()) {
+         structureManager.addReference(start);
+      }
+   }
+
+   public static ExplorationMapFunction.Builder makeExplorationMap(final HolderSet<Structure> destination) {
+      return new ExplorationMapFunction.Builder(destination);
    }
 
    public static class Builder extends LootItemConditionalFunction.Builder<ExplorationMapFunction.Builder> {
-      private TagKey<Structure> destination = ExplorationMapFunction.DEFAULT_DESTINATION;
+      private final HolderSet<Structure> destination;
       private Holder<MapDecorationType> mapDecoration = ExplorationMapFunction.DEFAULT_DECORATION;
       private byte zoom = 2;
       private int searchRadius = 50;
       private boolean skipKnownStructures = true;
 
-      protected ExplorationMapFunction.Builder getThis() {
-         return this;
+      public Builder(final HolderSet<Structure> destination) {
+         this.destination = destination;
       }
 
-      public ExplorationMapFunction.Builder setDestination(final TagKey<Structure> destination) {
-         this.destination = destination;
+      protected ExplorationMapFunction.Builder getThis() {
          return this;
       }
 
@@ -140,7 +152,7 @@ public class ExplorationMapFunction extends LootItemConditionalFunction {
 
       @Override
       public LootItemFunction build() {
-         return new ExplorationMapFunction(this.getConditions(), this.destination, this.mapDecoration, this.zoom, this.searchRadius, this.skipKnownStructures);
+         return new ExplorationMapFunction(this.getCondition(), this.destination, this.mapDecoration, this.zoom, this.searchRadius, this.skipKnownStructures);
       }
    }
 }

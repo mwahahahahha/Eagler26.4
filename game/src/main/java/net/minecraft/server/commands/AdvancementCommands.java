@@ -2,13 +2,13 @@ package net.minecraft.server.commands;
 
 import com.google.common.collect.Iterables;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
-import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import com.mojang.brigadier.exceptions.Dynamic3CommandExceptionType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -17,25 +17,34 @@ import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementNode;
 import net.minecraft.advancements.AdvancementProgress;
 import net.minecraft.advancements.AdvancementTree;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.ResourceKeyArgument;
+import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
 public class AdvancementCommands {
-   private static final DynamicCommandExceptionType ERROR_NO_ACTION_PERFORMED = new DynamicCommandExceptionType(msg -> (Component)msg);
    private static final Dynamic2CommandExceptionType ERROR_CRITERION_NOT_FOUND = new Dynamic2CommandExceptionType(
       (name, criterion) -> Component.translatableEscape("commands.advancement.criterionNotFound", name, criterion)
    );
 
+   private static SuggestionProvider<CommandSourceStack> suggestAdvancementCriteria() {
+      return SuggestionProviders.serverOnly(
+         (var0, context, builder) -> SuggestionContext.suggest(ResourceArgument.getAdvancement(context, "advancement").value().criteria().keySet(), builder)
+      );
+   }
+
    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
          (LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("advancement")
-                  .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
+                  .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
                .then(
                   Commands.literal("grant")
                      .then(
@@ -45,31 +54,25 @@ public class AdvancementCommands {
                                        .then(
                                           Commands.literal("only")
                                              .then(
-                                                ((RequiredArgumentBuilder)Commands.argument("advancement", ResourceKeyArgument.key(Registries.ADVANCEMENT))
+                                                ((RequiredArgumentBuilder)Commands.argument("advancement", ResourceArgument.resource(Registries.ADVANCEMENT))
                                                       .executes(
                                                          c -> perform(
                                                             (CommandSourceStack)c.getSource(),
                                                             EntityArgument.getPlayers(c, "targets"),
                                                             AdvancementCommands.Action.GRANT,
-                                                            getAdvancements(
-                                                               c, ResourceKeyArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.ONLY
-                                                            )
+                                                            getAdvancements(c, ResourceArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.ONLY)
                                                          )
                                                       ))
                                                    .then(
-                                                      Commands.argument("criterion", StringArgumentType.greedyString())
-                                                         .suggests(
-                                                            (c, p) -> SharedSuggestionProvider.suggest(
-                                                               ResourceKeyArgument.getAdvancement(c, "advancement").value().criteria().keySet(), p
-                                                            )
-                                                         )
+                                                      Commands.argument("criterion", StringArgument.greedyString())
+                                                         .suggests(suggestAdvancementCriteria())
                                                          .executes(
                                                             c -> performCriterion(
                                                                (CommandSourceStack)c.getSource(),
                                                                EntityArgument.getPlayers(c, "targets"),
                                                                AdvancementCommands.Action.GRANT,
-                                                               ResourceKeyArgument.getAdvancement(c, "advancement"),
-                                                               StringArgumentType.getString(c, "criterion")
+                                                               ResourceArgument.getAdvancement(c, "advancement"),
+                                                               StringArgument.getString(c, "criterion")
                                                             )
                                                          )
                                                    )
@@ -78,13 +81,13 @@ public class AdvancementCommands {
                                     .then(
                                        Commands.literal("from")
                                           .then(
-                                             Commands.argument("advancement", ResourceKeyArgument.key(Registries.ADVANCEMENT))
+                                             Commands.argument("advancement", ResourceArgument.resource(Registries.ADVANCEMENT))
                                                 .executes(
                                                    c -> perform(
                                                       (CommandSourceStack)c.getSource(),
                                                       EntityArgument.getPlayers(c, "targets"),
                                                       AdvancementCommands.Action.GRANT,
-                                                      getAdvancements(c, ResourceKeyArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.FROM)
+                                                      getAdvancements(c, ResourceArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.FROM)
                                                    )
                                                 )
                                           )
@@ -92,13 +95,13 @@ public class AdvancementCommands {
                                  .then(
                                     Commands.literal("until")
                                        .then(
-                                          Commands.argument("advancement", ResourceKeyArgument.key(Registries.ADVANCEMENT))
+                                          Commands.argument("advancement", ResourceArgument.resource(Registries.ADVANCEMENT))
                                              .executes(
                                                 c -> perform(
                                                    (CommandSourceStack)c.getSource(),
                                                    EntityArgument.getPlayers(c, "targets"),
                                                    AdvancementCommands.Action.GRANT,
-                                                   getAdvancements(c, ResourceKeyArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.UNTIL)
+                                                   getAdvancements(c, ResourceArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.UNTIL)
                                                 )
                                              )
                                        )
@@ -106,13 +109,13 @@ public class AdvancementCommands {
                               .then(
                                  Commands.literal("through")
                                     .then(
-                                       Commands.argument("advancement", ResourceKeyArgument.key(Registries.ADVANCEMENT))
+                                       Commands.argument("advancement", ResourceArgument.resource(Registries.ADVANCEMENT))
                                           .executes(
                                              c -> perform(
                                                 (CommandSourceStack)c.getSource(),
                                                 EntityArgument.getPlayers(c, "targets"),
                                                 AdvancementCommands.Action.GRANT,
-                                                getAdvancements(c, ResourceKeyArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.THROUGH)
+                                                getAdvancements(c, ResourceArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.THROUGH)
                                              )
                                           )
                                     )
@@ -140,29 +143,25 @@ public class AdvancementCommands {
                                     .then(
                                        Commands.literal("only")
                                           .then(
-                                             ((RequiredArgumentBuilder)Commands.argument("advancement", ResourceKeyArgument.key(Registries.ADVANCEMENT))
+                                             ((RequiredArgumentBuilder)Commands.argument("advancement", ResourceArgument.resource(Registries.ADVANCEMENT))
                                                    .executes(
                                                       c -> perform(
                                                          (CommandSourceStack)c.getSource(),
                                                          EntityArgument.getPlayers(c, "targets"),
                                                          AdvancementCommands.Action.REVOKE,
-                                                         getAdvancements(c, ResourceKeyArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.ONLY)
+                                                         getAdvancements(c, ResourceArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.ONLY)
                                                       )
                                                    ))
                                                 .then(
-                                                   Commands.argument("criterion", StringArgumentType.greedyString())
-                                                      .suggests(
-                                                         (c, p) -> SharedSuggestionProvider.suggest(
-                                                            ResourceKeyArgument.getAdvancement(c, "advancement").value().criteria().keySet(), p
-                                                         )
-                                                      )
+                                                   Commands.argument("criterion", StringArgument.greedyString())
+                                                      .suggests(suggestAdvancementCriteria())
                                                       .executes(
                                                          c -> performCriterion(
                                                             (CommandSourceStack)c.getSource(),
                                                             EntityArgument.getPlayers(c, "targets"),
                                                             AdvancementCommands.Action.REVOKE,
-                                                            ResourceKeyArgument.getAdvancement(c, "advancement"),
-                                                            StringArgumentType.getString(c, "criterion")
+                                                            ResourceArgument.getAdvancement(c, "advancement"),
+                                                            StringArgument.getString(c, "criterion")
                                                          )
                                                       )
                                                 )
@@ -171,13 +170,13 @@ public class AdvancementCommands {
                                  .then(
                                     Commands.literal("from")
                                        .then(
-                                          Commands.argument("advancement", ResourceKeyArgument.key(Registries.ADVANCEMENT))
+                                          Commands.argument("advancement", ResourceArgument.resource(Registries.ADVANCEMENT))
                                              .executes(
                                                 c -> perform(
                                                    (CommandSourceStack)c.getSource(),
                                                    EntityArgument.getPlayers(c, "targets"),
                                                    AdvancementCommands.Action.REVOKE,
-                                                   getAdvancements(c, ResourceKeyArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.FROM)
+                                                   getAdvancements(c, ResourceArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.FROM)
                                                 )
                                              )
                                        )
@@ -185,13 +184,13 @@ public class AdvancementCommands {
                               .then(
                                  Commands.literal("until")
                                     .then(
-                                       Commands.argument("advancement", ResourceKeyArgument.key(Registries.ADVANCEMENT))
+                                       Commands.argument("advancement", ResourceArgument.resource(Registries.ADVANCEMENT))
                                           .executes(
                                              c -> perform(
                                                 (CommandSourceStack)c.getSource(),
                                                 EntityArgument.getPlayers(c, "targets"),
                                                 AdvancementCommands.Action.REVOKE,
-                                                getAdvancements(c, ResourceKeyArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.UNTIL)
+                                                getAdvancements(c, ResourceArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.UNTIL)
                                              )
                                           )
                                     )
@@ -199,13 +198,13 @@ public class AdvancementCommands {
                            .then(
                               Commands.literal("through")
                                  .then(
-                                    Commands.argument("advancement", ResourceKeyArgument.key(Registries.ADVANCEMENT))
+                                    Commands.argument("advancement", ResourceArgument.resource(Registries.ADVANCEMENT))
                                        .executes(
                                           c -> perform(
                                              (CommandSourceStack)c.getSource(),
                                              EntityArgument.getPlayers(c, "targets"),
                                              AdvancementCommands.Action.REVOKE,
-                                             getAdvancements(c, ResourceKeyArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.THROUGH)
+                                             getAdvancements(c, ResourceArgument.getAdvancement(c, "advancement"), AdvancementCommands.Mode.THROUGH)
                                           )
                                        )
                                  )
@@ -242,69 +241,24 @@ public class AdvancementCommands {
       final Collection<AdvancementHolder> advancements,
       final boolean showAdvancements
    ) throws CommandSyntaxException {
-      int advancementCount = 0;
-      int playerCount = 0;
+      CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
 
       for (ServerPlayer player : players) {
-         int changedAdvancements = action.perform(player, advancements, showAdvancements);
-         if (changedAdvancements > 0) {
-            playerCount++;
-         }
-
-         advancementCount += changedAdvancements;
+         tracker.track(player, action.perform(player, advancements, showAdvancements));
       }
 
-      if (advancementCount == 0) {
-         if (advancements.size() == 1) {
-            Component advancementName = Advancement.name((AdvancementHolder)Iterables.getOnlyElement(advancements));
-            if (players.size() == 1) {
-               throw ERROR_NO_ACTION_PERFORMED.create(
-                  Component.translatable(
-                     action.getKey() + ".one.to.one.failure", advancementName, ((ServerPlayer)Iterables.getOnlyElement(players)).getDisplayName()
-                  )
-               );
-            } else {
-               throw ERROR_NO_ACTION_PERFORMED.create(Component.translatable(action.getKey() + ".one.to.many.failure", advancementName, players.size()));
-            }
-         } else if (players.size() == 1) {
-            throw ERROR_NO_ACTION_PERFORMED.create(
-               Component.translatable(
-                  action.getKey() + ".many.to.one.failure", advancements.size(), ((ServerPlayer)Iterables.getOnlyElement(players)).getDisplayName()
-               )
-            );
+      int advancementCount = advancements.size();
+      if (advancementCount == 1) {
+         AdvancementHolder advancementName = (AdvancementHolder)Iterables.getOnlyElement(advancements);
+         if (tracker.totalValue() == 0) {
+            throw (CommandSyntaxException)tracker.dispatch(CommandResponseTracker.ElementType.ANY, action.singleAdvancementsError, advancementName);
          } else {
-            throw ERROR_NO_ACTION_PERFORMED.create(Component.translatable(action.getKey() + ".many.to.many.failure", advancements.size(), players.size()));
+            return tracker.sendFeedback(source, true, CommandResponseTracker.ElementType.NON_ZERO, action.singleAdvancementSuccessResponse, advancementName);
          }
+      } else if (tracker.totalValue() == 0) {
+         throw (CommandSyntaxException)tracker.dispatch(CommandResponseTracker.ElementType.ANY, action.multipleAdvancementsError, advancementCount);
       } else {
-         if (advancements.size() == 1) {
-            Component advancementName = Advancement.name((AdvancementHolder)Iterables.getOnlyElement(advancements));
-            if (players.size() == 1) {
-               source.sendSuccess(
-                  () -> Component.translatable(
-                     action.getKey() + ".one.to.one.success", advancementName, ((ServerPlayer)Iterables.getOnlyElement(players)).getDisplayName()
-                  ),
-                  true
-               );
-            } else {
-               int finalPlayerCount = playerCount;
-               source.sendSuccess(() -> Component.translatable(action.getKey() + ".one.to.many.success", advancementName, finalPlayerCount), true);
-            }
-         } else {
-            int finalAdvancementCount = advancementCount;
-            if (players.size() == 1) {
-               source.sendSuccess(
-                  () -> Component.translatable(
-                     action.getKey() + ".many.to.one.success", finalAdvancementCount, ((ServerPlayer)Iterables.getOnlyElement(players)).getDisplayName()
-                  ),
-                  true
-               );
-            } else {
-               int finalPlayerCount = playerCount;
-               source.sendSuccess(() -> Component.translatable(action.getKey() + ".many.to.many.success", finalAdvancementCount, finalPlayerCount), true);
-            }
-         }
-
-         return advancementCount;
+         return tracker.sendFeedback(source, true, CommandResponseTracker.ElementType.NON_ZERO, action.multipleAdvancementsSuccessResponse, advancementCount);
       }
    }
 
@@ -312,61 +266,32 @@ public class AdvancementCommands {
       final CommandSourceStack source,
       final Collection<ServerPlayer> players,
       final AdvancementCommands.Action action,
-      final AdvancementHolder holder,
+      final Holder.Reference<Advancement> advancementHolder,
       final String criterion
    ) throws CommandSyntaxException {
-      int playerCount = 0;
-      Advancement advancement = holder.value();
+      AdvancementHolder holder = AdvancementHolder.wrap(advancementHolder);
+      Advancement advancement = advancementHolder.value();
       if (!advancement.criteria().containsKey(criterion)) {
          throw ERROR_CRITERION_NOT_FOUND.create(Advancement.name(holder), criterion);
       }
 
+      CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+
       for (ServerPlayer player : players) {
-         if (action.performCriterion(player, holder, criterion)) {
-            playerCount++;
-         }
+         tracker.track(player, action.performCriterion(player, holder, criterion));
       }
 
-      if (playerCount == 0) {
-         if (players.size() == 1) {
-            throw ERROR_NO_ACTION_PERFORMED.create(
-               Component.translatable(
-                  action.getKey() + ".criterion.to.one.failure",
-                  criterion,
-                  Advancement.name(holder),
-                  ((ServerPlayer)Iterables.getOnlyElement(players)).getDisplayName()
-               )
-            );
-         } else {
-            throw ERROR_NO_ACTION_PERFORMED.create(
-               Component.translatable(action.getKey() + ".criterion.to.many.failure", criterion, Advancement.name(holder), players.size())
-            );
-         }
+      if (tracker.totalValue() == 0) {
+         throw (CommandSyntaxException)tracker.dispatch(CommandResponseTracker.ElementType.ANY, action.criterionError, holder, criterion);
       } else {
-         if (players.size() == 1) {
-            source.sendSuccess(
-               () -> Component.translatable(
-                  action.getKey() + ".criterion.to.one.success",
-                  criterion,
-                  Advancement.name(holder),
-                  ((ServerPlayer)Iterables.getOnlyElement(players)).getDisplayName()
-               ),
-               true
-            );
-         } else {
-            int finalPlayerCount = playerCount;
-            source.sendSuccess(
-               () -> Component.translatable(action.getKey() + ".criterion.to.many.success", criterion, Advancement.name(holder), finalPlayerCount), true
-            );
-         }
-
-         return playerCount;
+         return tracker.sendFeedback(source, true, CommandResponseTracker.ElementType.NON_ZERO, action.criterionSuccessResponse, holder, criterion);
       }
    }
 
    private static List<AdvancementHolder> getAdvancements(
-      final CommandContext<CommandSourceStack> context, final AdvancementHolder target, final AdvancementCommands.Mode mode
+      final CommandContext<CommandSourceStack> context, final Holder.Reference<Advancement> advancementHolder, final AdvancementCommands.Mode mode
    ) {
+      AdvancementHolder target = AdvancementHolder.wrap(advancementHolder);
       AdvancementTree advancementTree = ((CommandSourceStack)context.getSource()).getServer().getAdvancements().tree();
       AdvancementNode targetNode = advancementTree.get(target);
       if (targetNode == null) {
@@ -437,10 +362,74 @@ public class AdvancementCommands {
          }
       };
 
-      private final String key;
+      public final CommandResponseTracker.MessagesWithArg<ServerPlayer, AdvancementHolder> singleAdvancementSuccessResponse;
+      public final CommandResponseTracker.DispatchWithArg<CommandSyntaxException, ServerPlayer, AdvancementHolder> singleAdvancementsError;
+      public final CommandResponseTracker.MessagesWithArg<ServerPlayer, Integer> multipleAdvancementsSuccessResponse;
+      public final CommandResponseTracker.DispatchWithArg<CommandSyntaxException, ServerPlayer, Integer> multipleAdvancementsError;
+      public final CommandResponseTracker.MessagesWithArgs<ServerPlayer, AdvancementHolder, String> criterionSuccessResponse;
+      public final CommandResponseTracker.DispatchWithArgs<CommandSyntaxException, ServerPlayer, AdvancementHolder, String> criterionError;
 
       Action(final String key) {
-         this.key = "commands.advancement." + key;
+         this.singleAdvancementSuccessResponse = CommandResponseTracker.messages(
+            (player, var2, advancement) -> Component.translatable(
+               "commands.advancement." + key + ".one.to.one.success", Advancement.name(advancement), player.getDisplayName()
+            ),
+            (playerCount, var2, advancement) -> Component.translatable(
+               "commands.advancement." + key + ".one.to.many.success", Advancement.name(advancement), playerCount
+            )
+         );
+         Dynamic2CommandExceptionType singleAdvancementSinglePlayerError = new Dynamic2CommandExceptionType(
+            (advancement, player) -> Component.translatableEscape("commands.advancement." + key + ".one.to.one.failure", advancement, player)
+         );
+         Dynamic2CommandExceptionType singleAdvancementMultiplePlayersError = new Dynamic2CommandExceptionType(
+            (advancement, playerCount) -> Component.translatableEscape("commands.advancement." + key + ".one.to.many.failure", advancement, playerCount)
+         );
+         this.singleAdvancementsError = new CommandResponseTracker.DispatchWithArg<>(
+            (player, var2, advancement) -> singleAdvancementSinglePlayerError.create(Advancement.name(advancement), player.getDisplayName()),
+            (playerCount, var2, advancement) -> singleAdvancementMultiplePlayersError.create(Advancement.name(advancement), playerCount)
+         );
+         this.multipleAdvancementsSuccessResponse = CommandResponseTracker.messages(
+            (player, var2, advancementCount) -> Component.translatable(
+               "commands.advancement." + key + ".many.to.one.success", advancementCount, player.getDisplayName()
+            ),
+            (playerCount, var2, advancementCount) -> Component.translatable(
+               "commands.advancement." + key + ".many.to.many.success", advancementCount, playerCount
+            )
+         );
+         Dynamic2CommandExceptionType multipleAdvancementSinglePlayerError = new Dynamic2CommandExceptionType(
+            (advancementCount, player) -> Component.translatableEscape("commands.advancement." + key + ".many.to.one.failure", advancementCount, player)
+         );
+         Dynamic2CommandExceptionType multipleAdvancementMultiplePlayersError = new Dynamic2CommandExceptionType(
+            (advancementCount, playerCount) -> Component.translatableEscape(
+               "commands.advancement." + key + ".many.to.many.failure", advancementCount, playerCount
+            )
+         );
+         this.multipleAdvancementsError = new CommandResponseTracker.DispatchWithArg<>(
+            (player, var2, advancementCount) -> multipleAdvancementSinglePlayerError.create(advancementCount, player.getDisplayName()),
+            (playerCount, var2, advancementCount) -> multipleAdvancementMultiplePlayersError.create(advancementCount, playerCount)
+         );
+         this.criterionSuccessResponse = CommandResponseTracker.messages(
+            (player, var2, advancement, criterion) -> Component.translatable(
+               "commands.advancement." + key + ".criterion.to.one.success", criterion, Advancement.name(advancement), player.getDisplayName()
+            ),
+            (playerCount, var2, advancement, criterion) -> Component.translatable(
+               "commands.advancement." + key + ".criterion.to.many.success", criterion, Advancement.name(advancement), playerCount
+            )
+         );
+         Dynamic3CommandExceptionType criterionSinglePlayerError = new Dynamic3CommandExceptionType(
+            (criterion, advancement, player) -> Component.translatableEscape(
+               "commands.advancement." + key + ".criterion.to.one.failure", criterion, advancement, player
+            )
+         );
+         Dynamic3CommandExceptionType criterionMultiplePlayersError = new Dynamic3CommandExceptionType(
+            (criterion, advancement, playerCount) -> Component.translatableEscape(
+               "commands.advancement." + key + ".criterion.to.many.failure", criterion, advancement, playerCount
+            )
+         );
+         this.criterionError = new CommandResponseTracker.DispatchWithArgs<>(
+            (player, var2, advancement, criterion) -> criterionSinglePlayerError.create(criterion, Advancement.name(advancement), player.getDisplayName()),
+            (playerCount, var2, advancement, criterion) -> criterionMultiplePlayersError.create(criterion, Advancement.name(advancement), playerCount)
+         );
       }
 
       public int perform(final ServerPlayer player, final Iterable<AdvancementHolder> advancements, final boolean showAdvancements) {
@@ -465,10 +454,6 @@ public class AdvancementCommands {
       protected abstract boolean perform(ServerPlayer player, AdvancementHolder advancement);
 
       protected abstract boolean performCriterion(ServerPlayer player, AdvancementHolder advancement, String criterion);
-
-      protected String getKey() {
-         return this.key;
-      }
    }
 
    private enum Mode {

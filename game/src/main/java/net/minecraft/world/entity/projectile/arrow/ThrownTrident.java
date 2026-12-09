@@ -9,7 +9,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -127,11 +126,8 @@ public class ThrownTrident extends AbstractArrow {
       }
 
       this.dealtDamage = true;
-      if (entity.hurtOrSimulate(damageSource, dmg)) {
-         if (entity.is(EntityTypes.ENDERMAN)) {
-            return;
-         }
-
+      boolean wasHurt = entity.hurtOrSimulate(damageSource, dmg);
+      if (wasHurt) {
          if (this.level() instanceof ServerLevel serverLevel) {
             EnchantmentHelper.doPostAttackEffectsWithItemSourceOnBreak(
                serverLevel, entity, damageSource, this.getWeaponItem(), weapon -> this.kill(serverLevel)
@@ -144,9 +140,10 @@ public class ThrownTrident extends AbstractArrow {
          }
       }
 
-      this.deflect(ProjectileDeflection.REVERSE, entity, this.owner, false);
-      this.setDeltaMovement(this.getDeltaMovement().multiply(0.02, 0.2, 0.02));
-      this.playSound(SoundEvents.TRIDENT_HIT, 1.0F, 1.0F);
+      if (entity.projectileReceivesSideEffectsOnHit(wasHurt)) {
+         this.playSound(SoundEvents.TRIDENT_HIT, 1.0F, 1.0F);
+         this.deflect(ProjectileDeflection.REVERSE, entity, this.owner, false, new Vec3(0.02, 0.2, 0.02));
+      }
    }
 
    @Override
@@ -206,7 +203,7 @@ public class ThrownTrident extends AbstractArrow {
 
    private byte getLoyaltyFromItem(final ItemStack tridentItem) {
       return this.level() instanceof ServerLevel serverLevel
-         ? (byte)Mth.clamp(EnchantmentHelper.getTridentReturnToOwnerAcceleration(serverLevel, tridentItem, this), 0, 127)
+         ? (byte)Math.clamp(EnchantmentHelper.getTridentReturnToOwnerAcceleration(serverLevel, tridentItem, this), 0, 127)
          : 0;
    }
 

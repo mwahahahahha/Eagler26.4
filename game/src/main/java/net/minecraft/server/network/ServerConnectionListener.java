@@ -1,13 +1,11 @@
 package net.minecraft.server.network;
 
-import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.mojang.logging.LogUtils;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelException;
 import io.netty.channel.ChannelFuture;
-import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelInitializer;
@@ -22,10 +20,13 @@ import io.netty.util.Timer;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.SocketAddress;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.CrashReport;
 import net.minecraft.ReportedException;
@@ -45,8 +46,9 @@ public class ServerConnectionListener {
    private final MinecraftServer server;
    public volatile boolean running;
    private volatile @Nullable UUID sessionId;
-   private final List<ChannelFuture> channels = Collections.synchronizedList(Lists.newArrayList());
-   private final List<Connection> connections = Collections.synchronizedList(Lists.newArrayList());
+   private final List<ChannelFuture> channels = Collections.synchronizedList(new ArrayList<>());
+   private final List<Connection> connections = Collections.synchronizedList(new ArrayList<>());
+   private final Queue<Connection> pendingConnections = new ConcurrentLinkedQueue<>();
 
    public ServerConnectionListener(final MinecraftServer server) {
       this.server = server;
@@ -68,16 +70,16 @@ public class ServerConnectionListener {
                               }
 
                               ChannelPipeline pipeline = channel.pipeline().addLast("timeout", new ReadTimeoutHandler(30));
-                              if (ServerConnectionListener.this.server.repliesToStatus()) {
-                                 pipeline.addLast("legacy_query", new LegacyQueryHandler(ServerConnectionListener.this.getServer()));
-                              }
-
-                              Connection.configureSerialization(pipeline, PacketFlow.SERVERBOUND, false, null);
                               int rateLimitPacketsPerSecond = ServerConnectionListener.this.server.getRateLimitPacketsPerSecond();
                               Connection connection = rateLimitPacketsPerSecond > 0
                                  ? new RateKickingConnection(rateLimitPacketsPerSecond)
                                  : new Connection(PacketFlow.SERVERBOUND);
-                              ServerConnectionListener.this.connections.add(connection);
+                              if (ServerConnectionListener.this.server.repliesToStatus() && ServerConnectionListener.this.server.enableLegacyStatus()) {
+                                 pipeline.addLast("legacy_query", new LegacyQueryHandler(ServerConnectionListener.this.getServer(), connection));
+                              }
+
+                              Connection.configureSerialization(pipeline, PacketFlow.SERVERBOUND, false, null);
+                              ServerConnectionListener.this.pendingConnections.add(connection);
                               connection.configurePacketHandler(pipeline);
                               connection.setListenerForServerboundHandshake(
                                  new ServerHandshakePacketListenerImpl(ServerConnectionListener.this.server, connection)
@@ -94,14 +96,9 @@ public class ServerConnectionListener {
    }
 
    public SocketAddress startMemoryChannel() {
-      // Eagler/TeaVM reflection hint (belt-and-suspenders with the teavm-compat addExclusions
-      // no-op donor): force retention of AbstractByteBufAllocator's method metadata so netty's
-      // ResourceLeakDetector.addExclusions(...,"toLeakAwareBuffer") in the allocator's static
-      // init can find it via getDeclaredMethods() instead of crashing the channel bind.
-      io.netty.buffer.AbstractByteBufAllocator.class.getDeclaredMethods();
       ChannelFuture newChannel;
       synchronized (this.channels) {
-         newChannel = ((ServerBootstrap)((ServerBootstrap)new ServerBootstrap().channelFactory((io.netty.channel.ChannelFactory<LocalServerChannel>) LocalServerChannel::new))
+         newChannel = ((ServerBootstrap)((ServerBootstrap)new ServerBootstrap().channel(EventLoopGroupHolder.local().serverChannelCls()))
                .childHandler(
                   new ChannelInitializer<Channel>() {
                      protected void initChannel(final Channel channel) {
@@ -125,64 +122,12 @@ public class ServerConnectionListener {
                )
                .group(EventLoopGroupHolder.local().eventLoopGroup())
                .localAddress(LocalAddress.ANY))
-            .bind();
-         awaitOrThrow(newChannel, "Memory channel bind");
+            .bind()
+            .syncUninterruptibly();
          this.channels.add(newChannel);
       }
 
       return newChannel.channel().localAddress();
-   }
-
-   public void acceptChannel(final Channel channel, final UUID profileId) {
-      channel.pipeline()
-         .addLast(
-            new ChannelHandler[]{
-               new ChannelInitializer<Channel>() {
-                  protected void initChannel(final Channel ch) {
-                     int rateLimitPacketsPerSecond = ServerConnectionListener.this.server.getRateLimitPacketsPerSecond();
-                     Connection connection = rateLimitPacketsPerSecond > 0
-                        ? new RateKickingConnection(rateLimitPacketsPerSecond)
-                        : new Connection(PacketFlow.SERVERBOUND);
-                     ChannelPipeline pipeline = ch.pipeline().addLast("timeout", new ReadTimeoutHandler(30));
-                     Connection.configureSerialization(pipeline, PacketFlow.SERVERBOUND, false, null);
-                     connection.configurePacketHandler(pipeline);
-                     connection.setListenerForServerboundHandshake(new ServerHandshakePacketListenerImpl(ServerConnectionListener.this.server, connection));
-                     connection.setIntendedProfileId(profileId);
-                     ServerConnectionListener.this.connections.add(connection);
-                  }
-               }
-            }
-         );
-      awaitOrThrow(EventLoopGroupHolder.local().eventLoopGroup().register(channel), "Memory channel register");
-   }
-
-   // Eagler: netty's ChannelFuture.syncUninterruptibly() rethrows a failed bind/register via
-   // DefaultPromise.rethrowIfFailed() -> Throwable.getSuppressed(), which crashes on TeaVM for
-   // runtime/JS-wrapped exceptions whose `suppressed` field bypassed the Throwable ctor init
-   // (masking the REAL cause). Await + report the cause safely instead (no getSuppressed touch).
-   private static ChannelFuture awaitOrThrow(final ChannelFuture future, final String what) {
-      future.awaitUninterruptibly();
-      if (!future.isSuccess()) {
-         Throwable cause = future.cause();
-         StringBuilder sb = new StringBuilder(what).append(" failed: ");
-         if (cause == null) {
-            sb.append("(no cause reported)");
-         } else {
-            sb.append(cause.getClass().getName());
-            String msg = cause.getMessage();
-            if (msg != null) {
-               sb.append(": ").append(msg);
-            }
-            try {
-               for (StackTraceElement el : cause.getStackTrace()) {
-                  sb.append("\n    at ").append(el);
-               }
-            } catch (Throwable ignored) {
-            }
-         }
-         throw new RuntimeException(sb.toString());
-      }
-      return future;
    }
 
    public void stop() {
@@ -218,6 +163,7 @@ public class ServerConnectionListener {
 
    public void tick() {
       synchronized (this.connections) {
+         this.addPendingConnections();
          Iterator<Connection> iterator = this.connections.iterator();
 
          while (iterator.hasNext()) {
@@ -255,6 +201,13 @@ public class ServerConnectionListener {
       return this.server;
    }
 
+   private void addPendingConnections() {
+      Connection connection;
+      while ((connection = this.pendingConnections.poll()) != null) {
+         this.connections.add(connection);
+      }
+   }
+
    public List<Connection> getConnections() {
       return this.connections;
    }
@@ -280,7 +233,7 @@ public class ServerConnectionListener {
       private static final Timer TIMER = new HashedWheelTimer(new ThreadFactoryBuilder().setNameFormat("Latency Simulator #%d").setDaemon(true).build());
       private final int delay;
       private final int jitter;
-      private final List<ServerConnectionListener.LatencySimulator.DelayedMessage> queuedMessages = Lists.newArrayList();
+      private final List<ServerConnectionListener.LatencySimulator.DelayedMessage> queuedMessages = new ArrayList<>();
 
       public LatencySimulator(final int delay, final int jitter) {
          this.delay = delay;

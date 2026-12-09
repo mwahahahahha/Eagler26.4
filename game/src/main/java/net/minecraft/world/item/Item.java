@@ -1,24 +1,28 @@
 package net.minecraft.world.item;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Maps;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.BlockTransformer;
 import net.minecraft.core.component.DataComponentInitializers;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.dispenser.DispenseBehavior;
+import net.minecraft.core.dispenser.DispenseBehaviorIds;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -36,6 +40,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.Difficulty;
@@ -45,7 +50,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EntityTypeIds;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
@@ -59,15 +64,21 @@ import net.minecraft.world.flag.FeatureFlag;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.food.VillagerFood;
 import net.minecraft.world.inventory.ClickAction;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.component.AttackRange;
+import net.minecraft.world.item.component.BlockTransformers;
+import net.minecraft.world.item.component.BrewingFuel;
+import net.minecraft.world.item.component.Compostable;
 import net.minecraft.world.item.component.Consumable;
 import net.minecraft.world.item.component.Consumables;
+import net.minecraft.world.item.component.CookingFuel;
 import net.minecraft.world.item.component.DamageResistant;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.KineticWeapon;
+import net.minecraft.world.item.component.MobVisibility;
 import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.component.Tool;
@@ -88,9 +99,13 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.DecoratedPotPattern;
+import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProviders;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -107,7 +122,7 @@ public class Item implements ItemLike, FeatureElement {
          : DataResult.success(item)
    );
    private static final Logger LOGGER = LogUtils.getLogger();
-   public static final Map<Block, Item> BY_BLOCK = Maps.newHashMap();
+   public static final Map<Block, Item> BY_BLOCK = new HashMap<>();
    public static final Identifier BASE_ATTACK_DAMAGE_ID = Identifier.withDefaultNamespace("base_attack_damage");
    public static final Identifier BASE_ATTACK_SPEED_ID = Identifier.withDefaultNamespace("base_attack_speed");
    public static final int DEFAULT_MAX_STACK_SIZE = 64;
@@ -133,14 +148,12 @@ public class Item implements ItemLike, FeatureElement {
    }
 
    public Item(final Item.Properties properties) {
-      this.descriptionId = properties.effectiveDescriptionId();
-      DataComponentInitializers.Initializer<Item> componentInitializer = properties.finalizeInitializer(
-         Component.translatable(this.descriptionId), properties.effectiveModel()
-      );
+      this.descriptionId = properties.descriptionId.get(properties.itemIdOrThrow());
+      DataComponentInitializers.Initializer<Item> componentInitializer = properties.finalizeInitializer();
       BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.add(properties.itemIdOrThrow(), componentInitializer);
       this.craftingRemainingItem = properties.craftingRemainingItem;
       this.requiredFeatures = properties.requiredFeatures;
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
+      if (DevUtil.IS_RUNNING_IN_IDE) {
          String className = this.getClass().getSimpleName();
          if (!className.endsWith("Item")) {
             LOGGER.error("Item classes should end with Item and {} doesn't.", className);
@@ -178,7 +191,9 @@ public class Item implements ItemLike, FeatureElement {
    }
 
    public InteractionResult useOn(final UseOnContext context) {
-      return InteractionResult.PASS;
+      ItemStack stack = context.getItemInHand();
+      Holder<BlockTransformer> blockTransformer = stack.get(DataComponents.BLOCK_TRANSFORMER);
+      return blockTransformer != null ? blockTransformer.value().transformBlock(context) : InteractionResult.PASS;
    }
 
    public float getDestroySpeed(final ItemStack itemStack, final BlockState state) {
@@ -221,7 +236,7 @@ public class Item implements ItemLike, FeatureElement {
    }
 
    public int getBarWidth(final ItemStack stack) {
-      return Mth.clamp(Math.round(13.0F - stack.getDamageValue() * 13.0F / stack.getMaxDamage()), 0, 13);
+      return Math.clamp(Math.round(13.0F - stack.getDamageValue() * 13.0F / stack.getMaxDamage()), 0, 13);
    }
 
    public int getBarColor(final ItemStack stack) {
@@ -349,7 +364,7 @@ public class Item implements ItemLike, FeatureElement {
 
    protected static BlockHitResult getPlayerPOVHitResult(final Level level, final Player player, final ClipContext.Fluid fluid) {
       Vec3 from = player.getEyePosition();
-      Vec3 to = from.add(player.calculateViewVector(player.getXRot(), player.getYRot()).scale(player.blockInteractionRange()));
+      Vec3 to = from.add(Player.calculateViewVector(player.getXRot(), player.getYRot()).scale(player.blockInteractionRange()));
       return level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, fluid, player));
    }
 
@@ -377,12 +392,17 @@ public class Item implements ItemLike, FeatureElement {
    public static class Properties {
       private static final DependantName<Item, String> BLOCK_DESCRIPTION_ID = id -> Util.makeDescriptionId("block", id.identifier());
       private static final DependantName<Item, String> ITEM_DESCRIPTION_ID = id -> Util.makeDescriptionId("item", id.identifier());
-      private DataComponentInitializers.Initializer<Item> componentInitializer = (builder, context, id) -> builder.addAll(DataComponents.COMMON_ITEM_COMPONENTS);
+      private DataComponentInitializers.Initializer<Item> componentInitializer = (builder, context, var2) -> initDefault(builder, context);
       private @Nullable ItemStackTemplate craftingRemainingItem;
       private FeatureFlagSet requiredFeatures = FeatureFlags.VANILLA_SET;
       private @Nullable ResourceKey<Item> id;
       private DependantName<Item, String> descriptionId = ITEM_DESCRIPTION_ID;
       private final DependantName<Item, Identifier> model = ResourceKey::identifier;
+
+      private static void initDefault(final DataComponentMap.Builder builder, final HolderLookup.Provider context) {
+         builder.addAll(DataComponents.COMMON_ITEM_COMPONENTS);
+         builder.set(DataComponents.DISPENSE_BEHAVIOR, context.getOrThrow(DispenseBehaviorIds.DEFAULT));
+      }
 
       public Item.Properties food(final FoodProperties foodProperties) {
          return this.food(foodProperties, Consumables.DEFAULT_FOOD);
@@ -390,6 +410,10 @@ public class Item implements ItemLike, FeatureElement {
 
       public Item.Properties food(final FoodProperties foodProperties, final Consumable consumable) {
          return this.component(DataComponents.FOOD, foodProperties).component(DataComponents.CONSUMABLE, consumable);
+      }
+
+      public Item.Properties villagerFood(final int nutrition) {
+         return this.component(DataComponents.VILLAGER_FOOD, new VillagerFood(nutrition));
       }
 
       public Item.Properties usingConvertsTo(final Item item) {
@@ -436,13 +460,16 @@ public class Item implements ItemLike, FeatureElement {
          return this.component(DataComponents.ENCHANTABLE, new Enchantable(value));
       }
 
+      public Item.Properties potPattern(final ResourceKey<DecoratedPotPattern> pattern) {
+         return this.delayedComponent(DataComponents.PROVIDES_POTTERY_PATTERN, context -> context.getOrThrow(pattern));
+      }
+
       public Item.Properties repairable(final Item repairItem) {
          return this.component(DataComponents.REPAIRABLE, new Repairable(HolderSet.direct(repairItem.builtInRegistryHolder())));
       }
 
       public Item.Properties repairable(final TagKey<Item> repairItems) {
-         HolderGetter<Item> registrationLookup = BuiltInRegistries.acquireBootstrapRegistrationLookup(BuiltInRegistries.ITEM);
-         return this.component(DataComponents.REPAIRABLE, new Repairable(registrationLookup.getOrThrow(repairItems)));
+         return this.delayedComponent(DataComponents.REPAIRABLE, context -> new Repairable(context.getOrThrow(repairItems)));
       }
 
       public Item.Properties equippable(final EquipmentSlot slot) {
@@ -468,15 +495,18 @@ public class Item implements ItemLike, FeatureElement {
       }
 
       public Item.Properties axe(final ToolMaterial material, final float attackDamageBaseline, final float attackSpeedBaseline) {
-         return this.tool(material, BlockTags.MINEABLE_WITH_AXE, attackDamageBaseline, attackSpeedBaseline, 5.0F);
+         return this.tool(material, BlockTags.MINEABLE_WITH_AXE, attackDamageBaseline, attackSpeedBaseline, 5.0F)
+            .delayedComponent(DataComponents.BLOCK_TRANSFORMER, context -> context.getOrThrow(BlockTransformers.AXE));
       }
 
       public Item.Properties hoe(final ToolMaterial material, final float attackDamageBaseline, final float attackSpeedBaseline) {
-         return this.tool(material, BlockTags.MINEABLE_WITH_HOE, attackDamageBaseline, attackSpeedBaseline, 0.0F);
+         return this.tool(material, BlockTags.MINEABLE_WITH_HOE, attackDamageBaseline, attackSpeedBaseline, 0.0F)
+            .delayedComponent(DataComponents.BLOCK_TRANSFORMER, context -> context.getOrThrow(BlockTransformers.HOE));
       }
 
       public Item.Properties shovel(final ToolMaterial material, final float attackDamageBaseline, final float attackSpeedBaseline) {
-         return this.tool(material, BlockTags.MINEABLE_WITH_SHOVEL, attackDamageBaseline, attackSpeedBaseline, 0.0F);
+         return this.tool(material, BlockTags.MINEABLE_WITH_SHOVEL, attackDamageBaseline, attackSpeedBaseline, 0.0F)
+            .delayedComponent(DataComponents.BLOCK_TRANSFORMER, context -> context.getOrThrow(BlockTransformers.SHOVEL));
       }
 
       public Item.Properties sword(final ToolMaterial material, final float attackDamageBaseline, final float attackSpeedBaseline) {
@@ -524,7 +554,7 @@ public class Item implements ItemLike, FeatureElement {
             )
             .component(DataComponents.ATTACK_RANGE, new AttackRange(2.0F, 4.5F, 2.0F, 6.5F, 0.125F, 0.5F))
             .component(DataComponents.MINIMUM_ATTACK_CHARGE, 1.0F)
-            .component(DataComponents.SWING_ANIMATION, new SwingAnimation(SwingAnimationType.STAB, (int)(attackDuration * 20.0F)))
+            .component(DataComponents.ATTACK_ANIMATION, new SwingAnimation(SwingAnimationType.STAB, (int)(attackDuration * 20.0F)))
             .attributes(
                ItemAttributeModifiers.builder()
                   .add(
@@ -543,7 +573,7 @@ public class Item implements ItemLike, FeatureElement {
             .component(DataComponents.WEAPON, new Weapon(1));
       }
 
-      public Item.Properties spawnEgg(final EntityType<?> type) {
+      public Item.Properties spawns(final EntityType<?> type) {
          return this.component(DataComponents.ENTITY_DATA, TypedEntityData.of(type, new CompoundTag())).requiredFeatures(type.requiredFeatures());
       }
 
@@ -552,6 +582,7 @@ public class Item implements ItemLike, FeatureElement {
             .attributes(material.createAttributes(type))
             .enchantable(material.enchantmentValue())
             .component(DataComponents.EQUIPPABLE, Equippable.builder(type.getSlot()).setEquipSound(material.equipSound()).setAsset(material.assetId()).build())
+            .dispensed(DispenseBehaviorIds.EQUIPMENT)
             .repairable(material.repairIngredient());
       }
 
@@ -559,57 +590,70 @@ public class Item implements ItemLike, FeatureElement {
          return this.durability(ArmorType.BODY.getDurability(material.durability()))
             .attributes(material.createAttributes(ArmorType.BODY))
             .repairable(material.repairIngredient())
-            .component(
+            .delayedComponent(
                DataComponents.EQUIPPABLE,
-               Equippable.builder(EquipmentSlot.BODY)
+               context -> Equippable.builder(EquipmentSlot.BODY)
                   .setEquipSound(material.equipSound())
                   .setAsset(material.assetId())
-                  .setAllowedEntities(HolderSet.direct(EntityTypes.WOLF.builtInRegistryHolder()))
+                  .setAllowedEntities(HolderSet.direct(context.getOrThrow(EntityTypeIds.WOLF)))
                   .setCanBeSheared(true)
-                  .setShearingSound(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.ARMOR_UNEQUIP_WOLF))
+                  .setShearingSound(SoundEvents.ARMOR_UNEQUIP_WOLF)
                   .build()
             )
+            .dispensed(DispenseBehaviorIds.EQUIPMENT)
             .component(DataComponents.BREAK_SOUND, SoundEvents.WOLF_ARMOR_BREAK)
             .stacksTo(1);
       }
 
       public Item.Properties horseArmor(final ArmorMaterial material) {
-         HolderGetter<EntityType<?>> entityGetter = BuiltInRegistries.acquireBootstrapRegistrationLookup(BuiltInRegistries.ENTITY_TYPE);
          return this.attributes(material.createAttributes(ArmorType.BODY))
-            .component(
+            .delayedComponent(
                DataComponents.EQUIPPABLE,
-               Equippable.builder(EquipmentSlot.BODY)
+               context -> Equippable.builder(EquipmentSlot.BODY)
                   .setEquipSound(SoundEvents.HORSE_ARMOR)
                   .setAsset(material.assetId())
-                  .setAllowedEntities(entityGetter.getOrThrow(EntityTypeTags.CAN_WEAR_HORSE_ARMOR))
+                  .setAllowedEntities(context.getOrThrow(EntityTypeTags.CAN_WEAR_HORSE_ARMOR))
                   .setDamageOnHurt(false)
                   .setCanBeSheared(true)
                   .setShearingSound(SoundEvents.HORSE_ARMOR_UNEQUIP)
                   .build()
             )
+            .dispensed(DispenseBehaviorIds.EQUIPMENT)
             .stacksTo(1);
       }
 
       public Item.Properties nautilusArmor(final ArmorMaterial material) {
-         HolderGetter<EntityType<?>> entityGetter = BuiltInRegistries.acquireBootstrapRegistrationLookup(BuiltInRegistries.ENTITY_TYPE);
          return this.attributes(material.createAttributes(ArmorType.BODY))
-            .component(
+            .delayedComponent(
                DataComponents.EQUIPPABLE,
-               Equippable.builder(EquipmentSlot.BODY)
+               context -> Equippable.builder(EquipmentSlot.BODY)
                   .setEquipSound(SoundEvents.ARMOR_EQUIP_NAUTILUS)
                   .setAsset(material.assetId())
-                  .setAllowedEntities(entityGetter.getOrThrow(EntityTypeTags.CAN_WEAR_NAUTILUS_ARMOR))
+                  .setAllowedEntities(context.getOrThrow(EntityTypeTags.CAN_WEAR_NAUTILUS_ARMOR))
                   .setDamageOnHurt(false)
                   .setEquipOnInteract(true)
                   .setCanBeSheared(true)
                   .setShearingSound(SoundEvents.ARMOR_UNEQUIP_NAUTILUS)
                   .build()
             )
+            .dispensed(DispenseBehaviorIds.EQUIPMENT)
             .stacksTo(1);
       }
 
       public Item.Properties trimMaterial(final ResourceKey<TrimMaterial> material) {
          return this.delayedHolderComponent(DataComponents.PROVIDES_TRIM_MATERIAL, material);
+      }
+
+      public Item.Properties signText() {
+         return this.component(DataComponents.SIGN_TEXT_BACK, SignText.EMPTY).component(DataComponents.SIGN_TEXT_FRONT, SignText.EMPTY);
+      }
+
+      public Item.Properties cookingFuel(final ResourceKey<ContextIntProvider> burnTime) {
+         return this.component(DataComponents.COOKING_FUEL, new CookingFuel(burnTime, ContextFloatProviders.COOKING_DEFAULT_SPEED_MULTIPLIER));
+      }
+
+      public Item.Properties brewingFuel(final ResourceKey<ContextIntProvider> uses) {
+         return this.component(DataComponents.BREWING_FUEL, new BrewingFuel(uses, ContextFloatProviders.BREWING_DEFAULT_SPEED_MULTIPLIER));
       }
 
       public Item.Properties requiredFeatures(final FeatureFlag... flags) {
@@ -646,16 +690,9 @@ public class Item implements ItemLike, FeatureElement {
          return this;
       }
 
+      @Deprecated
       private ResourceKey<Item> itemIdOrThrow() {
          return Objects.requireNonNull(this.id, "Item id not set");
-      }
-
-      protected String effectiveDescriptionId() {
-         return this.descriptionId.get(this.itemIdOrThrow());
-      }
-
-      public Identifier effectiveModel() {
-         return this.model.get(this.itemIdOrThrow());
       }
 
       public <T> Item.Properties component(final DataComponentType<T> type, final T value) {
@@ -669,7 +706,7 @@ public class Item implements ItemLike, FeatureElement {
       }
 
       public <T> Item.Properties delayedHolderComponent(final DataComponentType<Holder<T>> type, final ResourceKey<T> valueKey) {
-         this.componentInitializer = this.componentInitializer.andThen((components, context, key) -> components.set(type, context.getOrThrow(valueKey)));
+         this.componentInitializer = this.componentInitializer.andThen((components, context, var4) -> components.set(type, context.getOrThrow(valueKey)));
          return this;
       }
 
@@ -677,13 +714,34 @@ public class Item implements ItemLike, FeatureElement {
          return this.component(DataComponents.ATTRIBUTE_MODIFIERS, attributes);
       }
 
-      private DataComponentInitializers.Initializer<Item> finalizeInitializer(final Component name, final Identifier model) {
+      public Item.Properties compostable(final ResourceKey<ContextIntProvider> layers) {
+         return this.component(DataComponents.COMPOSTABLE, new Compostable(layers));
+      }
+
+      public Item.Properties dispensed(final ResourceKey<List<DispenseBehavior>> behaviors) {
+         return this.delayedComponent(DataComponents.DISPENSE_BEHAVIOR, context -> context.getOrThrow(behaviors));
+      }
+
+      @SafeVarargs
+      public final Item.Properties loweredMobVisibility(final ResourceKey<EntityType<?>>... entityTypeIds) {
+         return this.delayedComponent(DataComponents.MOB_VISIBILITY, context -> {
+            HolderGetter<EntityType<?>> registry = context.lookupOrThrow(Registries.ENTITY_TYPE);
+            List<Holder.Reference<EntityType<?>>> entityTypes = Arrays.stream(entityTypeIds).map(registry::getOrThrow).toList();
+            return new MobVisibility(HolderSet.direct(entityTypes), 0.5F);
+         });
+      }
+
+      private DataComponentInitializers.Initializer<Item> finalizeInitializer() {
          return this.componentInitializer
-            .andThen((components, context, key) -> components.set(DataComponents.ITEM_NAME, name).set(DataComponents.ITEM_MODEL, model).addValidator(c -> {
-               if (c.has(DataComponents.DAMAGE) && c.getOrDefault(DataComponents.MAX_STACK_SIZE, 1) > 1) {
-                  throw new IllegalStateException("Item cannot have both durability and be stackable");
-               }
-            }));
+            .andThen(
+               (components, var2, key) -> components.set(DataComponents.ITEM_NAME, Component.translatable(this.descriptionId.get(key)))
+                  .set(DataComponents.ITEM_MODEL, this.model.get(key))
+                  .addValidator(c -> {
+                     if (c.has(DataComponents.DAMAGE) && c.getOrDefault(DataComponents.MAX_STACK_SIZE, 1) > 1) {
+                        throw new IllegalStateException("Item cannot have both durability and be stackable");
+                     }
+                  })
+            );
       }
    }
 
@@ -731,7 +789,7 @@ public class Item implements ItemLike, FeatureElement {
             }
 
             @Override
-            public MapItemSavedData mapData(final MapId id) {
+            public @Nullable MapItemSavedData mapData(final MapId id) {
                return level.getMapData(id);
             }
 

@@ -1,13 +1,15 @@
 package net.minecraft.world.entity.player;
 
 import com.google.common.base.MoreObjects;
+import com.google.common.base.MoreObjects.ToStringHelper;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import com.google.common.math.IntMath;
 import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Either;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Predicate;
@@ -27,7 +29,6 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.dialog.Dialog;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -53,7 +54,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.MenuProvider;
-import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.attribute.BedRule;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffectUtil;
@@ -62,15 +63,19 @@ import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.ContainerUser;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityEquipment;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoveSimulationType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.SlotAccess;
+import net.minecraft.world.entity.SteppedInterpolationHandler;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
@@ -78,8 +83,6 @@ import net.minecraft.world.entity.animal.nautilus.AbstractNautilus;
 import net.minecraft.world.entity.animal.parrot.Parrot;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.entity.decoration.ArmorStand;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.warden.WardenSpawnTracker;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileDeflection;
@@ -96,7 +99,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.component.BlocksAttacks;
 import net.minecraft.world.item.component.ResolvableProfile;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -104,10 +106,12 @@ import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
 import net.minecraft.world.level.block.entity.JigsawBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
 import net.minecraft.world.level.block.entity.TestBlockEntity;
 import net.minecraft.world.level.block.entity.TestInstanceBlockEntity;
@@ -115,18 +119,19 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.pattern.BlockInWorld;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
-import net.minecraft.world.scores.Team;
 import org.jspecify.annotations.Nullable;
 
 public abstract class Player extends Avatar implements ContainerUser {
    public static final int MAX_HEALTH = 20;
    public static final int SLEEP_DURATION = 100;
    public static final int WAKE_UP_DURATION = 10;
+   public static final int INTERPOLATION_TICKS = 3;
    public static final int ENDER_SLOT_OFFSET = 200;
    public static final int HELD_ITEM_SLOT = 499;
    public static final int CRAFTING_SLOT_OFFSET = 500;
@@ -169,6 +174,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    private ItemStack lastItemInMainHand = ItemStack.EMPTY;
    private final ItemCooldowns cooldowns = this.createItemCooldowns();
    private Optional<GlobalPos> lastDeathLocation = Optional.empty();
+   protected final List<Identifier> postEffects = new ArrayList<>();
    public @Nullable FishingHook fishing;
    protected float hurtDir;
 
@@ -229,6 +235,11 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    @Override
+   protected InterpolationHandler createInterpolationHandler() {
+      return SteppedInterpolationHandler.create(this, 3);
+   }
+
+   @Override
    public void tick() {
       this.noPhysics = this.isSpectator();
       if (this.isSpectator() || this.isPassenger()) {
@@ -246,7 +257,8 @@ public abstract class Player extends Avatar implements ContainerUser {
          }
 
          if (!this.level().isClientSide()
-            && !this.level().environmentAttributes().getValue(EnvironmentAttributes.BED_RULE, this.position()).canSleep(this.level())) {
+            && this.getInBlockState().getBlock() instanceof AbstractBedBlock abstractBedBlock
+            && !abstractBedBlock.getBedRule(this.level(), this.blockPosition()).canSleep(this.level())) {
             this.stopSleepInBed(false, true);
          }
       } else if (this.sleepCounter > 0) {
@@ -259,8 +271,8 @@ public abstract class Player extends Avatar implements ContainerUser {
       this.updateIsUnderwater();
       super.tick();
       int maxPositionOffset = 29999999;
-      double nx = Mth.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
-      double nz = Mth.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
+      double nx = Math.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
+      double nz = Math.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
       if (nx != this.getX() || nz != this.getZ()) {
          this.setPos(nx, this.getY(), nz);
       }
@@ -410,7 +422,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 9) {
          this.completeUsingItem();
       } else if (id == 23) {
@@ -440,10 +452,6 @@ public abstract class Player extends Avatar implements ContainerUser {
 
    @Override
    public void aiStep() {
-	  boolean eaglerPerfEnabled = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()
-		 && this instanceof net.minecraft.server.level.ServerPlayer;
-	  long eaglerPlayerAiStarted = eaglerPerfEnabled
-		 ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
       if (this.jumpTriggerTime > 0) {
          this.jumpTriggerTime--;
       }
@@ -455,9 +463,6 @@ public abstract class Player extends Avatar implements ContainerUser {
       }
 
       super.aiStep();
-	  long eaglerSuperAiFinished = eaglerPerfEnabled
-		 ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
-      this.updateSwingTime();
       this.yHeadRot = this.getYRot();
       this.setSpeed((float)this.getAttributeValue(Attributes.MOVEMENT_SPEED));
       if (this.getHealth() > 0.0F && !this.isSpectator()) {
@@ -469,7 +474,7 @@ public abstract class Player extends Avatar implements ContainerUser {
          }
 
          List<Entity> entities = this.level().getEntities(this, pickupArea);
-         List<Entity> orbs = Lists.newArrayList();
+         List<Entity> orbs = new ArrayList<>();
 
          for (Entity entity : entities) {
             if (entity.is(EntityTypes.EXPERIENCE_ORB)) {
@@ -485,12 +490,6 @@ public abstract class Player extends Avatar implements ContainerUser {
       }
 
       this.handleShoulderEntities();
-	  if (eaglerPerfEnabled) {
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("playerAi.super",
-			 eaglerSuperAiFinished - eaglerPlayerAiStarted);
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("playerAi.pickup",
-			 net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - eaglerSuperAiFinished);
-	  }
    }
 
    protected void tickRegeneration() {
@@ -591,10 +590,6 @@ public abstract class Player extends Avatar implements ContainerUser {
    public void handleCreativeModeItemDrop(final ItemStack stack) {
    }
 
-   public @Nullable ItemEntity drop(final ItemStack itemStack, final boolean thrownFromHand) {
-      return this.drop(itemStack, false, thrownFromHand);
-   }
-
    public float getDestroySpeed(final BlockState state) {
       float speed = this.inventory.getSelectedItem().getDestroySpeed(state);
       if (speed > 1.0F) {
@@ -606,12 +601,8 @@ public abstract class Player extends Avatar implements ContainerUser {
       }
 
       if (this.hasEffect(MobEffects.MINING_FATIGUE)) {
-         float scale = switch (this.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()) {
-            case 0 -> 0.3F;
-            case 1 -> 0.09F;
-            case 2 -> 0.0027F;
-            default -> 8.1E-4F;
-         };
+         int amplifier = this.getEffect(MobEffects.MINING_FATIGUE).getAmplifier();
+         float scale = (float)Math.pow(0.3, amplifier + 1);
          speed *= scale;
       }
 
@@ -717,12 +708,21 @@ public abstract class Player extends Avatar implements ContainerUser {
          }
       }
 
-      return damage == 0.0F ? false : super.hurtServer(level, source, damage);
+      if (damage == 0.0F) {
+         ItemStack item = source.getWeaponItem();
+         if (item == null || !item.is(ItemTags.KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE)) {
+            return false;
+         }
+      }
+
+      return super.hurtServer(level, source, damage);
    }
 
    @Override
-   protected void blockUsingItem(final ServerLevel level, final LivingEntity attacker, final DamageSource source, final float damage) {
-      super.blockUsingItem(level, attacker, source, damage);
+   protected void blockUsingItem(
+      final ServerLevel level, final LivingEntity attacker, final DamageSource source, final float damage, final boolean fullyBlocked
+   ) {
+      super.blockUsingItem(level, attacker, source, damage, fullyBlocked);
       ItemStack itemBlockingWith = this.getItemBlockingWith();
       BlocksAttacks blocksAttacks = itemBlockingWith != null ? itemBlockingWith.get(DataComponents.BLOCKS_ATTACKS) : null;
       float secondsToDisableBlocking = attacker.getSecondsToDisableBlocking();
@@ -737,13 +737,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    public boolean canHarmPlayer(final Player target) {
-      Team team = this.getTeam();
-      Team otherTeam = target.getTeam();
-      if (team == null) {
-         return true;
-      } else {
-         return !team.isAlliedTo(otherTeam) ? true : team.isAllowFriendlyFire();
-      }
+      return this.doTeamsAllowDamage(target);
    }
 
    @Override
@@ -786,7 +780,7 @@ public abstract class Player extends Avatar implements ContainerUser {
       return false;
    }
 
-   public void openTextEdit(final SignBlockEntity sign, final boolean isFrontText) {
+   public void openTextEdit(final SignBlockEntity sign, final SignTextSlot slot) {
    }
 
    public void openMinecartCommandBlock(final MinecartCommandBlock commandBlock) {
@@ -842,6 +836,10 @@ public abstract class Player extends Avatar implements ContainerUser {
          return InteractionResult.PASS;
       } else {
          ItemStack itemStack = this.getItemInHand(hand);
+         if (this.getCooldowns().isOnCooldown(itemStack)) {
+            return InteractionResult.PASS;
+         }
+
          ItemStack itemStackClone = itemStack.copy();
          InteractionResult interact = entity.interact(this, hand, location);
          if (interact.consumesAction()) {
@@ -1019,7 +1017,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    private void playServerSideSound(final SoundEvent sound) {
-      this.level().playSound(null, this.getX(), this.getY(), this.getZ(), sound, this.getSoundSource(), 1.0F, 1.0F);
+      this.level().playSound(null, this.getX(), this.getY(), this.getZ(), sound, this.getSoundSource());
    }
 
    private DamageSource createAttackSource(final ItemStack attackingItemStack) {
@@ -1033,7 +1031,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    private boolean deflectProjectile(final Entity entity) {
       if (entity.is(EntityTypeTags.REDIRECTABLE_PROJECTILE)
          && entity instanceof Projectile projectile
-         && projectile.deflect(ProjectileDeflection.AIM_DEFLECT, this, EntityReference.of(this), true)) {
+         && projectile.deflect(ProjectileDeflection.AIM_DEFLECT, this, EntityReference.of(this), true, 1.0)) {
          this.level().playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.PLAYER_ATTACK_NODAMAGE, this.getSoundSource());
          return true;
       } else {
@@ -1161,9 +1159,9 @@ public abstract class Player extends Avatar implements ContainerUser {
          this.setSprinting(false);
       }
 
-      if (entity instanceof ServerPlayer serverPlayer && entity.hurtMarked) {
+      if (entity.getControllingPassengerOrSelf() instanceof ServerPlayer serverPlayer && entity.syncVelocity) {
          serverPlayer.connection.send(new ClientboundSetEntityMotionPacket(entity));
-         entity.hurtMarked = false;
+         entity.syncVelocity = false;
          entity.setDeltaMovement(oldMovement);
       }
    }
@@ -1255,7 +1253,7 @@ public abstract class Player extends Avatar implements ContainerUser {
       }
 
       boolean dismounted = false;
-      if (dismounts && target.isPassenger()) {
+      if (dismounts && target.isPassenger() && !target.is(EntityTypeTags.CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE)) {
          dismounted = true;
          target.stopRiding();
       }
@@ -1299,8 +1297,8 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    @Override
-   public boolean canSimulateMovement() {
-      return !this.level().isClientSide() || this.isLocalPlayer();
+   public MoveSimulationType getMoveSimulationType() {
+      return MoveSimulationType.AUTHORITATIVE_SIDE_AND_SERVER;
    }
 
    @Override
@@ -1344,8 +1342,13 @@ public abstract class Player extends Avatar implements ContainerUser {
       return true;
    }
 
-   public Either<Player.BedSleepingProblem, Unit> startSleepInBed(final BlockPos pos) {
-      this.startSleeping(pos);
+   public Either<Player.BedSleepingProblem, Unit> startSleepInBed(
+      final AbstractBedBlock bedBlock, final BlockState bedBlockState, final BedRule rule, final BlockPos pos
+   ) {
+      if (!this.startSleeping(pos)) {
+         return Either.left(Player.BedSleepingProblem.OTHER_PROBLEM);
+      }
+
       this.sleepCounter = 0;
       return Either.right(Unit.INSTANCE);
    }
@@ -1403,13 +1406,6 @@ public abstract class Player extends Avatar implements ContainerUser {
    public void triggerRecipeCrafted(final RecipeHolder<?> recipe, final List<ItemStack> itemStacks) {
    }
 
-   public void awardRecipesByKey(final List<ResourceKey<Recipe<?>>> recipeIds) {
-   }
-
-   public int resetRecipes(final Collection<RecipeHolder<?>> recipe) {
-      return 0;
-   }
-
    @Override
    public void travel(final Vec3 input) {
       if (this.isPassenger()) {
@@ -1422,7 +1418,7 @@ public abstract class Player extends Avatar implements ContainerUser {
                || this.jumping
                || !this.level().getFluidState(BlockPos.containing(this.getX(), this.getY() + 1.0 - 0.1, this.getZ())).isEmpty()) {
                Vec3 movement = this.getDeltaMovement();
-               this.setDeltaMovement(movement.add(0.0, (lookAngleY - movement.y) * multiplier, 0.0));
+               this.addDeltaMovement(0.0, (lookAngleY - movement.y) * multiplier, 0.0);
             }
          }
 
@@ -1473,7 +1469,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    public boolean tryToStartFallFlying() {
-      if (!this.isFallFlying() && this.canGlide() && !this.isInWater()) {
+      if (!this.isFallFlying() && this.canGlide() && !this.isInLiquid()) {
          this.startFallFlying();
          return true;
       } else {
@@ -1486,15 +1482,15 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    @Override
-   protected void doWaterSplashEffect() {
+   protected void onEnterFluid(final Holder<Fluid> fluid) {
       if (!this.isSpectator()) {
-         super.doWaterSplashEffect();
+         super.onEnterFluid(fluid);
       }
    }
 
    @Override
    protected void playStepSound(final BlockPos onPos, final BlockState onState) {
-      if (this.isInWater()) {
+      if (this.isInSwimmableLiquid()) {
          this.waterSwimSound();
          this.playMuffledStepSound(onState);
       } else {
@@ -1535,7 +1531,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    public void giveExperiencePoints(final int i) {
       this.increaseScore(i);
       this.experienceProgress = this.experienceProgress + (float)i / this.getXpNeededForNextLevel();
-      this.totalExperience = Mth.clamp(this.totalExperience + i, 0, Integer.MAX_VALUE);
+      this.totalExperience = Math.clamp(this.totalExperience + i, 0, Integer.MAX_VALUE);
 
       while (this.experienceProgress < 0.0F) {
          float remaining = this.experienceProgress * this.getXpNeededForNextLevel();
@@ -1605,20 +1601,12 @@ public abstract class Player extends Avatar implements ContainerUser {
       return this.getFoodData().hasEnoughFood() || this.getAbilities().mayfly;
    }
 
-   public Optional<WardenSpawnTracker> getWardenSpawnTracker() {
-      return Optional.empty();
-   }
-
    public FoodData getFoodData() {
       return this.foodData;
    }
 
    public boolean canEat(final boolean canAlwaysEat) {
       return this.abilities.invulnerable || canAlwaysEat || this.foodData.needsFood();
-   }
-
-   public boolean isHurt() {
-      return this.getHealth() > 0.0F && this.getHealth() < this.getMaxHealth();
    }
 
    public boolean mayBuild() {
@@ -1705,6 +1693,11 @@ public abstract class Player extends Avatar implements ContainerUser {
    @Override
    public boolean isPushedByFluid() {
       return !this.abilities.flying;
+   }
+
+   @Override
+   public boolean isPushedByExplosions() {
+      return !this.isSpectator() && (!this.isCreative() || !this.abilities.flying) && super.isPushedByExplosions();
    }
 
    @Override
@@ -1836,11 +1829,11 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    public float getAttackStrengthScale(final float a) {
-      return Mth.clamp((this.attackStrengthTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
+      return Math.clamp((this.attackStrengthTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
    }
 
    public float getItemSwapScale(final float a) {
-      return Mth.clamp((this.itemSwapTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
+      return Math.clamp((this.itemSwapTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
    }
 
    public void resetAttackStrengthTicker() {
@@ -1856,6 +1849,10 @@ public abstract class Player extends Avatar implements ContainerUser {
 
    public void resetOnlyAttackStrengthTicker() {
       this.attackStrengthTicker = 0;
+   }
+
+   public void cancelUsingItem() {
+      this.stopUsingItem();
    }
 
    public ItemCooldowns getCooldowns() {
@@ -2037,14 +2034,23 @@ public abstract class Player extends Avatar implements ContainerUser {
       return this.abilities.flying ? false : super.onClimbable();
    }
 
-   public String debugInfo() {
-      return MoreObjects.toStringHelper(this)
+   protected ToStringHelper debugInfoBuilder(final boolean includeLevelName) {
+      Vec3 position = this.position();
+      ToStringHelper result = MoreObjects.toStringHelper(this)
          .add("name", this.getPlainTextName())
          .add("id", this.getId())
-         .add("pos", this.position())
+         .add("pos", String.format(Locale.ROOT, "[%.2f,%.2f,%.2f]", position.x, position.y, position.z))
          .add("mode", this.gameMode())
-         .add("permission", printPlayerPermissions(this.permissions()))
-         .toString();
+         .add("permission", printPlayerPermissions(this.permissions()));
+      if (includeLevelName) {
+         result.add("level", this.level());
+      }
+
+      return result;
+   }
+
+   public String debugInfo(final boolean includeLevelName) {
+      return this.debugInfoBuilder(includeLevelName).toString();
    }
 
    private static String printPlayerPermissions(final PermissionSet permissions) {

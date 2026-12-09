@@ -3,8 +3,8 @@ package net.minecraft.client.gui.components;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.input.PreeditEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
@@ -18,7 +18,6 @@ public class IMEPreeditOverlay implements Renderable {
    private static final int BORDER_WIDTH = 1;
    private static final int BORDER_OFFSET = 5;
    private static final int TEXT_COLOR = -16777216;
-   private static final int HOT_AREA_MARGIN = 2;
    private final Font font;
    private int inputLeft;
    private int inputTop;
@@ -44,7 +43,7 @@ public class IMEPreeditOverlay implements Renderable {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       int preeditLeft = this.inputLeft;
       int preeditRight = preeditLeft + this.preEditTextWidth;
       if (preeditRight > graphics.guiWidth()) {
@@ -59,14 +58,10 @@ public class IMEPreeditOverlay implements Renderable {
       }
 
       int preeditTop = preeditBottom - 9;
-      Minecraft.getInstance()
-         .textInputManager()
-         .setTextInputArea(
-            Math.min(preeditLeft, this.inputLeft) - 2, Math.min(preeditTop, this.inputTop) - 2, preeditRight + 2, Math.max(preeditBottom, inputBottom) + 2
-         );
+      Minecraft.getInstance().textInputManager().setTextInputArea(preeditLeft, preeditTop, preeditRight, preeditBottom);
       int backgroundWidth = preeditRight - preeditLeft + 10;
       int backgroundHeight = preeditBottom - preeditTop + 10;
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BACKGROUND, preeditLeft - 5, preeditTop - 5, backgroundWidth, backgroundHeight);
+      graphics.blitSprite(GuiPipeline.TEXTURED, BACKGROUND, preeditLeft - 5, preeditTop - 5, backgroundWidth, backgroundHeight);
       graphics.text(this.font, this.preEditText, preeditLeft, preeditTop, -16777216, false);
       if (TextCursorUtils.isCursorVisible(Util.getMillis() - this.initTimeMs)) {
          TextCursorUtils.extractInsertCursor(graphics, preeditLeft + this.caretPos, preeditTop, -16777216, 9 + 1);

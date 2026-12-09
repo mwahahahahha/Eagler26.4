@@ -22,10 +22,12 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.InterpolationHandler;
+import net.minecraft.world.entity.LinearInterpolationHandler;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -35,6 +37,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
@@ -51,7 +54,7 @@ import org.slf4j.Logger;
 
 public class FishingHook extends Projectile {
    private static final Logger LOGGER = LogUtils.getLogger();
-   private final RandomSource syncronizedRandom = RandomSource.create();
+   private final RandomSource synchronizedRandom = RandomSource.create(0L);
    private boolean biting;
    private int outOfWaterTime;
    private static final int MAX_OUT_OF_WATER_TIME = 10;
@@ -63,11 +66,11 @@ public class FishingHook extends Projectile {
    private int timeUntilHooked;
    private float fishAngle;
    private boolean openWater = true;
+   private static final float GRAVITY = 0.03F;
    private @Nullable Entity hookedIn;
    private FishingHook.FishHookState currentState = FishingHook.FishHookState.FLYING;
    private final int luck;
    private final int lureSpeed;
-   private final InterpolationHandler interpolationHandler = new InterpolationHandler(this);
 
    private FishingHook(final EntityType<? extends FishingHook> type, final Level level, final int luck, final int lureSpeed) {
       super(type, level);
@@ -92,7 +95,7 @@ public class FishingHook extends Projectile {
       double y1 = player.getEyeY();
       double z1 = player.getZ() - yCos * 0.3;
       this.snapTo(x1, y1, z1, yRot1, xRot1);
-      Vec3 newMovement = new Vec3(-ySin, Mth.clamp(-(xSin / xCos), -5.0F, 5.0F), -yCos);
+      Vec3 newMovement = new Vec3(-ySin, Math.clamp(-(xSin / xCos), -5.0F, 5.0F), -yCos);
       double dist = newMovement.length();
       newMovement = newMovement.multiply(
          0.6 / dist + this.random.triangle(0.5, 0.0103365),
@@ -107,8 +110,8 @@ public class FishingHook extends Projectile {
    }
 
    @Override
-   public InterpolationHandler getInterpolation() {
-      return this.interpolationHandler;
+   protected InterpolationHandler createInterpolationHandler() {
+      return LinearInterpolationHandler.create(this);
    }
 
    @Override
@@ -132,7 +135,7 @@ public class FishingHook extends Projectile {
       if (DATA_BITING.equals(accessor)) {
          this.biting = this.getEntityData().get(DATA_BITING);
          if (this.biting) {
-            this.setDeltaMovement(this.getDeltaMovement().x, -0.4F * Mth.nextFloat(this.syncronizedRandom, 0.6F, 1.0F), this.getDeltaMovement().z);
+            this.setDeltaMovement(this.getDeltaMovement().x, -0.4F * Mth.nextFloat(this.synchronizedRandom, 0.6F, 1.0F), this.getDeltaMovement().z);
          }
       }
 
@@ -147,8 +150,6 @@ public class FishingHook extends Projectile {
 
    @Override
    public void tick() {
-      this.syncronizedRandom.setSeed(this.getUUID().getLeastSignificantBits() ^ this.level().getGameTime());
-      this.getInterpolation().interpolate();
       super.tick();
       Player owner = this.getPlayerOwner();
       if (owner == null) {
@@ -217,9 +218,8 @@ public class FishingHook extends Projectile {
                if (isInWater) {
                   this.outOfWaterTime = Math.max(0, this.outOfWaterTime - 1);
                   if (this.biting) {
-                     this.setDeltaMovement(
-                        this.getDeltaMovement().add(0.0, -0.1 * this.syncronizedRandom.nextFloat() * this.syncronizedRandom.nextFloat(), 0.0)
-                     );
+                     this.setSynchronizedRandomSeed(this.synchronizedRandom);
+                     this.addDeltaMovement(0.0, -0.1 * this.synchronizedRandom.nextFloat() * this.synchronizedRandom.nextFloat(), 0.0);
                   }
 
                   if (!this.level().isClientSide()) {
@@ -232,7 +232,7 @@ public class FishingHook extends Projectile {
          }
 
          if (!fluidState.is(FluidTags.WATER) && !this.onGround() && this.hookedIn == null) {
-            this.setDeltaMovement(this.getDeltaMovement().add(0.0, -0.03, 0.0));
+            this.addDeltaMovement(0.0, -this.getDefaultGravity(), 0.0);
          }
 
          this.move(MoverType.SELF, this.getDeltaMovement());
@@ -321,8 +321,8 @@ public class FishingHook extends Projectile {
             double fishX = this.getX() + angleSin * this.timeUntilHooked * 0.1F;
             double fishY = Mth.floor(this.getY()) + 1.0F;
             double fishZ = this.getZ() + angleCos * this.timeUntilHooked * 0.1F;
-            BlockState splashBlockState = serverLevel.getBlockState(BlockPos.containing(fishX, fishY - 1.0, fishZ));
-            if (splashBlockState.is(Blocks.WATER)) {
+            FluidState splashFluidState = serverLevel.getFluidState(BlockPos.containing(fishX, fishY - 1.0, fishZ));
+            if (splashFluidState.is(Fluids.WATER)) {
                if (this.random.nextFloat() < 0.15F) {
                   serverLevel.sendParticles(ParticleTypes.BUBBLE, fishX, fishY - 0.1F, fishZ, 1, angleSin, 0.1, angleCos, 0.0);
                }
@@ -361,8 +361,8 @@ public class FishingHook extends Projectile {
             double fishX = this.getX() + Mth.sin(angle) * dist * 0.1;
             double fishY = Mth.floor(this.getY()) + 1.0F;
             double fishZ = this.getZ() + Mth.cos(angle) * dist * 0.1;
-            BlockState splashBlockState = serverLevel.getBlockState(BlockPos.containing(fishX, fishY - 1.0, fishZ));
-            if (splashBlockState.is(Blocks.WATER)) {
+            FluidState splashFluidState = serverLevel.getFluidState(BlockPos.containing(fishX, fishY - 1.0, fishZ));
+            if (splashFluidState.is(Fluids.WATER)) {
                serverLevel.sendParticles(ParticleTypes.SPLASH, fishX, fishY, fishZ, 2 + this.random.nextInt(2), 0.1F, 0.0, 0.1F, 0.0);
             }
          }
@@ -483,19 +483,24 @@ public class FishingHook extends Projectile {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
-      if (id == 31 && this.level().isClientSide() && this.hookedIn instanceof Player player && player.isLocalPlayer()) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
+      if (id == 31 && this.hookedIn != null) {
          this.pullEntity(this.hookedIn);
       }
 
       super.handleEntityEvent(id);
    }
 
+   @Override
+   protected double getDefaultGravity() {
+      return 0.03F;
+   }
+
    protected void pullEntity(final Entity entity) {
       Entity owner = this.getOwner();
-      if (owner != null) {
+      if (owner != null && entity.canSimulateMovement()) {
          Vec3 delta = new Vec3(owner.getX() - this.getX(), owner.getY() - this.getY(), owner.getZ() - this.getZ()).scale(0.1);
-         entity.setDeltaMovement(entity.getDeltaMovement().add(delta));
+         entity.addDeltaMovement(delta);
       }
    }
 

@@ -7,16 +7,13 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.ArrayDeque;
 import java.util.List;
-import java.util.Optional;
 import java.util.Queue;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
-import javax.annotation.concurrent.Immutable;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.Mth;
@@ -27,8 +24,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 
-@Immutable
 public class BlockPos extends Vec3i {
    public static final Codec<BlockPos> CODEC = Codec.INT_STREAM
       .comapFlatMap(
@@ -57,10 +54,6 @@ public class BlockPos extends Vec3i {
 
    public BlockPos(final int x, final int y, final int z) {
       super(x, y, z);
-   }
-
-   public BlockPos(final Vec3i vec3i) {
-      this(vec3i.getX(), vec3i.getY(), vec3i.getZ());
    }
 
    public static long offset(final long blockNode, final Direction offset) {
@@ -237,10 +230,13 @@ public class BlockPos extends Vec3i {
    }
 
    public Vec3 clampLocationWithin(final Vec3 location) {
+      double x = this.getX();
+      double y = this.getY();
+      double z = this.getZ();
       return new Vec3(
-         Mth.clamp(location.x, this.getX() + 1.0E-5F, this.getX() + 1.0 - 1.0E-5F),
-         Mth.clamp(location.y, this.getY() + 1.0E-5F, this.getY() + 1.0 - 1.0E-5F),
-         Mth.clamp(location.z, this.getZ() + 1.0E-5F, this.getZ() + 1.0 - 1.0E-5F)
+         Math.clamp(location.x, x + 1.0E-5F, x + 1.0 - 1.0E-5F),
+         Math.clamp(location.y, y + 1.0E-5F, y + 1.0 - 1.0E-5F),
+         Math.clamp(location.z, z + 1.0E-5F, z + 1.0 - 1.0E-5F)
       );
    }
 
@@ -255,11 +251,6 @@ public class BlockPos extends Vec3i {
          center.getY() + sizeToScanInAllDirections,
          center.getZ() + sizeToScanInAllDirections
       );
-   }
-
-   @Deprecated
-   public static Stream<BlockPos> squareOutSouthEast(final BlockPos from) {
-      return Stream.of(from, from.south(), from.east(), from.south().east());
    }
 
    public static Iterable<BlockPos> randomBetweenClosed(
@@ -284,8 +275,19 @@ public class BlockPos extends Vec3i {
       };
    }
 
-   public static Iterable<BlockPos> withinManhattan(final BlockPos origin, final int reachX, final int reachY, final int reachZ) {
-      int maxDepth = reachX + reachY + reachZ;
+   public static Iterable<BlockPos> withinManhattan(final BlockPos origin, final int reach) {
+      return manhattanOrdered(origin, reach, reach, reach, reach);
+   }
+
+   public static Iterable<BlockPos> withinClippedManhattan(final BlockPos origin, final int reachX, final int reachY, final int reachZ) {
+      return manhattanOrdered(origin, reachX, reachY, reachZ, Math.max(Math.max(reachX, reachY), reachZ));
+   }
+
+   public static Iterable<BlockPos> withinBoxByManhattanDistance(final BlockPos origin, final int reachX, final int reachY, final int reachZ) {
+      return manhattanOrdered(origin, reachX, reachY, reachZ, reachX + reachY + reachZ);
+   }
+
+   private static Iterable<BlockPos> manhattanOrdered(final BlockPos origin, final int reachX, final int reachY, final int reachZ, final int maxDepth) {
       int originX = origin.getX();
       int originY = origin.getY();
       int originZ = origin.getZ();
@@ -298,7 +300,7 @@ public class BlockPos extends Vec3i {
          private int y;
          private boolean zMirror;
 
-         protected BlockPos computeNext() {
+         protected @Nullable BlockPos computeNext() {
             if (this.zMirror) {
                this.zMirror = false;
                this.cursor.setZ(originZ - (this.cursor.getZ() - originZ));
@@ -335,22 +337,6 @@ public class BlockPos extends Vec3i {
             return found;
          }
       };
-   }
-
-   public static Optional<BlockPos> findClosestMatch(
-      final BlockPos startPos, final int horizontalSearchRadius, final int verticalSearchRadius, final Predicate<BlockPos> predicate
-   ) {
-      for (BlockPos blockPos : withinManhattan(startPos, horizontalSearchRadius, verticalSearchRadius, horizontalSearchRadius)) {
-         if (predicate.test(blockPos)) {
-            return Optional.of(blockPos);
-         }
-      }
-
-      return Optional.empty();
-   }
-
-   public static Stream<BlockPos> withinManhattanStream(final BlockPos origin, final int reachX, final int reachY, final int reachZ) {
-      return StreamSupport.stream(withinManhattan(origin, reachX, reachY, reachZ).spliterator(), false);
    }
 
    public static Iterable<BlockPos> betweenClosed(final AABB box) {
@@ -438,6 +424,35 @@ public class BlockPos extends Vec3i {
             Vec3i step = steps[stepIndex];
             this.index++;
             return this.cursor.set(startX + step.getX(), startY + y * yDirection, startZ + step.getZ());
+         }
+      };
+   }
+
+   public static Iterable<BlockPos> horizontalRays(final BlockPos origin, final int distance) {
+      return horizontalRays(origin, 1, distance);
+   }
+
+   public static Iterable<BlockPos> horizontalAtDistance(final BlockPos origin, final int distance) {
+      return horizontalRays(origin, distance, distance);
+   }
+
+   private static Iterable<BlockPos> horizontalRays(final BlockPos origin, final int minDistance, final int maxDistance) {
+      Direction[] directions = Direction.Plane.HORIZONTAL.stream().toArray(Direction[]::new);
+      int rayLength = Math.max(maxDistance - minDistance + 1, 0);
+      int stepCount = directions.length * rayLength;
+      return () -> new AbstractIterator<BlockPos>() {
+         private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+         private int index;
+
+         protected BlockPos computeNext() {
+            if (this.index == stepCount) {
+               return (BlockPos)this.endOfData();
+            }
+
+            Direction direction = directions[this.index / rayLength];
+            int distance = minDistance + this.index % rayLength;
+            this.index++;
+            return this.cursor.setWithOffset(origin, direction.getStepX() * distance, 0, direction.getStepZ() * distance);
          }
       };
    }
@@ -704,9 +719,9 @@ public class BlockPos extends Vec3i {
 
       public BlockPos.MutableBlockPos clamp(final Direction.Axis axis, final int minimum, final int maximum) {
          return switch (axis) {
-            case X -> this.set(Mth.clamp(this.getX(), minimum, maximum), this.getY(), this.getZ());
-            case Y -> this.set(this.getX(), Mth.clamp(this.getY(), minimum, maximum), this.getZ());
-            case Z -> this.set(this.getX(), this.getY(), Mth.clamp(this.getZ(), minimum, maximum));
+            case X -> this.set(Math.clamp(this.getX(), minimum, maximum), this.getY(), this.getZ());
+            case Y -> this.set(this.getX(), Math.clamp(this.getY(), minimum, maximum), this.getZ());
+            case Z -> this.set(this.getX(), this.getY(), Math.clamp(this.getZ(), minimum, maximum));
          };
       }
 
@@ -727,7 +742,7 @@ public class BlockPos extends Vec3i {
 
       @Override
       public BlockPos immutable() {
-         return new BlockPos(this);
+         return new BlockPos(this.getX(), this.getY(), this.getZ());
       }
    }
 

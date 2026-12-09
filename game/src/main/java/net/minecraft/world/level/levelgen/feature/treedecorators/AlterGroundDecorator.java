@@ -3,15 +3,16 @@ package net.minecraft.world.level.levelgen.feature.treedecorators;
 import com.mojang.serialization.MapCodec;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.TreeFeature;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
 
 public class AlterGroundDecorator extends TreeDecorator {
    public static final MapCodec<AlterGroundDecorator> CODEC = BlockStateProvider.CODEC.fieldOf("provider").xmap(AlterGroundDecorator::new, d -> d.provider);
-   private final BlockStateProvider provider;
+   private final Holder<BlockStateProvider> provider;
 
-   public AlterGroundDecorator(final BlockStateProvider provider) {
+   public AlterGroundDecorator(final Holder<BlockStateProvider> provider) {
       this.provider = provider;
    }
 
@@ -24,7 +25,7 @@ public class AlterGroundDecorator extends TreeDecorator {
    public void place(final TreeDecorator.Context context) {
       List<BlockPos> blockPositions = TreeFeature.getLowestTrunkOrRootOfTree(context);
       if (!blockPositions.isEmpty()) {
-         int minY = ((BlockPos)blockPositions.getFirst()).getY();
+         int minY = blockPositions.getFirst().getY();
          blockPositions.stream().filter(pos -> pos.getY() == minY).forEach(pos -> {
             this.placeCircle(context, pos.west().north());
             this.placeCircle(context, pos.east(2).north());
@@ -56,7 +57,7 @@ public class AlterGroundDecorator extends TreeDecorator {
    private void placeBlockAt(final TreeDecorator.Context context, final BlockPos pos) {
       for (int dy = 2; dy >= -3; dy--) {
          BlockPos cursor = pos.above(dy);
-         BlockState replaceWith = this.provider.getOptionalState(context.level(), context.random(), cursor);
+         BlockState replaceWith = this.provider.value().getOptionalState(context.level(), context.random(), cursor);
          if (replaceWith != null) {
             context.setBlock(cursor, replaceWith);
             break;

@@ -1,7 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Map.Entry;
@@ -43,9 +41,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class CeilingHangingSignBlock extends SignBlock implements HangingSignBlock {
-   public static final MapCodec<CeilingHangingSignBlock> CODEC = RecordCodecBuilder.mapCodec(
-      i -> i.group(WoodType.CODEC.fieldOf("wood_type").forGetter(SignBlock::type), propertiesCodec()).apply(i, CeilingHangingSignBlock::new)
-   );
    public static final IntegerProperty ROTATION = BlockStateProperties.ROTATION_16;
    public static final BooleanProperty ATTACHED = BlockStateProperties.ATTACHED;
    private static final VoxelShape SHAPE_DEFAULT = Block.column(10.0, 0.0, 16.0);
@@ -54,13 +49,8 @@ public class CeilingHangingSignBlock extends SignBlock implements HangingSignBlo
       .stream()
       .collect(Collectors.toMap(e -> RotationSegment.convertToSegment(e.getKey()), Entry::getValue));
 
-   @Override
-   public MapCodec<CeilingHangingSignBlock> codec() {
-      return CODEC;
-   }
-
    public CeilingHangingSignBlock(final WoodType type, final BlockBehaviour.Properties properties) {
-      super(type, properties.sound(type.hangingSignSoundType()));
+      super(type, properties.sound(type.hangingSignSoundSet()));
       this.registerDefaultState(this.stateDefinition.any().setValue(ROTATION, 8).setValue(ATTACHED, false).setValue(WATERLOGGED, false));
    }
 
@@ -83,7 +73,7 @@ public class CeilingHangingSignBlock extends SignBlock implements HangingSignBlo
    private boolean shouldTryToChainAnotherHangingSign(
       final Player player, final BlockHitResult hitResult, final SignBlockEntity signEntity, final ItemStack itemStack
    ) {
-      return !signEntity.canExecuteClickCommands(signEntity.isFacingFrontText(player), player)
+      return !signEntity.canExecuteClickCommands(signEntity.getSlotPlayerIsFacing(player), player)
          && itemStack.getItem() instanceof HangingSignItem
          && hitResult.getDirection().equals(Direction.DOWN);
    }
@@ -122,7 +112,7 @@ public class CeilingHangingSignBlock extends SignBlock implements HangingSignBlo
       return this.defaultBlockState()
          .setValue(ATTACHED, attachedToMiddle)
          .setValue(ROTATION, rotationSegment)
-         .setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+         .setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
    }
 
    @Override

@@ -50,14 +50,21 @@ public class ModelBakery {
    private static final Logger LOGGER = LogUtils.getLogger();
    public static final SpriteId FIRE_0 = Sheets.BLOCKS_MAPPER.defaultNamespaceApply("fire_0");
    public static final SpriteId FIRE_1 = Sheets.BLOCKS_MAPPER.defaultNamespaceApply("fire_1");
-   public static final int DESTROY_STAGE_COUNT = 10;
-   public static final List<Identifier> DESTROY_STAGES = IntStream.range(0, 10)
+   private static final int DESTROY_STAGE_COUNT = 10;
+   private static final List<Identifier> DESTROY_STAGES = IntStream.range(0, 10)
       .mapToObj(i -> Identifier.withDefaultNamespace("block/destroy_stage_" + i))
       .collect(Collectors.toList());
-   public static final List<Identifier> BREAKING_LOCATIONS = DESTROY_STAGES.stream()
+   private static final List<Identifier> DESTROY_STAGES_OIT = IntStream.range(0, 10)
+      .mapToObj(i -> Identifier.withDefaultNamespace("block/destroy_oit_stage_" + i))
+      .collect(Collectors.toList());
+   private static final List<Identifier> BREAKING_LOCATIONS = DESTROY_STAGES.stream()
+      .map(location -> location.withPath(path -> "textures/" + path + ".png"))
+      .collect(Collectors.toList());
+   private static final List<Identifier> BREAKING_LOCATIONS_OIT = DESTROY_STAGES_OIT.stream()
       .map(location -> location.withPath(path -> "textures/" + path + ".png"))
       .collect(Collectors.toList());
    public static final List<RenderType> DESTROY_TYPES = BREAKING_LOCATIONS.stream().map(RenderTypes::crumbling).collect(Collectors.toList());
+   public static final List<RenderType> DESTROY_TYPES_OIT = BREAKING_LOCATIONS_OIT.stream().map(RenderTypes::crumbling).collect(Collectors.toList());
    private static final Matrix4fc IDENTITY = new Matrix4f();
    private final EntityModelSet entityModelSet;
    private final SpriteGetter sprites;
@@ -97,7 +104,7 @@ public class ModelBakery {
             try {
                return model.bake(blockState, baker);
             } catch (Exception e) {
-               LOGGER.warn("Unable to bake model: '{}': {}", blockState, e);
+               LOGGER.warn("Unable to bake model: '{}'", blockState, e);
                return null;
             }
          }, taskExecutor

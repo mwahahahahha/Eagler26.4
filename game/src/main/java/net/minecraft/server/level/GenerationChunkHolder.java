@@ -1,7 +1,6 @@
 package net.minecraft.server.level;
 
 import com.mojang.datafixers.util.Pair;
-import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -10,6 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import net.minecraft.CrashReport;
+import net.minecraft.CrashReportCategory;
 import net.minecraft.util.StaticCache2D;
 import net.minecraft.util.VisibleForDebug;
 import net.minecraft.util.thread.BlockableEventLoop;
@@ -22,7 +22,6 @@ import net.minecraft.world.level.chunk.status.ChunkStep;
 import org.jspecify.annotations.Nullable;
 
 public abstract class GenerationChunkHolder {
-   private static final org.slf4j.Logger EAG_LOGGER = LogUtils.getLogger();
    private static final List<ChunkStatus> CHUNK_STATUSES = ChunkStatus.getStatusList();
    private static final ChunkResult<ChunkAccess> NOT_DONE_YET = ChunkResult.error("Not done yet");
    public static final ChunkResult<ChunkAccess> UNLOADED_CHUNK = ChunkResult.error("Unloaded chunk");
@@ -68,45 +67,25 @@ public abstract class GenerationChunkHolder {
       } else {
          return this.acquireStatusBump(step.targetStatus()) ? chunkMap.applyStep(this, step, cache).handle((chunk, exception) -> {
             if (exception != null) {
-               // EAGDBG gap#14: log which gen step + exception + the native JS stack
-               // (EagRuntime.getStackTrace reads t.$jsException.stack for native-wrapped
-               // exceptions, whose Java stack is empty). Remove after gap #14 is fixed.
-               EAG_LOGGER.error("[EAGDBG] applyStep target={} @{} FAILED: {}", step.targetStatus(), this.getPos(),
-                  eagDescribe(exception));
-               try {
-                  EAG_LOGGER.error("[EAGDBG] JS stack:\n{}", net.lax1dude.eaglercraft.v1_8.EagRuntime.getStackTrace(exception));
-               } catch (Throwable ignored) {
-               }
+               ChunkAccess latestChunk = this.getLatestChunk();
                CrashReport report = CrashReport.forThrowable(exception, "Exception chunk generation/loading");
+               CrashReportCategory chunkBeingLoaded = report.addCategory("Chunk being loaded");
+               chunkBeingLoaded.setDetail("Position", this.pos);
+               chunkBeingLoaded.setDetail("Target Status", step.targetStatus());
+               if (latestChunk != null) {
+                  chunkBeingLoaded.setDetail("Persisted Status", latestChunk.getPersistedStatus());
+                  chunkBeingLoaded.setDetail("Retrogen", latestChunk.getRetroGen());
+                  chunkBeingLoaded.setDetail("Has BlendingData", latestChunk.isOldNoiseGeneration());
+               }
+
                BlockableEventLoop.relayDelayCrash(report);
             } else {
-               // A ticket may disappear while this step is running. Its old waiters
-               // have already been released, but startedWork still records the step.
-               // Preserve the completed result as vanilla does: discarding it leaves
-               // a renewed ticket waiting forever for work that cannot start again.
                this.completeFuture(step.targetStatus(), chunk);
             }
 
             return ChunkResult.of(chunk);
          }) : this.getOrCreateFuture(step.targetStatus());
       }
-   }
-
-   // EAGDBG gap#14: describe an exception + its full cause chain (class: message), since the
-   // TeaVM-wrapped JS TypeError has no usable Java stack. Remove after gap #14 is fixed.
-   private static String eagDescribe(final Throwable t) {
-      StringBuilder sb = new StringBuilder();
-      Throwable c = t;
-      int depth = 0;
-      while (c != null && depth < 12) {
-         if (depth > 0) {
-            sb.append(" <- ");
-         }
-         sb.append(c.getClass().getName()).append(": ").append(c.getMessage());
-         c = c.getCause();
-         depth++;
-      }
-      return sb.toString();
    }
 
    protected void updateHighestAllowedStatus(final ChunkMap scheduler) {
@@ -154,7 +133,6 @@ public abstract class GenerationChunkHolder {
       ChunkGenerationTask oldTask = this.task.getAndSet(newTask);
       if (oldTask != null) {
          oldTask.markForCancellation();
-         scheduler.eaglerPromoteGenerationCancellation(oldTask);
       }
    }
 

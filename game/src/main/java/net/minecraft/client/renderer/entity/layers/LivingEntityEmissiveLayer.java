@@ -44,16 +44,7 @@ public class LivingEntityEmissiveLayer<S extends LivingEntityRenderState, M exte
             RenderType renderType = this.bufferProvider.apply(this.textureProvider.apply(state));
             submitNodeCollector.order(1)
                .submitModel(
-                  this.model,
-                  state,
-                  poseStack,
-                  renderType,
-                  lightCoords,
-                  LivingEntityRenderer.getOverlayCoords(state, 0.0F),
-                  color,
-                  null,
-                  state.outlineColor,
-                  null
+                  this.model, state, poseStack, renderType, lightCoords, LivingEntityRenderer.getOverlayCoords(state, 0.0F), color, null, state.outlineColor
                );
          }
       }

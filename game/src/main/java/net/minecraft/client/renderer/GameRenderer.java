@@ -1,34 +1,44 @@
 package net.minecraft.client.renderer;
 
 import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.MainTarget;
+import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.platform.MessageBox;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.resource.CrossFrameResourcePool;
-import com.mojang.blaze3d.shaders.ShaderSource;
-import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.jtracy.TracyClient;
 import com.mojang.logging.LogUtils;
 import com.mojang.math.Axis;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.io.IOException;
-import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.TextureFilteringMethod;
-import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.pip.GuiBannerResultRenderer;
 import net.minecraft.client.gui.render.pip.GuiBookModelRenderer;
@@ -40,25 +50,27 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.WindowRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.model.ModelManager;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
+import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.resources.ResourceProvider;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.CommonLinks;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 import net.minecraft.util.Util;
+import net.minecraft.util.VisibleForDebug;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -66,45 +78,36 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.pattern.BlockInWorld;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.waypoints.TrackedWaypoint;
-import org.apache.commons.io.IOUtils;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
-import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
-public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
+public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, ResourceManagerReloadListener {
    private static final Identifier BLUR_POST_CHAIN_ID = Identifier.withDefaultNamespace("blur");
-   private static final Identifier EAGLER_OPTIMIZED_POST_CHAIN_ID = Identifier.fromNamespaceAndPath("eagler", "eagler_optimized");
-   private static final SystemToast.SystemToastId EAGLER_SHADER_FAILURE_TOAST = new SystemToast.SystemToastId();
+   public static Identifier END_OF_FRAME_POST_EFFECT = Identifier.withDefaultNamespace("end_of_frame");
    public static final int MAX_BLUR_RADIUS = 10;
    private static final Logger LOGGER = LogUtils.getLogger();
-   public static final float PROJECTION_3D_HUD_Z_FAR = 100.0F;
-   private static final float PORTAL_SPINNING_SPEED = 20.0F;
-   private static final float NAUSEA_SPINNING_SPEED = 7.0F;
    private final Minecraft minecraft;
    private final GameRenderState gameRenderState = new GameRenderState();
-   private final RandomSource random = RandomSource.create();
-   public final ItemInHandRenderer itemInHandRenderer;
+   public final FirstPersonHandsAndItemsRenderer firstPersonHandsAndItemsRenderer;
    private final ScreenEffectRenderer screenEffectRenderer;
    private final DebugCrosshairRenderer debugCrosshairRenderer;
    private final RenderBuffers renderBuffers;
    private final RenderTarget mainRenderTarget;
-   private float spinningEffectTime;
-   private float spinningEffectSpeed;
+   private final RenderTarget hud3DTarget;
    private float bossOverlayWorldDarkening;
    private float bossOverlayWorldDarkeningO;
    private boolean renderBlockOutline = true;
@@ -121,20 +124,27 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
    private final GuiRenderer guiRenderer;
    private final FeatureRenderDispatcher featureRenderDispatcher;
    private final SubmitNodeStorage handAndScreenSubmitNodeStorage = new SubmitNodeStorage();
-   private @Nullable Identifier postEffectId;
-   private boolean effectActive;
+   private @Nullable Identifier spectatedEntityPostEffect;
+   private boolean spectatedEntityEffectActive;
    private final Camera mainCamera = new Camera();
    private final Projection hudProjection = new Projection();
    private final Lighting lighting = new Lighting();
    private final GlobalSettingsUniform globalSettingsUniform = new GlobalSettingsUniform();
    private final ProjectionMatrixBuffer levelProjectionMatrixBuffer = new ProjectionMatrixBuffer("level");
    private final ProjectionMatrixBuffer hud3dProjectionMatrixBuffer = new ProjectionMatrixBuffer("3d hud");
-   private boolean eaglerOptimizedShaderFailed;
-   private boolean eaglerOptimizedShaderRequestedLastFrame;
+   private final List<Identifier> requestedPostEffects = new ArrayList<>();
+   private final List<PostChain> appliedPostEffects = new ArrayList<>();
+   private final List<Identifier> failedPostEffects = new ArrayList<>();
+   private volatile boolean shouldResetFailedPostEffects;
 
-   public GameRenderer(final Minecraft minecraft, final ItemInHandRenderer itemInHandRenderer, final ModelManager modelManager) {
+   public GameRenderer(
+      final Minecraft minecraft,
+      final FirstPersonHandsAndItemsRenderer firstPersonHandsAndItemsRenderer,
+      final ModelManager modelManager,
+      final ItemModelResolver itemModelResolver
+   ) {
       this.minecraft = minecraft;
-      this.itemInHandRenderer = itemInHandRenderer;
+      this.firstPersonHandsAndItemsRenderer = firstPersonHandsAndItemsRenderer;
       this.lightmapRenderStateExtractor = new LightmapRenderStateExtractor(this, minecraft);
 
       try {
@@ -161,9 +171,10 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
             new GuiProfilerChartRenderer()
          )
       );
-      this.screenEffectRenderer = new ScreenEffectRenderer(minecraft, atlasManager);
+      this.screenEffectRenderer = new ScreenEffectRenderer(this, atlasManager);
       this.debugCrosshairRenderer = new DebugCrosshairRenderer();
       this.mainRenderTarget = new MainTarget(minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight());
+      this.hud3DTarget = new TextureTarget("hud_3d_depth", minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight(), null, GpuFormat.D32_FLOAT);
    }
 
    @Override
@@ -181,6 +192,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       this.fogRenderer.close();
       this.featureRenderDispatcher.close();
       this.mainRenderTarget.destroyBuffers();
+      this.hud3DTarget.destroyBuffers();
       this.renderBuffers.close();
    }
 
@@ -200,35 +212,35 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       this.renderBlockOutline = renderBlockOutline;
    }
 
-   public void clearPostEffect() {
-      this.postEffectId = null;
-      this.effectActive = false;
+   public void clearSpectatedEntityPostEffect() {
+      this.spectatedEntityPostEffect = null;
+      this.spectatedEntityEffectActive = false;
    }
 
-   public void togglePostEffect() {
-      this.effectActive = !this.effectActive;
+   public void toggleSpectatorPostEffect() {
+      this.spectatedEntityEffectActive = !this.spectatedEntityEffectActive;
    }
 
    public void checkEntityPostEffect(final @Nullable Entity cameraEntity) {
       switch (cameraEntity) {
          case Creeper ignored:
-            this.setPostEffect(Identifier.withDefaultNamespace("creeper"));
+            this.setSpectatedEntityPostEffect(Identifier.withDefaultNamespace("creeper"));
             break;
          case Spider ignored:
-            this.setPostEffect(Identifier.withDefaultNamespace("spider"));
+            this.setSpectatedEntityPostEffect(Identifier.withDefaultNamespace("spider"));
             break;
-         case EnderMan ignored:
-            this.setPostEffect(Identifier.withDefaultNamespace("invert"));
+         case Enderman ignored:
+            this.setSpectatedEntityPostEffect(Identifier.withDefaultNamespace("invert"));
             break;
          case null:
          default:
-            this.clearPostEffect();
+            this.clearSpectatedEntityPostEffect();
       }
    }
 
-   private void setPostEffect(final Identifier id) {
-      this.postEffectId = id;
-      this.effectActive = true;
+   private void setSpectatedEntityPostEffect(final Identifier id) {
+      this.spectatedEntityPostEffect = id;
+      this.spectatedEntityEffectActive = true;
    }
 
    public void processBlurEffect() {
@@ -238,76 +250,37 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       }
    }
 
-   public boolean isEaglerOptimizedShaderSupported() {
-      String backendName = RenderSystem.getDevice().getDeviceInfo().backendName();
-      return ("WebGL2".equals(backendName) || "OpenGL".equals(backendName)) && this.mainRenderTarget.getDepthTextureView() != null;
-   }
+   public static void preloadUiShader(final ResourceManager resourceManager) {
+      final Map<Identifier, ShaderSource.CachedIncludeSource> includes = ShaderManager.listAllIncludes(resourceManager);
+      ShaderSource shaderSource = new ShaderSource() {
+         @Override
+         public @Nullable String getShader(final Identifier id, final ShaderType type) {
+            Identifier location = new FileToIdConverter("shaders", type.getExtension()).idToFile(id);
 
-   private void processEaglerOptimizedShader() {
-      boolean requested = this.minecraft.options.eaglerOptimizedShader().get();
-      if (!requested) {
-         this.eaglerOptimizedShaderFailed = false;
-         this.eaglerOptimizedShaderRequestedLastFrame = false;
-         return;
-      }
-
-      if (!this.eaglerOptimizedShaderRequestedLastFrame) {
-         this.eaglerOptimizedShaderFailed = false;
-      }
-      this.eaglerOptimizedShaderRequestedLastFrame = true;
-      if (this.eaglerOptimizedShaderFailed) {
-         return;
-      }
-
-      if (!this.isEaglerOptimizedShaderSupported()) {
-         this.disableEaglerOptimizedShader("unsupported graphics backend", null);
-         return;
-      }
-
-      try {
-         PostChain postChain = this.minecraft.getShaderManager().getOptionalPostChain(EAGLER_OPTIMIZED_POST_CHAIN_ID, LevelTargetBundle.MAIN_TARGETS);
-         if (postChain == null) {
-            this.disableEaglerOptimizedShader("post chain did not compile or link", null);
-         } else {
-            postChain.process(this.mainRenderTarget, this.resourcePool);
+            try {
+               return resourceManager.getResourceOrThrow(location).readAllAsString();
+            } catch (Exception exception) {
+               GameRenderer.LOGGER.error("Couldn't preload shader {}", location, exception);
+               return null;
+            }
          }
-      } catch (RuntimeException exception) {
-         this.disableEaglerOptimizedShader("post chain failed while rendering", exception);
-      }
-   }
 
-   private void disableEaglerOptimizedShader(final String reason, final @Nullable RuntimeException exception) {
-      this.eaglerOptimizedShaderFailed = true;
-      if (exception == null) {
-         LOGGER.error("Disabling Eagler 26.2 Optimized shader: {}", reason);
-      } else {
-         LOGGER.error("Disabling Eagler 26.2 Optimized shader: {}", reason, exception);
-      }
-      this.minecraft.options.eaglerOptimizedShader().set(false);
-      SystemToast.addOrUpdate(
-         this.minecraft.gui.toastManager(),
-         EAGLER_SHADER_FAILURE_TOAST,
-         Component.translatable("options.eaglerOptimizedShader.failure.title"),
-         Component.translatable("options.eaglerOptimizedShader.failure.description")
-      );
-   }
+         @Override
+         public ShaderSource.@Nullable CachedIncludeSource getInclude(final Identifier id) {
+            return includes.get(id);
+         }
 
-   public void preloadUiShader(final ResourceProvider resourceProvider) {
-      GpuDevice device = RenderSystem.getDevice();
-      ShaderSource shaderSource = (id, type) -> {
-         Identifier location = type.idConverter().idToFile(id);
-
-         try (Reader reader = resourceProvider.getResourceOrThrow(location).openAsReader()) {
-            return IOUtils.toString(reader);
-         } catch (IOException exception) {
-            LOGGER.error("Coudln't preload {} shader {}: {}", new Object[]{type, id, exception});
-            return null;
+         @Override
+         public void close() {
+            includes.values().forEach(ShaderSource.CachedIncludeSource::close);
          }
       };
-      device.precompilePipeline(RenderPipelines.GUI, shaderSource);
-      device.precompilePipeline(RenderPipelines.GUI_TEXTURED, shaderSource);
+      RenderSystem.setFallbackPipelineCache(new PipelineCache(RenderSystem.getPipelineBuilder(), shaderSource));
+      RenderSystem.getCompiledPipeline(GuiPipeline.DEFAULT.pipeline(), RenderPassLayouts.COLOR_ONLY.subpass(0));
+      RenderSystem.getCompiledPipeline(GuiPipeline.TEXTURED.pipeline(), RenderPassLayouts.COLOR_ONLY.subpass(0));
+      RenderSystem.getCompiledPipeline(GuiPipeline.MOJANG_LOGO.pipeline(), RenderPassLayouts.COLOR_ONLY.subpass(0));
       if (TracyClient.isAvailable()) {
-         device.precompilePipeline(RenderPipelines.TRACY_BLIT, shaderSource);
+         RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT, RenderPassLayouts.COLOR_ONLY.subpass(0));
       }
    }
 
@@ -319,16 +292,6 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       }
 
       this.mainCamera.tick();
-      this.itemInHandRenderer.tick();
-      float portalIntensity = player.portalEffectIntensity;
-      float nauseaIntensity = player.getEffectBlendFactor(MobEffects.NAUSEA, 1.0F);
-      if (!(portalIntensity > 0.0F) && !(nauseaIntensity > 0.0F)) {
-         this.spinningEffectSpeed = 0.0F;
-      } else {
-         this.spinningEffectSpeed = (portalIntensity * 20.0F + nauseaIntensity * 7.0F) / (portalIntensity + nauseaIntensity);
-         this.spinningEffectTime = this.spinningEffectTime + this.spinningEffectSpeed;
-      }
-
       if (this.minecraft.level.tickRateManager().runsNormally()) {
          this.bossOverlayWorldDarkeningO = this.bossOverlayWorldDarkening;
          if (this.minecraft.gui.hud.getBossOverlay().shouldDarkenScreen()) {
@@ -340,17 +303,34 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
             this.bossOverlayWorldDarkening -= 0.0125F;
          }
 
-         this.screenEffectRenderer.tick();
+         if (player != null) {
+            player.itemActivation().tick();
+         }
       }
    }
 
-   public @Nullable Identifier currentPostEffect() {
-      return this.postEffectId;
+   public @Nullable Identifier spectatedEntityPostEffect() {
+      return this.spectatedEntityPostEffect;
+   }
+
+   public List<Identifier> getRequestedPostEffects() {
+      return this.requestedPostEffects;
+   }
+
+   @VisibleForDebug
+   public List<Identifier> getAppliedPostEffects() {
+      return this.appliedPostEffects.stream().map(PostChain::id).toList();
+   }
+
+   @Override
+   public void onResourceManagerReload(final ResourceManager resourceManager) {
+      this.shouldResetFailedPostEffects = true;
    }
 
    public void resize(final int width, final int height) {
       this.resourcePool.clear();
       this.mainRenderTarget.resize(width, height);
+      this.hud3DTarget.resize(width, height);
       this.minecraft.levelRenderer.resize(width, height);
    }
 
@@ -359,7 +339,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
          float hurt = cameraState.entityRenderState.hurtTime;
          if (cameraState.entityRenderState.isDeadOrDying) {
             float duration = Math.min(cameraState.entityRenderState.deathTime, 20.0F);
-            poseStack.mulPose(Axis.ZP.rotationDegrees(40.0F - 8000.0F / (duration + 200.0F)));
+            poseStack.rotateDegrees(Axis.ZP, 40.0F - 8000.0F / (duration + 200.0F));
          }
 
          if (hurt < 0.0F) {
@@ -369,10 +349,10 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
          hurt /= cameraState.entityRenderState.hurtDuration;
          hurt = Mth.sin(hurt * hurt * hurt * hurt * (float) Math.PI);
          float rr = cameraState.entityRenderState.hurtDir;
-         poseStack.mulPose(Axis.YP.rotationDegrees(-rr));
+         poseStack.rotateDegrees(Axis.YP, -rr);
          float tiltAmount = (float)(-hurt * 14.0 * this.gameRenderState.optionsRenderState.damageTiltStrength);
-         poseStack.mulPose(Axis.ZP.rotationDegrees(tiltAmount));
-         poseStack.mulPose(Axis.YP.rotationDegrees(rr));
+         poseStack.rotateDegrees(Axis.ZP, tiltAmount);
+         poseStack.rotateDegrees(Axis.YP, rr);
       }
    }
 
@@ -385,36 +365,45 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
             -Math.abs(Mth.cos(backwardsInterpolatedWalkDistance * (float) Math.PI) * bob),
             0.0F
          );
-         poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.sin(backwardsInterpolatedWalkDistance * (float) Math.PI) * bob * 3.0F));
-         poseStack.mulPose(Axis.XP.rotationDegrees(Math.abs(Mth.cos(backwardsInterpolatedWalkDistance * (float) Math.PI - 0.2F) * bob) * 5.0F));
+         poseStack.rotateDegrees(Axis.ZP, Mth.sin(backwardsInterpolatedWalkDistance * (float) Math.PI) * bob * 3.0F);
+         poseStack.rotateDegrees(Axis.XP, Math.abs(Mth.cos(backwardsInterpolatedWalkDistance * (float) Math.PI - 0.2F) * bob) * 5.0F);
       }
    }
 
-   private void renderItemInHand(final CameraRenderState cameraState, final float deltaPartialTick, final Matrix4fc modelViewMatrix) {
+   private void renderItemInHand(final CameraRenderState cameraState, final PlayerRenderState playerState, final GpuTextureView depthTextureView) {
       if (!cameraState.isPanoramicMode) {
-         if (this.gameRenderState.optionsRenderState.cameraType.isFirstPerson()
+         if (playerState.hasPlayer
+            && this.gameRenderState.optionsRenderState.cameraType.isFirstPerson()
             && !cameraState.entityRenderState.isSleeping
             && !this.gameRenderState.guiRenderState.isHudHidden
             && this.minecraft.gameMode.getPlayerMode() != GameType.SPECTATOR) {
             PoseStack poseStack = new PoseStack();
             poseStack.pushPose();
-            poseStack.mulPose(modelViewMatrix.invert(new Matrix4f()));
+            poseStack.mulPose(cameraState.viewRotationMatrix.invert(new Matrix4f()));
             Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
-            modelViewStack.pushMatrix().mul(modelViewMatrix);
+            modelViewStack.pushMatrix().mul(cameraState.viewRotationMatrix);
             this.bobHurt(cameraState, poseStack);
             if (this.gameRenderState.optionsRenderState.bobView) {
                this.bobView(cameraState, poseStack);
             }
 
-            this.itemInHandRenderer
-               .submitHandsWithItems(
-                  deltaPartialTick,
-                  poseStack,
-                  this.handAndScreenSubmitNodeStorage,
-                  this.minecraft.player,
-                  this.minecraft.getEntityRenderDispatcher().getPackedLightCoords(this.minecraft.player, deltaPartialTick)
-               );
-            this.featureRenderDispatcher.renderAllFeatures(this.handAndScreenSubmitNodeStorage);
+            if (playerState.firstPersonHandsAndItems != null) {
+               this.firstPersonHandsAndItemsRenderer
+                  .submitHandsWithItems(
+                     cameraState.cameraEntityPartialTicks, poseStack, this.handAndScreenSubmitNodeStorage, playerState, playerState.firstPersonHandsAndItems
+                  );
+            }
+
+            try (
+               FeatureRenderDispatcher.PreparedFrame frame = this.featureRenderDispatcher.prepareFrame(this.handAndScreenSubmitNodeStorage);
+               RenderPass renderPass = RenderSystem.getDevice()
+                  .createCommandEncoder()
+                  .createRenderPass(() -> "Item in hand", RenderPassLayouts.COLOR_DEPTH, this.mainRenderTarget.getColorTextureView(), depthTextureView);
+            ) {
+               RenderSystem.bindDefaultUniforms(renderPass);
+               FeatureRenderDispatcher.renderAllFeatures(renderPass, frame);
+            }
+
             modelViewStack.popMatrix();
             poseStack.popPose();
          }
@@ -431,27 +420,45 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       profiler.push("camera");
       this.mainCamera.update(deltaTracker);
       profiler.pop();
+      this.requestedPostEffects.clear();
+      this.requestedPostEffects.add(END_OF_FRAME_POST_EFFECT);
+      if (this.minecraft.player != null) {
+         this.requestedPostEffects.addAll(this.minecraft.player.getActivePostEffects());
+      }
+
+      if (this.spectatedEntityPostEffect != null && this.spectatedEntityEffectActive) {
+         this.requestedPostEffects.add(this.spectatedEntityPostEffect);
+      }
    }
 
    public void extract(final DeltaTracker deltaTracker, final boolean advanceGameTime) {
       boolean resourcesLoaded = this.minecraft.isGameLoadFinished();
-      boolean readyForLevelRendering = resourcesLoaded && advanceGameTime && this.minecraft.level != null;
+      this.gameRenderState.shouldRenderLevel = resourcesLoaded && advanceGameTime && this.minecraft.level != null;
       float worldPartialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
       this.extractWindow();
-      this.extractOptions();
-      if (readyForLevelRendering) {
+      this.minecraft.options.extractRenderState(this.gameRenderState.optionsRenderState);
+      if (this.gameRenderState.shouldRenderLevel) {
          this.lightmapRenderStateExtractor.extract(this.gameRenderState.lightmapRenderState, 1.0F);
-         float cameraEntityPartialTicks = this.mainCamera.getCameraEntityPartialTicks(deltaTracker);
-         this.extractCamera(deltaTracker, worldPartialTicks, cameraEntityPartialTicks);
+         this.extractCamera(deltaTracker, worldPartialTicks);
          this.minecraft.levelExtractor.extract(deltaTracker, this.mainCamera, worldPartialTicks);
-         this.minecraft.gui.extractRenderState(deltaTracker, true, resourcesLoaded);
       } else {
-         this.minecraft.gui.extractRenderState(deltaTracker, false, resourcesLoaded);
+         this.gameRenderState.levelRenderState.playerRenderState.reset();
       }
+
+      this.minecraft.gui.extractRenderState(deltaTracker, this.gameRenderState.shouldRenderLevel, resourcesLoaded);
+      this.gameRenderState.requestedPostEffects.clear();
+      if (this.gameRenderState.levelRenderState.playerRenderState.hasPlayer) {
+         for (Identifier postEffect : this.requestedPostEffects) {
+            if (!this.failedPostEffects.contains(postEffect)) {
+               this.gameRenderState.requestedPostEffects.add(postEffect);
+            }
+         }
+      }
+
       this.minecraft.getMetricsRecorder().sampleDuringExtract();
    }
 
-   public void render(final DeltaTracker deltaTracker, final boolean advanceGameTime) {
+   public void render() {
       ProfilerFiller profiler = Profiler.get();
       profiler.push("render");
       WindowRenderState windowRenderState = this.gameRenderState.windowRenderState;
@@ -459,38 +466,33 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
          this.resize(windowRenderState.width, windowRenderState.height);
       }
 
-      RenderSystem.getDevice()
-         .createCommandEncoder()
-         .clearColorAndDepthTextures(
-            this.mainRenderTarget.getColorTexture(), this.gameRenderState.guiRenderState.clearColorOverride, this.mainRenderTarget.getDepthTexture(), 0.0
-         );
-      boolean resourcesLoaded = this.minecraft.isGameLoadFinished();
-      boolean shouldRenderLevel = resourcesLoaded && advanceGameTime && this.minecraft.level != null;
       this.globalSettingsUniform
          .update(
             windowRenderState.width,
             windowRenderState.height,
             this.gameRenderState.optionsRenderState.glintStrength,
-            this.minecraft.level == null ? 0L : this.minecraft.level.getGameTime(),
-            deltaTracker,
+            this.gameRenderState.shouldRenderLevel ? this.gameRenderState.levelRenderState.gameTime : 0L,
+            this.gameRenderState.shouldRenderLevel ? this.gameRenderState.levelRenderState.worldPartialTicks : 0.0F,
             this.gameRenderState.optionsRenderState.menuBackgroundBlurriness,
             this.gameRenderState.levelRenderState.cameraRenderState.pos,
             this.gameRenderState.optionsRenderState.textureFiltering == TextureFilteringMethod.RGSS
-      );
-      if (shouldRenderLevel) {
+         );
+      if (this.gameRenderState.shouldRenderLevel) {
+         this.preparePostEffects(this.gameRenderState.requestedPostEffects);
          this.lightmap.render(this.gameRenderState.lightmapRenderState);
          profiler.push("world");
-         this.renderLevel(deltaTracker);
+         this.renderLevel();
          this.tryTakeScreenshotIfNeeded();
-         this.minecraft.levelRenderer.doEntityOutline();
-         if (this.postEffectId != null && this.effectActive) {
-            PostChain postChain = this.minecraft.getShaderManager().getPostChain(this.postEffectId, LevelTargetBundle.MAIN_TARGETS);
-            if (postChain != null) {
-               postChain.process(this.mainRenderTarget, this.resourcePool);
-            }
-         }
-
+         this.minecraft.levelRenderer.blitEntityOutline();
+         this.applyPostEffects();
          profiler.pop();
+      } else {
+         RenderSystem.getDevice()
+            .createCommandEncoder()
+            .clearColorAndDepthTextures(
+               this.mainRenderTarget.getColorTexture(), this.gameRenderState.guiRenderState.clearColorOverride, this.mainRenderTarget.getDepthTexture(), 0.0
+            );
+         this.preparePostEffects(Collections.emptyList());
       }
 
       this.fogRenderer.endFrame();
@@ -507,6 +509,48 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       profiler.pop();
    }
 
+   private void preparePostEffects(final List<Identifier> requestedPostEffects) {
+      Set<PostChain> previousPostEffects = new HashSet<>(this.appliedPostEffects);
+      this.appliedPostEffects.clear();
+      if (this.shouldResetFailedPostEffects) {
+         this.failedPostEffects.clear();
+         this.shouldResetFailedPostEffects = false;
+      }
+
+      for (Identifier postEffect : requestedPostEffects) {
+         try {
+            ShaderManager shaderManager = this.minecraft.getShaderManager();
+            if (!shaderManager.isPostEffectValid(postEffect, LevelTargetBundle.MAIN_TARGETS)) {
+               this.failedPostEffects.add(postEffect);
+            } else {
+               PostChain postChain = shaderManager.getPostChain(postEffect, LevelTargetBundle.MAIN_TARGETS);
+               if (postChain != null) {
+                  this.appliedPostEffects.add(postChain);
+                  previousPostEffects.remove(postChain);
+               }
+            }
+         } catch (RuntimeException e) {
+            LOGGER.warn("Failed to load post effect {}", postEffect, e);
+            this.failedPostEffects.add(postEffect);
+         }
+      }
+
+      for (PostChain postEffect : previousPostEffects) {
+         postEffect.closePersistentTargets();
+      }
+   }
+
+   private void applyPostEffects() {
+      for (PostChain postChain : this.appliedPostEffects) {
+         try {
+            postChain.process(this.mainRenderTarget, this.resourcePool);
+         } catch (RuntimeException e) {
+            LOGGER.warn("Failed to apply post effect {}", postChain.id(), e);
+            this.failedPostEffects.add(postChain.id());
+         }
+      }
+   }
+
    private void tryTakeScreenshotIfNeeded() {
       if (!this.hasWorldScreenshot && this.minecraft.isLocalServer()) {
          long time = Util.getMillis();
@@ -514,21 +558,6 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
             this.lastScreenshotAttempt = time;
             IntegratedServer server = this.minecraft.getSingleplayerServer();
             if (server != null && !server.isStopped()) {
-               if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-                  // Eagler: the world icon is a PNG blob on the VFS (worlds/<id>/icon.png);
-                  // the icon READ side arrives with the VFS world listing increment.
-                  // NOTE(web): the CAPTURE side is disabled — NativeImage.asPngBytes (STBImage
-                  // stbi_write_png) is unsupported in the browser runtime, so this auto-screenshot
-                  // can never produce an icon; worse, its per-second GPU framebuffer readback
-                  // (Screenshot.takeScreenshot -> WebGL2 copyTextureToBuffer -> buffer.map) can
-                  // intermittently NPE and crash the render loop mid-play ("Unreported exception
-                  // thrown!"). So set hasWorldScreenshot=true to stop the ret/readback loop.
-                  // Existing icons are still recognized via hasWorldIcon above. Re-enable capture
-                  // only once a browser PNG encoder is wired into NativeImage.asPngBytes.
-                  this.hasWorldScreenshot = true;
-                  return;
-               }
-
                server.getWorldScreenshotFile().ifPresent(path -> {
                   if (Files.isRegularFile(path)) {
                      this.hasWorldScreenshot = true;
@@ -568,34 +597,6 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       }
    }
 
-   // Eagler: takeAutoScreenshot against the VFS world icon blob (hosted mode)
-   private void takeAutoScreenshotEagler(final String eaglerLevelId) {
-      if (this.minecraft.levelExtractor.countRenderedSections() > 10 && this.minecraft.levelRenderer.hasRenderedAllSections()) {
-         Screenshot.takeScreenshot(this.mainRenderTarget, screenshot -> Util.ioPool().execute(() -> {
-            int width = screenshot.getWidth();
-            int height = screenshot.getHeight();
-            int x = 0;
-            int y = 0;
-            if (width > height) {
-               x = (width - height) / 2;
-               width = height;
-            } else {
-               y = (height - width) / 2;
-               height = width;
-            }
-
-            try (NativeImage scaled = new NativeImage(64, 64, false)) {
-               screenshot.resizeSubRectTo(x, y, width, height, scaled);
-               net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.writeWorldIcon(eaglerLevelId, scaled.asPngBytes());
-            } catch (IOException e) {
-               LOGGER.warn("Couldn't save auto screenshot", e);
-            } finally {
-               screenshot.close();
-            }
-         }));
-      }
-   }
-
    private boolean shouldRenderBlockOutline() {
       if (!this.renderBlockOutline) {
          return false;
@@ -607,13 +608,13 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
          ItemStack itemStack = ((LivingEntity)cameraEntity).getMainHandItem();
          HitResult hitResult = this.minecraft.hitResult;
          if (hitResult != null && hitResult.getType() == HitResult.Type.BLOCK) {
-            BlockPos pos = ((BlockHitResult)hitResult).getBlockPos();
-            BlockState blockState = this.minecraft.level.getBlockState(pos);
+            BlockHitResult blockHitResult = (BlockHitResult)hitResult;
+            BlockPos pos = blockHitResult.getBlockPos();
             if (this.minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR) {
-               renderOutline = blockState.getMenuProvider(this.minecraft.level, pos) != null;
+               BlockState blockState = this.minecraft.level.getBlockState(pos);
+               renderOutline = blockState.showAsInteractableInSpectatorMode(this.minecraft.level, pos, blockHitResult);
             } else {
                BlockInWorld blockInWorld = new BlockInWorld(this.minecraft.level, pos, false);
-               Registry<Block> blockRegistry = this.minecraft.level.registryAccess().lookupOrThrow(Registries.BLOCK);
                renderOutline = !itemStack.isEmpty()
                   && (itemStack.canBreakBlockInAdventureMode(blockInWorld) || itemStack.canPlaceOnBlockInAdventureMode(blockInWorld));
             }
@@ -623,15 +624,12 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       return renderOutline;
    }
 
-   public void renderLevel(final DeltaTracker deltaTracker) {
-      float worldPartialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
-      float cameraEntityPartialTicks = this.mainCamera.getCameraEntityPartialTicks(deltaTracker);
-      LocalPlayer player = this.minecraft.player;
+   public void renderLevel() {
+      PlayerRenderState playerState = this.gameRenderState.levelRenderState.playerRenderState;
       ProfilerFiller profiler = Profiler.get();
       boolean renderOutline = this.shouldRenderBlockOutline();
       OptionsRenderState optionsState = this.gameRenderState.optionsRenderState;
       CameraRenderState cameraState = this.gameRenderState.levelRenderState.cameraRenderState;
-      Matrix4fc modelViewMatrix = cameraState.viewRotationMatrix;
       profiler.push("matrices");
       Matrix4f projectionMatrix = new Matrix4f(cameraState.projectionMatrix);
       PoseStack bobStack = new PoseStack();
@@ -642,14 +640,14 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
 
       projectionMatrix.mul(bobStack.last().pose());
       float screenEffectScale = optionsState.screenEffectScale;
-      float portalIntensity = Mth.lerp(worldPartialTicks, player.oPortalEffectIntensity, player.portalEffectIntensity);
-      float nauseaIntensity = player.getEffectBlendFactor(MobEffects.NAUSEA, worldPartialTicks);
+      float portalIntensity = playerState.portalEffectIntensity;
+      float nauseaIntensity = playerState.nauseaEffectIntensity;
       float spinningEffectIntensity = Math.max(portalIntensity, nauseaIntensity) * (screenEffectScale * screenEffectScale);
       if (spinningEffectIntensity > 0.0F) {
          float skew = 5.0F / (spinningEffectIntensity * spinningEffectIntensity + 5.0F) - spinningEffectIntensity * 0.04F;
          skew *= skew;
          Vector3f axis = new Vector3f(0.0F, Mth.SQRT_OF_TWO / 2.0F, Mth.SQRT_OF_TWO / 2.0F);
-         float angle = (this.spinningEffectTime + worldPartialTicks * this.spinningEffectSpeed) * (float) (Math.PI / 180.0);
+         float angle = playerState.spinningEffectAngle * (float) (Math.PI / 180.0);
          projectionMatrix.rotate(angle, axis);
          projectionMatrix.scale(1.0F / skew, 1.0F, 1.0F);
          projectionMatrix.rotate(-angle, axis);
@@ -658,43 +656,71 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       RenderSystem.setProjectionMatrix(this.levelProjectionMatrixBuffer.getBuffer(projectionMatrix), ProjectionType.PERSPECTIVE);
       profiler.popPush("fog");
       this.fogRenderer.updateBuffer(cameraState.fogData);
-      GpuBufferSlice terrainFog = this.fogRenderer.getBuffer(FogRenderer.FogMode.WORLD);
+      GpuBufferSlice fogBuffer = this.fogRenderer.getBuffer(FogRenderer.FogMode.WORLD);
       profiler.popPush("level");
-      boolean shouldCreateBossFog = this.minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
-      this.minecraft
-         .levelRenderer
-         .render(this.resourcePool, deltaTracker, renderOutline, cameraState, modelViewMatrix, terrainFog, cameraState.fogData.color, !shouldCreateBossFog);
-      if (this.minecraft.options.eaglerOptimizedShader().get()) {
-         profiler.popPush("eaglerOptimizedShader");
-         this.processEaglerOptimizedShader();
-         profiler.popPush("hand");
-      } else {
-         this.eaglerOptimizedShaderFailed = false;
-         this.eaglerOptimizedShaderRequestedLastFrame = false;
-         profiler.popPush("hand");
-      }
-      boolean isSleeping = cameraState.entityRenderState.isSleeping;
+      boolean consistentDepthRequired = !this.appliedPostEffects.isEmpty();
+      this.minecraft.levelRenderer.render(this.resourcePool, renderOutline, cameraState, fogBuffer, consistentDepthRequired);
+      this.render3dHud(cameraState, playerState, optionsState, consistentDepthRequired);
+   }
+
+   private void render3dHud(
+      final CameraRenderState cameraState, final PlayerRenderState playerState, final OptionsRenderState optionsState, final boolean consistentDepthRequired
+   ) {
+      ProfilerFiller profiler = Profiler.get();
+      profiler.popPush("hand");
       this.hudProjection
-         .setupPerspective(0.05F, 100.0F, cameraState.hudFov, this.gameRenderState.windowRenderState.width, this.gameRenderState.windowRenderState.height);
+         .setupPerspective(
+            0.05F, cameraState.depthFar, cameraState.hudFov, this.gameRenderState.windowRenderState.width, this.gameRenderState.windowRenderState.height
+         );
       RenderSystem.setProjectionMatrix(this.hud3dProjectionMatrixBuffer.getBuffer(this.hudProjection), ProjectionType.PERSPECTIVE);
-      RenderSystem.getDevice().createCommandEncoder().clearDepthTexture(this.mainRenderTarget.getDepthTexture(), 0.0);
-      this.renderItemInHand(cameraState, cameraEntityPartialTicks, modelViewMatrix);
+      GpuTexture depthTexture = consistentDepthRequired ? this.hud3DTarget.getDepthTexture() : this.mainRenderTarget.getDepthTexture();
+      GpuTextureView depthTextureView = consistentDepthRequired ? this.hud3DTarget.getDepthTextureView() : this.mainRenderTarget.getDepthTextureView();
+      RenderSystem.getDevice().createCommandEncoder().clearDepthTexture(depthTexture, 0.0);
+      this.renderItemInHand(cameraState, playerState, depthTextureView);
       profiler.popPush("screenEffects");
       this.screenEffectRenderer
          .submit(
-            optionsState.cameraType.isFirstPerson(),
-            isSleeping,
-            worldPartialTicks,
+            this.gameRenderState.levelRenderState.worldPartialTicks,
             this.handAndScreenSubmitNodeStorage,
+            playerState,
+            cameraState,
             this.gameRenderState.guiRenderState.isHudHidden
          );
-      this.featureRenderDispatcher.renderAllFeatures(this.handAndScreenSubmitNodeStorage);
+
+      try (FeatureRenderDispatcher.PreparedFrame frame = this.featureRenderDispatcher.prepareFrame(this.handAndScreenSubmitNodeStorage)) {
+         if (!frame.isEmpty()) {
+            try (RenderPass renderPass = RenderSystem.getDevice()
+                  .createCommandEncoder()
+                  .createRenderPass(() -> "Screen effects", RenderPassLayouts.COLOR_DEPTH, this.mainRenderTarget.getColorTextureView(), depthTextureView)) {
+               RenderSystem.bindDefaultUniforms(renderPass);
+               FeatureRenderDispatcher.renderAllFeatures(renderPass, frame);
+            }
+         }
+      }
+
       profiler.pop();
       RenderSystem.setShaderFog(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
       if (this.gameRenderState.levelRenderState.render3dCrosshair
          && optionsState.cameraType.isFirstPerson()
          && !this.gameRenderState.guiRenderState.isHudHidden) {
-         this.debugCrosshairRenderer.render(cameraState, this.gameRenderState.windowRenderState.guiScale);
+         this.debugCrosshairRenderer
+            .render(cameraState, this.gameRenderState.windowRenderState.guiScale, this.mainRenderTarget.getColorTextureView(), depthTextureView);
+      }
+
+      if (consistentDepthRequired) {
+         this.integrate3DHudDepth();
+      }
+   }
+
+   private void integrate3DHudDepth() {
+      GpuSampler nearestSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+
+      try (RenderPass renderPass = RenderSystem.getDevice()
+            .createCommandEncoder()
+            .createRenderPass(() -> "Integrate 3d hud depth", RenderPassLayouts.DEPTH_ONLY, this.mainRenderTarget.getDepthTextureView())) {
+         renderPass.setUniform("InSampler", this.hud3DTarget.getDepthTextureView(), nearestSampler);
+         renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.INTEGRATE_DEPTH, renderPass.activeSubpass()));
+         renderPass.draw(3, 1, 0, 0);
       }
    }
 
@@ -705,58 +731,33 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
       windowState.height = window.getHeight();
       windowState.guiScale = window.getGuiScale();
       windowState.appropriateLineWidth = window.getAppropriateLineWidth();
-      windowState.isMinimized = window.isMinimized();
+      windowState.isMinimized = window.isIconified();
    }
 
-   private void extractOptions() {
-      OptionsRenderState optionsState = this.gameRenderState.optionsRenderState;
-      Options options = this.minecraft.options;
-      optionsState.cloudRange = options.cloudRange().get();
-      optionsState.cutoutLeaves = options.cutoutLeaves().get();
-      optionsState.improvedTransparency = options.improvedTransparency().get();
-      optionsState.ambientOcclusion = options.ambientOcclusion().get();
-      optionsState.menuBackgroundBlurriness = options.getMenuBackgroundBlurriness();
-      optionsState.panoramaSpeed = options.panoramaSpeed().get();
-      optionsState.maxAnisotropyValue = options.maxAnisotropyValue();
-      optionsState.textureFiltering = options.textureFiltering().get();
-      optionsState.bobView = options.bobView().get();
-      optionsState.screenEffectScale = options.screenEffectScale().get().floatValue();
-      optionsState.glintSpeed = options.glintSpeed().get();
-      optionsState.glintStrength = options.glintStrength().get();
-      optionsState.damageTiltStrength = options.damageTiltStrength().get();
-      optionsState.backgroundForChatOnly = options.backgroundForChatOnly().get();
-      optionsState.textBackgroundOpacity = options.textBackgroundOpacity().get().floatValue();
-      optionsState.cloudStatus = options.getCloudStatus();
-      optionsState.cameraType = options.getCameraType();
-      optionsState.renderDistance = options.getEffectiveRenderDistance();
-      optionsState.chunkSectionFadeInTime = options.chunkSectionFadeInTime().get();
-      optionsState.prioritizeChunkUpdates = options.prioritizeChunkUpdates().get();
-      optionsState.fov = options.fov().get();
-   }
-
-   private void extractCamera(final DeltaTracker deltaTracker, final float worldPartialTicks, final float cameraEntityPartialTicks) {
+   private void extractCamera(final DeltaTracker deltaTracker, final float worldPartialTicks) {
       CameraRenderState cameraState = this.gameRenderState.levelRenderState.cameraRenderState;
-      this.mainCamera.extractRenderState(cameraState, cameraEntityPartialTicks);
-      cameraState.fogType = this.mainCamera.getFluidInCamera();
+      this.mainCamera.extractRenderState(cameraState, deltaTracker);
+      cameraState.fogType = this.mainCamera.getFogType();
+      boolean shouldCreateBossFog = this.minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
       cameraState.fogData = this.fogRenderer
          .setupFog(
             this.mainCamera,
             this.minecraft.options.getEffectiveRenderDistance(),
             deltaTracker,
             this.bossOverlayWorldDarkening(worldPartialTicks),
-            this.minecraft.level
+            this.minecraft.level,
+            shouldCreateBossFog
          );
    }
 
    public void resetData() {
-      this.screenEffectRenderer.resetItemActivation();
+      if (this.minecraft.player != null) {
+         this.minecraft.player.resetItemActivation();
+      }
+
       this.minecraft.getMapTextureManager().resetData();
       this.mainCamera.reset();
       this.hasWorldScreenshot = false;
-   }
-
-   public void displayItemActivation(final ItemStack itemStack) {
-      this.screenEffectRenderer.displayItemActivation(itemStack, this.random);
    }
 
    public float bossOverlayWorldDarkening(final float a) {
@@ -825,5 +826,9 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector {
 
    public void registerPanoramaTextures(final TextureManager textureManager) {
       this.guiRenderer.registerPanoramaTextures(textureManager);
+   }
+
+   public boolean useImprovedTransparency() {
+      return this.gameRenderState.optionsRenderState.improvedTransparency && !this.gameRenderState.levelRenderState.renderWireframeTerrain;
    }
 }

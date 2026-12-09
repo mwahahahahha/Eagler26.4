@@ -21,9 +21,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.TooltipFlag;
 
-public final class ItemContainerContents implements TooltipProvider {
+public final class ItemContainerContents implements ContainerComponent<ItemContainerContents>, TooltipProvider {
    private static final int NO_SLOT = -1;
-   private static final int MAX_SIZE = 256;
+   public static final int MAX_SIZE = 256;
    public static final ItemContainerContents EMPTY = new ItemContainerContents(List.of());
    public static final Codec<ItemContainerContents> CODEC = ItemContainerContents.Slot.CODEC
       .sizeLimitedListOf(256)
@@ -125,7 +125,8 @@ public final class ItemContainerContents implements TooltipProvider {
       return this.createStackFromSlot(0);
    }
 
-   public Stream<ItemStack> allItemsCopyStream() {
+   @Override
+   public Stream<ItemStack> itemCopies() {
       return this.items.stream().map(i -> i.map(ItemStackTemplate::create).orElse(ItemStack.EMPTY));
    }
 
@@ -139,6 +140,25 @@ public final class ItemContainerContents implements TooltipProvider {
 
    public Iterable<ItemStackTemplate> nonEmptyItems() {
       return () -> this.nonEmptyItemsStream().iterator();
+   }
+
+   @Override
+   public int size() {
+      return this.items.size();
+   }
+
+   public ItemContainerContents copyWithContents(final Stream<ItemStack> newContents) {
+      return fromItems(newContents.toList());
+   }
+
+   public ItemContainerContents.Mutable asMutable() {
+      List<ItemStack> itemsList = new ArrayList<>(this.items.size());
+
+      for (Optional<ItemStackTemplate> item : this.items) {
+         itemsList.add(item.map(ItemStackTemplate::create).orElse(ItemStack.EMPTY));
+      }
+
+      return new ItemContainerContents.Mutable(itemsList);
    }
 
    @Override
@@ -162,13 +182,28 @@ public final class ItemContainerContents implements TooltipProvider {
             if (lineCount <= 4) {
                lineCount++;
                ItemStack itemStack = item.get().create();
-               consumer.accept(Component.translatable("item.container.item_count", itemStack.getHoverName(), itemStack.getCount()));
+               consumer.accept(Component.translatable("item.container.item_count", itemStack.getCount(), itemStack.getHoverName()));
             }
          }
       }
 
       if (itemCount - lineCount > 0) {
          consumer.accept(Component.translatable("item.container.more_items", itemCount - lineCount).withStyle(ChatFormatting.ITALIC));
+      }
+   }
+
+   public static class Mutable extends GrowableMutableContainer<ItemContainerContents> {
+      private Mutable(final List<ItemStack> items) {
+         super(items);
+      }
+
+      @Override
+      public boolean canInsertNewSlots() {
+         return this.items.size() < 256;
+      }
+
+      public ItemContainerContents toImmutable() {
+         return ItemContainerContents.fromItems(this.items);
       }
    }
 

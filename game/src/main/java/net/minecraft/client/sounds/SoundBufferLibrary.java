@@ -1,11 +1,11 @@
 package net.minecraft.client.sounds;
 
-import com.google.common.collect.Maps;
 import com.mojang.blaze3d.audio.SoundBuffer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -17,67 +17,24 @@ import net.minecraft.util.Util;
 
 public class SoundBufferLibrary {
    private final ResourceProvider resourceManager;
-   private final Map<Identifier, CompletableFuture<SoundBuffer>> cache = Maps.newHashMap();
-   private static final boolean IS_WEB =
-      net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-         != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP;
-   // dummy; unused because web SoundBuffers carry an already-decoded AL buffer
-   private static final AudioFormat WEB_AUDIO_FORMAT = new AudioFormat(48000.0F, 16, 1, true, false);
+   private final Map<Identifier, CompletableFuture<SoundBuffer>> cache = new HashMap<>();
 
    public SoundBufferLibrary(final ResourceProvider resourceProvider) {
       this.resourceManager = resourceProvider;
    }
 
    public CompletableFuture<SoundBuffer> getCompleteBuffer(final Identifier location) {
-      return this.cache.computeIfAbsent(location, l -> {
-         // Web: music ships as Opus, which the Vorbis-only JOrbis decoder can't read, so
-         // route /music/ through the browser's native decodeAudioData. Everything else
-         // (short effects, Vorbis) keeps the proven JOrbis path below, byte-identical.
-         if (IS_WEB && (l.getPath().contains("music") || l.getPath().contains("records"))) {
-            return decodeEncodedWeb(l);
+      return this.cache.computeIfAbsent(location, l -> CompletableFuture.supplyAsync(() -> {
+         try (
+            InputStream is = this.resourceManager.open(l);
+            FiniteAudioStream as = new JOrbisAudioStream(is);
+         ) {
+            ByteBuffer data = as.readAll();
+            return new SoundBuffer(data, as.getFormat());
+         } catch (IOException e) {
+            throw new CompletionException(e);
          }
-         return CompletableFuture.supplyAsync(() -> {
-            try (
-               InputStream is = this.resourceManager.open(l);
-               FiniteAudioStream as = new JOrbisAudioStream(is);
-            ) {
-               ByteBuffer data = as.readAll();
-               return new SoundBuffer(data, as.getFormat());
-            } catch (IOException e) {
-               throw new CompletionException(e);
-            }
-         }, Util.nonCriticalIoPool());
-      });
-   }
-
-   // Web: read the encoded (Opus) bytes and let the browser decode them into an AudioBuffer
-   // registered as an AL buffer; the returned future completes when decode resolves.
-   private CompletableFuture<SoundBuffer> decodeEncodedWeb(final Identifier location) {
-      final byte[] encoded;
-      try (InputStream is = this.resourceManager.open(location)) {
-         encoded = readAllBytes(is);
-      } catch (IOException e) {
-         CompletableFuture<SoundBuffer> failed = new CompletableFuture<>();
-         failed.completeExceptionally(e);
-         return failed;
-      }
-      final CompletableFuture<SoundBuffer> result = new CompletableFuture<>();
-      net.lax1dude.eaglercraft.v1_8.internal.PlatformAudioDecode.decodeToAlBufferAsync(
-         encoded,
-         alBufferId -> result.complete(new SoundBuffer(alBufferId, WEB_AUDIO_FORMAT)),
-         () -> result.completeExceptionally(new IOException("browser decodeAudioData failed for " + location))
-      );
-      return result;
-   }
-
-   private static byte[] readAllBytes(final InputStream is) throws IOException {
-      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(65536);
-      byte[] buf = new byte[16384];
-      int n;
-      while ((n = is.read(buf)) >= 0) {
-         bos.write(buf, 0, n);
-      }
-      return bos.toByteArray();
+      }, Util.nonCriticalIoPool()));
    }
 
    public CompletableFuture<AudioStream> getStream(final Identifier location, final boolean looping) {

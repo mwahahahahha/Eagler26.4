@@ -1,8 +1,8 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
@@ -33,7 +33,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class TurtleEggBlock extends Block {
-   public static final MapCodec<TurtleEggBlock> CODEC = simpleCodec(TurtleEggBlock::new);
    public static final IntegerProperty HATCH = BlockStateProperties.HATCH;
    public static final IntegerProperty EGGS = BlockStateProperties.EGGS;
    public static final int MAX_HATCH_LEVEL = 2;
@@ -41,11 +40,6 @@ public class TurtleEggBlock extends Block {
    public static final int MAX_EGGS = 4;
    private static final VoxelShape SHAPE_SINGLE = Block.box(3.0, 0.0, 3.0, 12.0, 7.0, 12.0);
    private static final VoxelShape SHAPE_MULTIPLE = Block.column(14.0, 0.0, 7.0);
-
-   @Override
-   public MapCodec<TurtleEggBlock> codec() {
-      return CODEC;
-   }
 
    public TurtleEggBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -73,7 +67,7 @@ public class TurtleEggBlock extends Block {
    private void destroyEgg(final Level level, final BlockState state, final BlockPos pos, final Entity entity, final int randomness) {
       if (state.is(Blocks.TURTLE_EGG)
          && level instanceof ServerLevel serverLevel
-         && this.canDestroyEgg(serverLevel, entity)
+         && this.canDestroyEgg(serverLevel, pos, entity)
          && level.getRandom().nextInt(randomness) == 0) {
          this.decreaseEggs(serverLevel, pos, state);
       }
@@ -140,8 +134,8 @@ public class TurtleEggBlock extends Block {
 
    @Override
    public void playerDestroy(
-      final Level level,
-      final Player player,
+      final ServerLevel level,
+      final ServerPlayer player,
       final BlockPos pos,
       final BlockState state,
       final @Nullable BlockEntity blockEntity,
@@ -160,7 +154,7 @@ public class TurtleEggBlock extends Block {
 
    @Override
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
-      BlockState state = context.getLevel().getBlockState(context.getClickedPos());
+      BlockState state = context.getClickedBlockState();
       return state.is(this) ? state.setValue(EGGS, Math.min(4, state.getValue(EGGS) + 1)) : super.getStateForPlacement(context);
    }
 
@@ -174,11 +168,13 @@ public class TurtleEggBlock extends Block {
       builder.add(HATCH, EGGS);
    }
 
-   private boolean canDestroyEgg(final ServerLevel level, final Entity entity) {
+   private boolean canDestroyEgg(final ServerLevel level, final BlockPos pos, final Entity entity) {
       if (entity instanceof Turtle || entity instanceof Bat) {
          return false;
+      } else if (entity instanceof Player player) {
+         return !level.getServer().isUnderSpawnProtection(level, pos, player);
       } else {
-         return !(entity instanceof LivingEntity) ? false : entity instanceof Player || level.getGameRules().get(GameRules.MOB_GRIEFING);
+         return entity instanceof LivingEntity ? level.getGameRules().get(GameRules.MOB_GRIEFING) : false;
       }
    }
 }

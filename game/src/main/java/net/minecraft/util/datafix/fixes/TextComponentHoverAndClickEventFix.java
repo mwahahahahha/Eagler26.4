@@ -14,7 +14,6 @@ import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import net.minecraft.util.Util;
 import net.minecraft.util.datafix.ExtraDataFixUtils;
 import org.jspecify.annotations.Nullable;
 
@@ -24,7 +23,7 @@ public class TextComponentHoverAndClickEventFix extends DataFix {
    }
 
    protected TypeRewriteRule makeRule() {
-      Type<? extends Pair<String, ?>> hoverEventType = (Type<? extends Pair<String,?>>)(this.getInputSchema().getType(References.TEXT_COMPONENT).findFieldType("hoverEvent"));
+      Type<? extends Pair<String, ?>> hoverEventType = this.getInputSchema().getType(References.TEXT_COMPONENT).findFieldType("hoverEvent");
       return this.createFixer(
          this.getInputSchema().getTypeRaw(References.TEXT_COMPONENT), this.getOutputSchema().getType(References.TEXT_COMPONENT), hoverEventType
       );
@@ -57,15 +56,15 @@ public class TextComponentHoverAndClickEventFix extends DataFix {
          oldTextComponentType,
          newTextComponentType,
          ops -> textComponent -> {
-            boolean hasHoverOrClick = textComponent.getSecond().map(simple -> false, full -> {
-               Pair<Either<H, Unit>, Dynamic<?>> hoverAndRemainder = full.getSecond().getSecond();
-               boolean hasHover = hoverAndRemainder.getFirst().left().isPresent();
-               boolean hasClick = hoverAndRemainder.getSecond().get("clickEvent").result().isPresent();
+            boolean hasHoverOrClick = (Boolean)((Either)textComponent.getSecond()).map(simple -> false, full -> {
+               Pair<Either<H, Unit>, Dynamic<?>> hoverAndRemainder = (Pair<Either<H, Unit>, Dynamic<?>>)((Pair)full.getSecond()).getSecond();
+               boolean hasHover = ((Either)hoverAndRemainder.getFirst()).left().isPresent();
+               boolean hasClick = ((Dynamic)hoverAndRemainder.getSecond()).get("clickEvent").result().isPresent();
                return hasHover || hasClick;
             });
             return !hasHoverOrClick
-               ? (C2)textComponent
-               : Util.writeAndReadTypedOrThrow(
+               ? textComponent
+               : ExtraDataFixUtils.writeAndReadTypedOrThrow(
                      ExtraDataFixUtils.cast(patchedInputType, textComponent, ops), newTextComponentType, TextComponentHoverAndClickEventFix::fixTextComponent
                   )
                   .getValue();
@@ -93,8 +92,7 @@ public class TextComponentHoverAndClickEventFix extends DataFix {
          case "show_text" -> dynamic.renameField("contents", "value");
          case "show_item" -> {
             Dynamic<?> contents = dynamic.get("contents").orElseEmptyMap();
-            Optional<String> simpleId = contents.asString().result();
-            yield simpleId.isPresent() ? dynamic.renameField("contents", "id") : copyFields(dynamic.remove("contents"), contents, "id", "count", "components");
+            yield copyFields(dynamic.remove("contents"), contents, "id", "count", "components");
          }
          case "show_entity" -> {
             Dynamic<?> contents = dynamic.get("contents").orElseEmptyMap();

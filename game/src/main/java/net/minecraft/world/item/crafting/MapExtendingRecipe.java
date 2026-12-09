@@ -7,7 +7,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.MapPostProcessing;
 import net.minecraft.world.level.Level;
@@ -18,7 +17,7 @@ public class MapExtendingRecipe extends CustomRecipe {
       i -> i.group(
             Ingredient.CODEC.fieldOf("map").forGetter(o -> o.map),
             Ingredient.CODEC.fieldOf("material").forGetter(o -> o.material),
-            ItemStackTemplate.CODEC.fieldOf("result").forGetter(o -> o.result)
+            TransmuteResult.CODEC.fieldOf("result").forGetter(o -> o.result)
          )
          .apply(i, MapExtendingRecipe::new)
    );
@@ -27,7 +26,7 @@ public class MapExtendingRecipe extends CustomRecipe {
       o -> o.map,
       Ingredient.CONTENTS_STREAM_CODEC,
       o -> o.material,
-      ItemStackTemplate.STREAM_CODEC,
+      TransmuteResult.STREAM_CODEC,
       o -> o.result,
       MapExtendingRecipe::new
    );
@@ -35,9 +34,9 @@ public class MapExtendingRecipe extends CustomRecipe {
    private final ShapedRecipePattern pattern;
    private final Ingredient map;
    private final Ingredient material;
-   private final ItemStackTemplate result;
+   private final TransmuteResult result;
 
-   public MapExtendingRecipe(final Ingredient map, final Ingredient material, final ItemStackTemplate result) {
+   public MapExtendingRecipe(final Ingredient map, final Ingredient material, final TransmuteResult result) {
       this.map = map;
       this.material = material;
       this.result = result;
@@ -47,24 +46,20 @@ public class MapExtendingRecipe extends CustomRecipe {
    public boolean matches(final CraftingInput input, final Level level) {
       if (!this.pattern.matches(input)) {
          return false;
-      } else {
-         ItemStack map = findFilledMap(input);
-         if (map.isEmpty()) {
-            return false;
-         } else {
-            MapItemSavedData data = MapItem.getSavedData(map, level);
-            if (data == null) {
-               return false;
-            } else {
-               return data.isExplorationMap() ? false : data.scale < 4;
-            }
-         }
       }
+
+      ItemStack map = findFilledMap(input);
+      if (map.isEmpty()) {
+         return false;
+      }
+
+      MapItemSavedData data = MapItem.getSavedData(map, level);
+      return data == null ? false : data.scale < 4;
    }
 
    public ItemStack assemble(final CraftingInput input) {
       ItemStack sourceMap = findFilledMap(input);
-      ItemStack map = TransmuteRecipe.createWithOriginalComponents(this.result, sourceMap);
+      ItemStack map = TransmuteRecipe.createWithOriginalComponents(this.result.resolve(sourceMap.typeHolder()), sourceMap);
       map.set(DataComponents.MAP_POST_PROCESSING, MapPostProcessing.SCALE);
       return map;
    }

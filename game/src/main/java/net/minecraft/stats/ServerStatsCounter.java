@@ -1,6 +1,5 @@
 package net.minecraft.stats;
 
-import com.google.common.collect.Sets;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -22,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -50,39 +50,19 @@ public class ServerStatsCounter extends StatsCounter {
          return stats;
       }, map -> map.entrySet().stream().collect(Collectors.groupingBy(entry -> ((Stat)entry.getKey()).getType(), Util.toMap())));
    private final Path file;
-   // Eagler: hosted stats json lives on the VFS (worlds/<id>/players/stats/<uuid>.json)
-   private final net.lax1dude.eaglercraft.v1_8.internal.vfs2.VFile2 eaglerFile;
-   private final Set<Stat<?>> dirty = Sets.newHashSet();
+   private final Set<Stat<?>> dirty = new HashSet<>();
 
    private static <T> Codec<Map<Stat<?>, Integer>> createTypedStatsCodec(final StatType<T> type) {
       Codec<T> valueCodec = type.getRegistry().byNameCodec();
       Codec<Stat<?>> statCodec = valueCodec.flatComapMap(
          type::get,
-         stat -> stat.getType() == type ? DataResult.success((T)stat.getValue()) : DataResult.error(() -> "Expected type " + type + ", but got " + stat.getType())
+         stat -> stat.getType() == type ? DataResult.success(stat.getValue()) : DataResult.error(() -> "Expected type " + type + ", but got " + stat.getType())
       );
       return Codec.unboundedMap(statCodec, Codec.INT);
    }
 
    public ServerStatsCounter(final MinecraftServer server, final Path file) {
       this.file = file;
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: the Path is only a name source; the json blob lives on the VFS
-         this.eaglerFile = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.getPlayerStatsFile(
-            server.eaglerLevelId(), file.getFileName().toString()
-         );
-         String eaglerContents = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.readFileChars(this.eaglerFile);
-         if (eaglerContents != null) {
-            try {
-               this.parse(server.getFixerUpper(), StrictJsonParser.parse(eaglerContents));
-            } catch (JsonParseException e) {
-               LOGGER.error("Couldn't parse statistics file {}", this.eaglerFile, e);
-            }
-         }
-
-         return;
-      }
-
-      this.eaglerFile = null;
       if (Files.isRegularFile(file)) {
          try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonElement element = StrictJsonParser.parse(reader);
@@ -96,17 +76,6 @@ public class ServerStatsCounter extends StatsCounter {
    }
 
    public void save() {
-      if (this.eaglerFile != null) {
-         // Eagler: plain-bytes json write on the VFS
-         try {
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.writeFileChars(this.eaglerFile, GSON.toJson(this.toJson()));
-         } catch (Exception e) {
-            LOGGER.error("Couldn't save stats to {}", this.eaglerFile, e);
-         }
-
-         return;
-      }
-
       try {
          FileUtil.createDirectoriesSafe(this.file.getParent());
 
@@ -122,12 +91,6 @@ public class ServerStatsCounter extends StatsCounter {
    public void setValue(final Player player, final Stat<?> stat, final int count) {
       super.setValue(player, stat, count);
       this.dirty.add(stat);
-   }
-
-   private Set<Stat<?>> getDirty() {
-      Set<Stat<?>> result = Sets.newHashSet(this.dirty);
-      this.dirty.clear();
-      return result;
    }
 
    public void parse(final DataFixer fixerUpper, final JsonElement element) {
@@ -155,10 +118,11 @@ public class ServerStatsCounter extends StatsCounter {
    public void sendStats(final ServerPlayer player) {
       Object2IntMap<Stat<?>> statsToSend = new Object2IntOpenHashMap();
 
-      for (Stat<?> stat : this.getDirty()) {
+      for (Stat<?> stat : this.dirty) {
          statsToSend.put(stat, this.getValue(stat));
       }
 
+      this.dirty.clear();
       player.connection.send(new ClientboundAwardStatsPacket(statsToSend));
    }
 }

@@ -1,6 +1,7 @@
 package net.minecraft.client.gui.components.debug;
 
-import com.mojang.blaze3d.systems.GpuSurface;
+import com.mojang.blaze3d.platform.VideoMode;
+import com.mojang.renderpearl.api.device.GpuSurface;
 import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
@@ -19,13 +20,15 @@ public class DebugEntryFps implements DebugScreenEntry {
       Minecraft minecraft = Minecraft.getInstance();
       int framerateLimit = minecraft.getFramerateLimitTracker().getFramerateLimit();
       Optional<GpuSurface.Configuration> surfaceConfiguration = minecraft.windowSurface().currentConfiguration();
+      VideoMode activeMode = minecraft.getWindow().getActiveVideoMode();
       displayer.addPriorityLine(
          String.format(
             Locale.ROOT,
-            "%d fps T: %s%s",
+            "%d fps T: %s%s @%sHz",
             minecraft.getFps(),
             framerateLimit == 260 ? "inf" : framerateLimit,
-            presentModeName(surfaceConfiguration.map(GpuSurface.Configuration::presentMode).orElse(null))
+            presentModeName(surfaceConfiguration.map(GpuSurface.Configuration::presentMode).orElse(null)),
+            activeMode == null ? "0" : activeMode.refreshRateLabel()
          )
       );
    }

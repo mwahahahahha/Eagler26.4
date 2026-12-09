@@ -3,15 +3,12 @@ package net.minecraft.client.gui.components.debug;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
 
 public class DebugEntryMemory implements DebugScreenEntry {
-   private static final Identifier GROUP = Identifier.withDefaultNamespace("memory");
    private final DebugEntryMemory.AllocationRateCalculator allocationRateCalculator = new DebugEntryMemory.AllocationRateCalculator();
 
    @Override
@@ -21,62 +18,29 @@ public class DebugEntryMemory implements DebugScreenEntry {
       final @Nullable LevelChunk clientChunk,
       final @Nullable LevelChunk serverChunk
    ) {
-      long max;
-      long total;
-      long used;
-      var webHeapStats = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webHeapStats;
-      if (webHeapStats != null) {
-         long[] webStats = webHeapStats.get();
-         used = webStats != null && webStats.length >= 3 ? webStats[0] : 0L;
-         total = webStats != null && webStats.length >= 3 ? webStats[1] : 0L;
-         max = webStats != null && webStats.length >= 3 ? webStats[2] : 0L;
-      } else {
-         max = Runtime.getRuntime().maxMemory();
-         total = Runtime.getRuntime().totalMemory();
-         long free = Runtime.getRuntime().freeMemory();
-         used = total - free;
-      }
-
-      if (max <= 0L) {
-         max = 1L;
-      }
-      if (webHeapStats != null) {
-         java.util.ArrayList<String> lines = new java.util.ArrayList<>();
-         boolean heapAvailable = used > 0L && total > 0L && max > 0L;
-         if (heapAvailable) {
-			lines.add(String.format(Locale.ROOT, "Heap: %03d/%03dMiB (%2d%%)",
-			   bytesToMebibytes(used), bytesToMebibytes(max), used * 100L / max));
-			lines.add(String.format(Locale.ROOT, "Heap growth: %03dMiB/s",
-			   bytesToMebibytes(this.allocationRateCalculator.bytesAllocatedPerSecond(used))));
-         } else {
-			lines.add("Heap: unavailable in this browser");
-         }
-         var clientAllocationStats = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webClientAllocationStats;
-         if (clientAllocationStats != null) {
-            long[] stats = clientAllocationStats.get();
-            if (stats != null && stats.length >= 5) {
-			   lines.add(String.format(Locale.ROOT, "Tracked: %03dMiB live/%03dMiB peak (%d)",
-                  bytesToMebibytes(stats[0]), bytesToMebibytes(stats[1]), stats[2]));
-            }
-         }
-         var rendererStats = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webRendererMemoryStats;
-         if (rendererStats != null) {
-            long[] stats = rendererStats.get();
-            if (stats != null && stats.length >= 5) {
-               lines.add(String.format(Locale.ROOT, "Terrain GPU: %03d/%03dMiB (%d allocs)",
-                  bytesToMebibytes(stats[0]), bytesToMebibytes(stats[1]), stats[3]));
-            }
-         }
-         displayer.addToGroup(GROUP, lines);
-         return;
-      }
-      displayer.addToGroup(
-         GROUP,
-         List.of(
-            String.format(Locale.ROOT, "Mem: %2d%% %03d/%03dMiB", used * 100L / max, bytesToMebibytes(used), bytesToMebibytes(max)),
-            String.format(Locale.ROOT, "Allocation rate: %03dMiB/s", bytesToMebibytes(this.allocationRateCalculator.bytesAllocatedPerSecond(used))),
-            String.format(Locale.ROOT, "Allocated: %2d%% %03dMiB", total * 100L / max, bytesToMebibytes(total))
-         )
+      long max = Runtime.getRuntime().maxMemory();
+      long total = Runtime.getRuntime().totalMemory();
+      long free = Runtime.getRuntime().freeMemory();
+      long used = total - free;
+      displayer.addFactToGroup(
+         DebugGroups.MEMORY,
+         "Used",
+         fact -> fact.formattedValue("%2d", used * 100L / max)
+            .text("% ")
+            .formattedValue("%03d", bytesToMebibytes(used))
+            .text("/")
+            .formattedValue("%03d", bytesToMebibytes(max))
+            .text("MiB")
+      );
+      displayer.addFactToGroup(
+         DebugGroups.MEMORY,
+         "Alloc rate",
+         fact -> fact.formattedValue("%03d", bytesToMebibytes(this.allocationRateCalculator.bytesAllocatedPerSecond(used))).text("MiB/s")
+      );
+      displayer.addFactToGroup(
+         DebugGroups.MEMORY,
+         "Allocated",
+         fact -> fact.formattedValue("%2d", total * 100L / max).text("% ").formattedValue("%03d", bytesToMebibytes(total)).text("MiB")
       );
    }
 
@@ -107,7 +71,7 @@ public class DebugEntryMemory implements DebugScreenEntry {
          if (this.lastTime != 0L && gcCounts == this.lastGcCounts) {
             double multiplier = (double)TimeUnit.SECONDS.toMillis(1L) / (time - this.lastTime);
             long delta = currentHeapUsage - this.lastHeapUsage;
-            this.lastRate = Math.max(0L, Math.round(delta * multiplier));
+            this.lastRate = Math.round(delta * multiplier);
          }
 
          this.lastTime = time;

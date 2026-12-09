@@ -10,10 +10,9 @@ import java.net.Proxy;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
-import net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted;
 import java.util.concurrent.Executor;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
@@ -22,7 +21,7 @@ import net.minecraft.util.FileUtil;
 import net.minecraft.util.Util;
 import org.slf4j.Logger;
 
-public class SkinTextureDownloader {
+public class SkinTextureDownloader implements AutoCloseable {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final int SKIN_WIDTH = 64;
    private static final int SKIN_HEIGHT = 64;
@@ -30,6 +29,7 @@ public class SkinTextureDownloader {
    private final Proxy proxy;
    private final TextureManager textureManager;
    private final Executor mainThreadExecutor;
+   private final Map<Identifier, TextureResources> textures = new HashMap<>();
 
    public SkinTextureDownloader(final Proxy proxy, final TextureManager textureManager, final Executor mainThreadExecutor) {
       this.proxy = proxy;
@@ -37,21 +37,18 @@ public class SkinTextureDownloader {
       this.mainThreadExecutor = mainThreadExecutor;
    }
 
+   @Override
+   public void close() {
+      this.textures.forEach((location, resources) -> {
+         this.textureManager.release(location);
+         resources.close();
+      });
+   }
+
    public CompletableFuture<ClientAsset.Texture> downloadAndRegisterSkin(
       final Identifier textureId, final Path localCopy, final String url, final boolean processLegacySkin
    ) {
       ClientAsset.DownloadedTexture texture = new ClientAsset.DownloadedTexture(textureId, url);
-      if (EaglerHosted.isBrowserRuntime()) {
-         BrowserSkinDownload download = new BrowserSkinDownload(localCopy, texture.url());
-         CompletableFuture<ClientAsset.Texture> result = download.result
-            .thenApply(image -> processLegacySkin ? processLegacySkin(image, texture.url()) : image)
-            .thenCompose(image -> this.registerTextureInManager(texture, image));
-         synchronized (BROWSER_DOWNLOADS) {
-            BROWSER_DOWNLOADS.addLast(download);
-         }
-         pumpBrowserDownloads();
-         return result;
-      }
       return CompletableFuture.<NativeImage>supplyAsync(() -> {
          NativeImage loadedSkin;
          try {
@@ -62,150 +59,6 @@ public class SkinTextureDownloader {
 
          return processLegacySkin ? processLegacySkin(loadedSkin, texture.url()) : loadedSkin;
       }, Util.nonCriticalIoPool().forName("downloadTexture")).thenCompose(fixedSkin -> this.registerTextureInManager(texture, fixedSkin));
-   }
-
-   // Browser executors run inline. Use callbacks for network I/O and explicit
-   // green threads for IndexedDB/cache/image work, never suspend the render caller.
-   private static final int MAX_BROWSER_DOWNLOADS = 4;
-   private static final ArrayDeque<BrowserSkinDownload> BROWSER_DOWNLOADS = new ArrayDeque<>();
-   private static final ArrayDeque<BrowserSkinDownload> ACTIVE_BROWSER_DOWNLOADS = new ArrayDeque<>();
-   private static final long BROWSER_DOWNLOAD_TIMEOUT_NANOS = 30_000_000_000L;
-   private static boolean browserWatchdogRunning;
-
-   private static void watchBrowserDownloads() {
-      while (true) {
-         BrowserSkinDownload[] active;
-         synchronized (BROWSER_DOWNLOADS) {
-            if (ACTIVE_BROWSER_DOWNLOADS.isEmpty()) {
-               browserWatchdogRunning = false;
-               return;
-            }
-            active = ACTIVE_BROWSER_DOWNLOADS.toArray(new BrowserSkinDownload[0]);
-         }
-         long now = System.nanoTime();
-         for (BrowserSkinDownload request : active) {
-            if (now - request.startedAt >= BROWSER_DOWNLOAD_TIMEOUT_NANOS) {
-               request.finish(null, new IOException("Browser texture download timed out"));
-            }
-         }
-         try {
-            Thread.sleep(1000L);
-         } catch (InterruptedException ignored) {
-            // This single watchdog remains responsible for outstanding requests.
-         }
-      }
-   }
-
-   private static void pumpBrowserDownloads() {
-      while (true) {
-         BrowserSkinDownload next;
-         boolean startWatchdog = false;
-         synchronized (BROWSER_DOWNLOADS) {
-            if (ACTIVE_BROWSER_DOWNLOADS.size() >= MAX_BROWSER_DOWNLOADS || BROWSER_DOWNLOADS.isEmpty()) {
-               return;
-            }
-            next = BROWSER_DOWNLOADS.removeFirst();
-            next.startedAt = System.nanoTime();
-            ACTIVE_BROWSER_DOWNLOADS.addLast(next);
-            if (!browserWatchdogRunning) {
-               browserWatchdogRunning = true;
-               startWatchdog = true;
-            }
-         }
-         if (startWatchdog) {
-            Thread watchdog = new Thread(SkinTextureDownloader::watchBrowserDownloads, "Eagler skin timeout");
-            watchdog.setDaemon(true);
-            watchdog.start();
-         }
-         next.startThread(next::start, "Eagler skin download");
-      }
-   }
-
-   private static final class BrowserSkinDownload {
-      final CompletableFuture<NativeImage> result = new CompletableFuture<>();
-      final Path localCopy;
-      final String url;
-      final AtomicBoolean callbackClaimed = new AtomicBoolean();
-      final AtomicBoolean finished = new AtomicBoolean();
-      volatile long startedAt;
-
-      BrowserSkinDownload(Path localCopy, String url) {
-         this.localCopy = localCopy;
-         this.url = url;
-      }
-
-      void startThread(Runnable action, String name) {
-         try {
-            new Thread(() -> {
-               try {
-                  action.run();
-               } catch (Throwable error) {
-                  finish(null, error);
-               }
-            }, name).start();
-         } catch (Throwable error) {
-            finish(null, error);
-         }
-      }
-
-      void start() {
-         try {
-            if (Files.isRegularFile(this.localCopy)) {
-               try (InputStream input = Files.newInputStream(this.localCopy)) {
-                  finish(NativeImage.read(input), null);
-               }
-               return;
-            }
-            EaglerHosted.AsyncByteDownloader downloader = EaglerHosted.webDownloadBytesAsync;
-            if (downloader == null) {
-               throw new IOException("Browser texture downloader is not initialized");
-            }
-            downloader.download(this.url, bytes -> {
-               if (this.callbackClaimed.compareAndSet(false, true) && !this.finished.get()) {
-                  // Fetch callbacks cannot directly suspend into IndexedDB/NativeImage.
-                  startThread(() -> store(bytes), "Eagler skin store");
-               }
-            });
-         } catch (Throwable error) {
-            // An implementation that calls back then throws has already handed off.
-            if (this.callbackClaimed.compareAndSet(false, true)) {
-               finish(null, error);
-            }
-         }
-      }
-
-      void store(byte[] bytes) {
-         try {
-            if (bytes == null) {
-               throw new IOException("Browser texture download returned no data");
-            }
-            try {
-               FileUtil.createDirectoriesSafe(this.localCopy.getParent());
-               Files.write(this.localCopy, bytes);
-            } catch (IOException error) {
-               LOGGER.warn("Failed to cache texture {} in {}", this.url, this.localCopy);
-            }
-            finish(NativeImage.read(bytes), null);
-         } catch (Throwable error) {
-            finish(null, error);
-         }
-      }
-
-      void finish(NativeImage image, Throwable error) {
-         if (!this.finished.compareAndSet(false, true)) {
-            if (image != null) image.close();
-            return;
-         }
-         try {
-            if (error != null) this.result.completeExceptionally(error);
-            else this.result.complete(image);
-         } finally {
-            synchronized (BROWSER_DOWNLOADS) {
-               ACTIVE_BROWSER_DOWNLOADS.remove(this);
-            }
-            pumpBrowserDownloads();
-         }
-      }
    }
 
    private NativeImage downloadSkin(final Path localCopy, final String url) throws IOException {
@@ -221,7 +74,6 @@ public class SkinTextureDownloader {
          URI uri = URI.create(url);
 
          try {
-            byte[] imageContents;
             connection = (HttpURLConnection)uri.toURL().openConnection(this.proxy);
             connection.setDoInput(true);
             connection.setDoOutput(false);
@@ -230,7 +82,8 @@ public class SkinTextureDownloader {
             if (responseCode / 100 != 2) {
                throw new IOException("Failed to open " + uri + ", HTTP error code: " + responseCode);
             }
-            imageContents = connection.getInputStream().readAllBytes();
+
+            byte[] imageContents = connection.getInputStream().readAllBytes();
 
             try {
                FileUtil.createDirectoriesSafe(localCopy.getParent());
@@ -250,8 +103,15 @@ public class SkinTextureDownloader {
 
    private CompletableFuture<ClientAsset.Texture> registerTextureInManager(final ClientAsset.Texture textureId, final NativeImage contents) {
       return CompletableFuture.supplyAsync(() -> {
-         DynamicTexture texture = new DynamicTexture(textureId.texturePath()::toString, contents);
-         this.textureManager.register(textureId.texturePath(), texture);
+         try (contents) {
+            TextureResources texture = TextureResources.from2dImage(textureId.texturePath()::toString, contents);
+            this.textureManager.registerProvider(textureId.texturePath(), new ExternalTextureProvider(texture));
+            TextureResources old = this.textures.put(textureId.texturePath(), texture);
+            if (old != null) {
+               old.close();
+            }
+         }
+
          return textureId;
       }, this.mainThreadExecutor);
    }

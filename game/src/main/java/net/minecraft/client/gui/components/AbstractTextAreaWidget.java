@@ -1,9 +1,9 @@
 package net.minecraft.client.gui.components;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -60,8 +60,8 @@ public abstract class AbstractTextAreaWidget extends AbstractScrollArea {
    }
 
    @Override
-   public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      if (this.visible) {
+   public void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
+      if (this.isVisible()) {
          if (this.showBackground) {
             this.extractBackground(graphics);
          }
@@ -69,10 +69,10 @@ public abstract class AbstractTextAreaWidget extends AbstractScrollArea {
          graphics.enableScissor(this.getX() + 1, this.getY() + 1, this.getX() + this.width - 1, this.getY() + this.height - 1);
          graphics.pose().pushMatrix();
          graphics.pose().translate(0.0F, (float)(-this.scrollAmount()));
-         this.extractContents(graphics, mouseX, mouseY, a);
+         this.extractContents(graphics);
          graphics.pose().popMatrix();
          graphics.disableScissor();
-         this.extractScrollbar(graphics, mouseX, mouseY);
+         this.extractScrollbar(graphics);
          if (this.showDecorations) {
             this.extractDecorations(graphics);
          }
@@ -93,7 +93,7 @@ public abstract class AbstractTextAreaWidget extends AbstractScrollArea {
    @Override
    public boolean isMouseOver(final double mouseX, final double mouseY) {
       return this.active
-         && this.visible
+         && this.isVisible()
          && mouseX >= this.getX()
          && mouseY >= this.getY()
          && mouseX < this.getRight() + this.scrollbarWidth()
@@ -115,8 +115,8 @@ public abstract class AbstractTextAreaWidget extends AbstractScrollArea {
    }
 
    protected void extractBorder(final GuiGraphicsExtractor graphics, final int x, final int y, final int width, final int height) {
-      Identifier sprite = BACKGROUND_SPRITES.get(this.isActive(), this.isFocused());
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, width, height);
+      Identifier sprite = BACKGROUND_SPRITES.get(this.isActive(), this.isHighlighted());
+      graphics.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, width, height);
    }
 
    protected boolean withinContentAreaTopBottom(final int top, final int bottom) {
@@ -125,7 +125,7 @@ public abstract class AbstractTextAreaWidget extends AbstractScrollArea {
 
    protected abstract int getInnerHeight();
 
-   protected abstract void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a);
+   protected abstract void extractContents(final GuiGraphicsExtractor graphics);
 
    protected int getInnerLeft() {
       return this.getX() + this.innerPadding();

@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -42,9 +41,6 @@ public abstract class BaseRailBlock extends Block implements SimpleWaterloggedBl
       super(properties);
       this.isStraight = isStraight;
    }
-
-   @Override
-   protected abstract MapCodec<? extends BaseRailBlock> codec();
 
    public boolean isStraight() {
       return this.isStraight;
@@ -133,8 +129,8 @@ public abstract class BaseRailBlock extends Block implements SimpleWaterloggedBl
 
    @Override
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
-      boolean isWaterSource = replacedFluidState.is(Fluids.WATER);
+      FluidState replacedFluidState = context.getClickedFluidState();
+      boolean isWaterSource = replacedFluidState.isSourceOfType(Fluids.WATER);
       BlockState state = super.defaultBlockState();
       Direction direction = context.getHorizontalDirection();
       boolean isEastWest = direction == Direction.EAST || direction == Direction.WEST;
@@ -295,6 +291,6 @@ public abstract class BaseRailBlock extends Block implements SimpleWaterloggedBl
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 }

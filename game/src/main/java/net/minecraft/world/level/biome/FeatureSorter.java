@@ -1,10 +1,9 @@
 package net.minecraft.world.level.biome;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import com.google.common.collect.ImmutableList.Builder;
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2IntMap;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -28,7 +27,7 @@ public class FeatureSorter {
    public static <T> List<FeatureSorter.StepFeatureData> buildFeaturesPerStep(
       final List<T> featureSources, final Function<T, List<HolderSet<PlacedFeature>>> featureGetter, final boolean tryReducingError
    ) {
-      Object2IntMap<PlacedFeature> featureIndex = new Object2IntOpenHashMap();
+      Reference2IntMap<PlacedFeature> featureIndex = new Reference2IntOpenHashMap();
       MutableInt nextFeatureIndex = new MutableInt(0);
 
       record FeatureData(int featureIndex, int step, PlacedFeature feature) {
@@ -39,7 +38,7 @@ public class FeatureSorter {
       int maxStep = 0;
 
       for (T featureSource : featureSources) {
-         List<FeatureData> featureList = Lists.newArrayList();
+         List<FeatureData> featureList = new ArrayList<>();
          List<HolderSet<PlacedFeature>> featuresForStep = featureGetter.apply(featureSource);
          maxStep = Math.max(maxStep, featuresForStep.size());
 
@@ -60,7 +59,7 @@ public class FeatureSorter {
 
       Set<FeatureData> discovered = new TreeSet<>(featureDataComparator);
       Set<FeatureData> currentlyVisiting = new TreeSet<>(featureDataComparator);
-      List<FeatureData> sortedFeatures = Lists.newArrayList();
+      List<FeatureData> sortedFeatures = new ArrayList<>();
 
       for (FeatureData feature : edges.keySet()) {
          if (!currentlyVisiting.isEmpty()) {

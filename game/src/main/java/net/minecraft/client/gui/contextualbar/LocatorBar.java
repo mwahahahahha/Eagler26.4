@@ -1,9 +1,8 @@
 package net.minecraft.client.gui.contextualbar;
 
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.WaypointStyle;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -32,20 +31,18 @@ public class LocatorBar implements ContextualBar {
    }
 
    @Override
-   public void extractBackground(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
-      graphics.blitSprite(
-         RenderPipelines.GUI_TEXTURED, LOCATOR_BAR_BACKGROUND, this.left(this.minecraft.getWindow()), this.top(this.minecraft.getWindow()), 182, 5
-      );
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
+      graphics.blitSprite(GuiPipeline.TEXTURED, LOCATOR_BAR_BACKGROUND, this.left(this.minecraft.getWindow()), this.top(this.minecraft.getWindow()), 182, 5);
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       int top = this.top(this.minecraft.getWindow());
       Entity cameraEntity = this.minecraft.getCameraEntity();
       if (cameraEntity != null) {
          Level level = cameraEntity.level();
          TickRateManager tickRateManager = level.tickRateManager();
-         PartialTickSupplier partialTickSupplier = entity -> deltaTracker.getGameTimeDeltaPartialTick(!tickRateManager.isEntityFrozen(entity));
+         PartialTickSupplier partialTickSupplier = entity -> graphics.deltaTracker().getGameTimeDeltaPartialTick(!tickRateManager.isEntityFrozen(entity));
          this.minecraft
             .player
             .connection
@@ -70,7 +67,7 @@ public class LocatorBar implements ContextualBar {
                                  )
                            );
                         int dotPosition = Mth.floor(angle * 173.0 / 2.0 / 60.0);
-                        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, screenMiddle + dotPosition, top - 2, 9, 9, color);
+                        graphics.blitSprite(GuiPipeline.TEXTURED, sprite, screenMiddle + dotPosition, top - 2, 9, 9, color);
                         TrackedWaypoint.PitchDirection pitchDirection = waypoint.pitchDirectionToCamera(level, this.minecraft.gameRenderer, partialTickSupplier);
                         if (pitchDirection != TrackedWaypoint.PitchDirection.NONE) {
                            int arrowTop;
@@ -83,7 +80,7 @@ public class LocatorBar implements ContextualBar {
                               arrowSprite = LOCATOR_BAR_ARROW_UP;
                            }
 
-                           graphics.blitSprite(RenderPipelines.GUI_TEXTURED, arrowSprite, screenMiddle + dotPosition + 1, top + arrowTop, 7, 5);
+                           graphics.blitSprite(GuiPipeline.TEXTURED, arrowSprite, screenMiddle + dotPosition + 1, top + arrowTop, 7, 5);
                         }
                      }
                   }

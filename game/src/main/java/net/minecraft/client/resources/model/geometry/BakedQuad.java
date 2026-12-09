@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Direction;
 import org.joml.Vector3fc;
+import org.jspecify.annotations.Nullable;
 
 public record BakedQuad(
    Vector3fc position0,
@@ -116,19 +117,42 @@ public record BakedQuad(
    public @interface MaterialFlags {
    }
 
-   public record MaterialInfo(TextureAtlasSprite sprite, ChunkSectionLayer layer, RenderType itemRenderType, int tintIndex, boolean shade, int lightEmission) {
+   public record MaterialInfo(
+      TextureAtlasSprite sprite,
+      ChunkSectionLayer layer,
+      RenderType itemRenderType,
+      RenderType itemGlintRenderType,
+      RenderType itemGlintSpecialRenderType,
+      int tintIndex,
+      @Nullable Direction shadeDirectionOverride,
+      int lightEmission
+   ) {
       public static BakedQuad.MaterialInfo of(
-         final Material.Baked material, final Transparency transparency, final int tintIndex, final boolean shade, final int lightEmission
+         final Material.Baked material,
+         final Transparency transparency,
+         final int tintIndex,
+         final @Nullable Direction shadeDirectionOverride,
+         final int lightEmission
       ) {
          ChunkSectionLayer layer = ChunkSectionLayer.byTransparency(transparency);
          RenderType itemRenderType;
+         RenderType itemGlintRenderType;
+         RenderType itemGlintSpecialRenderType;
          if (material.sprite().atlasLocation().equals(TextureAtlas.LOCATION_BLOCKS)) {
             itemRenderType = transparency.hasTranslucent() ? Sheets.translucentBlockItemSheet() : Sheets.cutoutBlockItemSheet();
+            itemGlintRenderType = transparency.hasTranslucent() ? Sheets.translucentBlockItemGlintSheet() : Sheets.cutoutBlockItemGlintSheet();
+            itemGlintSpecialRenderType = transparency.hasTranslucent()
+               ? Sheets.translucentBlockItemGlintSpecialSheet()
+               : Sheets.cutoutBlockItemGlintSpecialSheet();
          } else {
             itemRenderType = transparency.hasTranslucent() ? Sheets.translucentItemSheet() : Sheets.cutoutItemSheet();
+            itemGlintRenderType = transparency.hasTranslucent() ? Sheets.translucentItemGlintSheet() : Sheets.cutoutItemGlintSheet();
+            itemGlintSpecialRenderType = transparency.hasTranslucent() ? Sheets.translucentItemGlintSpecialSheet() : Sheets.cutoutItemGlintSpecialSheet();
          }
 
-         return new BakedQuad.MaterialInfo(material.sprite(), layer, itemRenderType, tintIndex, shade, lightEmission);
+         return new BakedQuad.MaterialInfo(
+            material.sprite(), layer, itemRenderType, itemGlintRenderType, itemGlintSpecialRenderType, tintIndex, shadeDirectionOverride, lightEmission
+         );
       }
 
       public boolean isTinted() {

@@ -1,25 +1,25 @@
 package net.minecraft.client.renderer;
 
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Optional;
-import java.util.OptionalDouble;
+import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.level.WorldBorderRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProviderMipped2d;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
@@ -29,9 +29,12 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.jspecify.annotations.Nullable;
 
 public class WorldBorderRenderer implements AutoCloseable {
    public static final Identifier FORCEFIELD_LOCATION = Identifier.withDefaultNamespace("textures/misc/forcefield.png");
+   private static final int FORCEFIELD_MIP_LEVEL = 4;
+   private static final double RENDERING_OFFSET = 0.01;
    private boolean needsRebuild = true;
    private double lastMinX;
    private double lastMinZ;
@@ -39,9 +42,17 @@ public class WorldBorderRenderer implements AutoCloseable {
    private double lastBorderMaxX;
    private double lastBorderMinZ;
    private double lastBorderMaxZ;
+   private @Nullable TextureHandle texture;
    private final GpuBuffer worldBorderBuffer = RenderSystem.getDevice()
       .createBuffer(() -> "World border vertex buffer", 40, 16L * DefaultVertexFormat.POSITION_TEX.getVertexSize());
    private final RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+   private final TextureManager textureManager;
+
+   public WorldBorderRenderer() {
+      Minecraft minecraft = Minecraft.getInstance();
+      this.textureManager = minecraft.getTextureManager();
+      this.textureManager.registerProvider(FORCEFIELD_LOCATION, new TextureProviderMipped2d(4));
+   }
 
    @Override
    public void close() {
@@ -58,10 +69,10 @@ public class WorldBorderRenderer implements AutoCloseable {
       final float v0
    ) {
       try (ByteBufferBuilder byteBufferBuilder = ByteBufferBuilder.exactlySized(DefaultVertexFormat.POSITION_TEX.getVertexSize() * 4 * 4)) {
-         double borderMinX = state.minX;
-         double borderMaxX = state.maxX;
-         double borderMinZ = state.minZ;
-         double borderMaxZ = state.maxZ;
+         double borderMinX = state.minX + 0.01;
+         double borderMaxX = state.maxX - 0.01;
+         double borderMinZ = state.minZ + 0.01;
+         double borderMaxZ = state.maxZ - 0.01;
          double minZ = Math.max(Mth.floor(cameraZ - renderDistance), borderMinZ);
          double maxZ = Math.min(Mth.ceil(cameraZ + renderDistance), borderMaxZ);
          float u0z = (Mth.floor(minZ) & 1) * 0.5F;
@@ -92,10 +103,10 @@ public class WorldBorderRenderer implements AutoCloseable {
             RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.worldBorderBuffer.slice(), meshData.vertexBuffer());
          }
 
-         this.lastBorderMinX = borderMinX;
-         this.lastBorderMaxX = borderMaxX;
-         this.lastBorderMinZ = borderMinZ;
-         this.lastBorderMaxZ = borderMaxZ;
+         this.lastBorderMinX = state.minX;
+         this.lastBorderMaxX = state.maxX;
+         this.lastBorderMinZ = state.minZ;
+         this.lastBorderMaxZ = state.maxZ;
          this.lastMinX = minX;
          this.lastMinZ = minZ;
          this.needsRebuild = false;
@@ -121,73 +132,89 @@ public class WorldBorderRenderer implements AutoCloseable {
          && !(cameraPos.z > state.maxZ + renderDistance)) {
          state.alpha = 1.0 - border.getDistanceToBorder(cameraPos.x, cameraPos.z) / renderDistance;
          state.alpha = Math.pow(state.alpha, 4.0);
-         state.alpha = Mth.clamp(state.alpha, 0.0, 1.0);
+         state.alpha = Math.clamp(state.alpha, 0.0, 1.0);
          state.tint = border.getStatus().getColor();
       } else {
          state.alpha = 0.0;
       }
    }
 
-   public void render(final WorldBorderRenderState state, final Vec3 cameraPos, final double renderDistance, final double depthFar) {
+   public void prepare(final WorldBorderRenderState state, final Vec3 cameraPos, final double renderDistance, final double depthFar) {
       if (!(state.alpha <= 0.0)) {
          double cameraX = cameraPos.x;
          double cameraZ = cameraPos.z;
          float halfHeightY = (float)depthFar;
-         float red = ARGB.red(state.tint) / 255.0F;
-         float green = ARGB.green(state.tint) / 255.0F;
-         float blue = ARGB.blue(state.tint) / 255.0F;
-         float offset = (float)(Util.getMillis() % 3000L) / 3000.0F;
          float v0 = (float)(-Mth.frac(cameraPos.y * 0.5));
          float v1 = v0 + halfHeightY;
          if (this.shouldRebuildWorldBorderBuffer(state)) {
             this.rebuildWorldBorderBuffer(state, renderDistance, cameraZ, cameraX, halfHeightY, v1, v0);
          }
 
-         TextureManager textureManager = Minecraft.getInstance().getTextureManager();
-         AbstractTexture abstractTexture = textureManager.getTexture(FORCEFIELD_LOCATION);
-         RenderPipeline renderPipeline = RenderPipelines.WORLD_BORDER;
-         RenderTarget mainRenderTarget = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-         RenderTarget weatherTarget = Minecraft.getInstance().levelRenderer.weatherTarget();
-         GpuTextureView colorTexture;
-         GpuTextureView depthTexture;
-         if (weatherTarget != null) {
-            colorTexture = weatherTarget.getColorTextureView();
-            depthTexture = weatherTarget.getDepthTextureView();
-         } else {
-            colorTexture = mainRenderTarget.getColorTextureView();
-            depthTexture = mainRenderTarget.getDepthTextureView();
-         }
+         this.indices.requestIndexCount(6);
+         this.texture = this.textureManager.getTexture(FORCEFIELD_LOCATION);
+      }
+   }
 
-         GpuBuffer indexBuffer = this.indices.getBuffer(6);
-         GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
-            .writeTransform(
-               RenderSystem.getModelViewMatrixCopy(),
-               new Vector4f(red, green, blue, (float)state.alpha),
-               new Vector3f((float)(this.lastMinX - cameraX), (float)(-cameraPos.y), (float)(this.lastMinZ - cameraZ)),
-               new Matrix4f().translation(offset, offset, 0.0F)
-            );
+   public void render(
+      final WorldBorderRenderState state, final RenderPass renderPass, final Vec3 cameraPos, final double renderDistance, final @Nullable OitStage oitStage
+   ) {
+      if (!(state.alpha <= 0.0) && this.texture != null) {
+         List<WorldBorderRenderState.DistancePerDirection> distancesPerDirection = state.closestBorder(cameraPos.x, cameraPos.z);
+         RenderPipeline renderPipeline = RenderPipelines.worldBorder(oitStage);
+         GpuBuffer indexBuffer = this.indices.getBuffer();
+         GpuBufferSlice dynamicTransforms = this.prepareDynamicTransforms(state, cameraPos);
+         renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline, renderPass.activeSubpass()));
+         this.prepareRenderPass(renderPass, dynamicTransforms, indexBuffer, this.texture);
+         this.draw(distancesPerDirection, renderDistance, cameraPos.x, cameraPos.z, indexBuffer, renderPass);
+      }
+   }
 
-         try (RenderPass renderPass = RenderSystem.getDevice()
-               .createCommandEncoder()
-               .createRenderPass(() -> "World border", colorTexture, Optional.empty(), depthTexture, OptionalDouble.empty())) {
-            renderPass.setPipeline(renderPipeline);
-            RenderSystem.bindDefaultUniforms(renderPass);
-            renderPass.setUniform("DynamicTransforms", dynamicTransforms);
-            renderPass.setIndexBuffer(indexBuffer, this.indices.type());
-            renderPass.bindTexture("Sampler0", abstractTexture.getTextureView(), abstractTexture.getSampler());
-            renderPass.setVertexBuffer(0, this.worldBorderBuffer.slice());
-            ArrayList<RenderPass.Draw<WorldBorderRenderer>> draws = new ArrayList<>();
+   private GpuBufferSlice prepareDynamicTransforms(final WorldBorderRenderState state, final Vec3 cameraPos) {
+      float red = ARGB.red(state.tint) / 255.0F;
+      float green = ARGB.green(state.tint) / 255.0F;
+      float blue = ARGB.blue(state.tint) / 255.0F;
+      float offset = (float)(Util.getMillis() % 3000L) / 3000.0F;
+      return RenderSystem.getDynamicUniforms()
+         .writeTransform(
+            RenderSystem.getModelViewMatrixCopy(),
+            new Vector4f(red, green, blue, (float)state.alpha),
+            new Vector3f((float)(this.lastMinX - cameraPos.x), (float)(-cameraPos.y), (float)(this.lastMinZ - cameraPos.z)),
+            new Matrix4f().translation(offset, offset, 0.0F)
+         );
+   }
 
-            for (WorldBorderRenderState.DistancePerDirection distancePerDirection : state.closestBorder(cameraX, cameraZ)) {
-               if (distancePerDirection.distance() < renderDistance) {
-                  int sideIndex = distancePerDirection.direction().get2DDataValue();
-                  draws.add(new RenderPass.Draw<>(0, this.worldBorderBuffer, indexBuffer, this.indices.type(), 6 * sideIndex, 6, 0));
-               }
-            }
+   private void prepareRenderPass(
+      final RenderPass renderPass, final GpuBufferSlice dynamicTransforms, final GpuBuffer indexBuffer, final TextureHandle textureHandle
+   ) {
+      RenderSystem.bindDefaultUniforms(renderPass);
+      renderPass.setUniform("DynamicTransforms", dynamicTransforms);
+      renderPass.setIndexBuffer(indexBuffer, this.indices.type());
+      renderPass.setUniform("Sampler0", textureHandle.textureView(), textureHandle.sampler());
+      renderPass.setVertexBuffer(0, this.worldBorderBuffer.slice());
+   }
 
-            renderPass.drawMultipleIndexed(draws, null, null, Collections.emptyList(), this);
+   private void draw(
+      final List<WorldBorderRenderState.DistancePerDirection> distancesPerDirection,
+      final double renderDistance,
+      final double cameraX,
+      final double cameraZ,
+      final GpuBuffer indexBuffer,
+      final RenderPass renderPass
+   ) {
+      renderPass.pushDebugGroup(() -> "World Border");
+      ArrayList<RenderPass.Draw<WorldBorderRenderer>> draws = new ArrayList<>();
+
+      for (WorldBorderRenderState.DistancePerDirection distancePerDirection : distancesPerDirection) {
+         if (distancePerDirection.distance() < renderDistance) {
+            int sideIndex = distancePerDirection.direction().get2DDataValue();
+            draws.add(new RenderPass.Draw<>(6 * sideIndex, 6, 0));
          }
       }
+
+      renderPass.setVertexBuffer(0, this.worldBorderBuffer.slice());
+      renderPass.setIndexBuffer(indexBuffer, this.indices.type());
+      renderPass.drawMultipleIndexed(draws, Collections.emptyList(), this);
+      renderPass.popDebugGroup();
    }
 
    public void invalidate() {

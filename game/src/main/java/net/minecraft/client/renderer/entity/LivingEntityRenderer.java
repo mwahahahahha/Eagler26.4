@@ -1,8 +1,8 @@
 package net.minecraft.client.renderer.entity;
 
-import com.google.common.collect.Lists;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
@@ -41,7 +41,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
    private static final float EYE_BED_OFFSET = 0.1F;
    protected M model;
    protected final ItemModelResolver itemModelResolver;
-   protected final List<RenderLayer<S, M>> layers = Lists.newArrayList();
+   protected final List<RenderLayer<S, M>> layers = new ArrayList<>();
 
    public LivingEntityRenderer(final EntityRendererProvider.Context context, final M model, final float shadow) {
       super(context);
@@ -59,8 +59,8 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
       return this.model;
    }
 
-   protected AABB getBoundingBoxForCulling(final T entity) {
-      AABB aabb = super.getBoundingBoxForCulling(entity);
+   protected AABB getBoundingBoxForCulling(final T entity, final float partialTicks) {
+      AABB aabb = super.getBoundingBoxForCulling(entity, partialTicks);
       if (entity.getItemBySlot(EquipmentSlot.HEAD).is(Items.DRAGON_HEAD)) {
          float extraSize = 0.5F;
          return aabb.inflate(0.5, 0.5, 0.5);
@@ -92,9 +92,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
          int overlayCoords = getOverlayCoords(state, this.getWhiteOverlayProgress(state));
          int baseColor = forceTransparent ? 654311423 : -1;
          int tintedColor = ARGB.multiply(baseColor, this.getModelTint(state));
-         submitNodeCollector.submitModel(
-            this.model, state, poseStack, renderType, state.lightCoords, overlayCoords, tintedColor, null, state.outlineColor, null
-         );
+         submitNodeCollector.submitModel(this.model, state, poseStack, renderType, state.lightCoords, overlayCoords, tintedColor, null, state.outlineColor);
       }
 
       if (this.shouldRenderLayers(state) && !this.layers.isEmpty()) {
@@ -122,7 +120,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
    protected @Nullable RenderType getRenderType(final S state, final boolean isBodyVisible, final boolean forceTransparent, final boolean appearGlowing) {
       Identifier texture = this.getTextureLocation(state);
       if (forceTransparent) {
-         return RenderTypes.entityTranslucentCullItemTarget(texture);
+         return RenderTypes.entityTranslucentCull(texture);
       } else if (isBodyVisible) {
          return this.model.renderType(texture);
       } else {
@@ -158,7 +156,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
       }
 
       if (!state.hasPose(Pose.SLEEPING)) {
-         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
+         poseStack.rotateDegrees(Axis.YP, 180.0F - bodyRot);
       }
 
       if (state.deathTime > 0.0F) {
@@ -168,19 +166,19 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
             fall = 1.0F;
          }
 
-         poseStack.mulPose(Axis.ZP.rotationDegrees(fall * this.getFlipDegrees()));
+         poseStack.rotateDegrees(Axis.ZP, fall * this.getFlipDegrees());
       } else if (state.isAutoSpinAttack) {
-         poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F - state.xRot));
-         poseStack.mulPose(Axis.YP.rotationDegrees(state.ageInTicks * -75.0F));
+         poseStack.rotateDegrees(Axis.XP, -90.0F - state.xRot);
+         poseStack.rotateDegrees(Axis.YP, state.ageInTicks * -75.0F);
       } else if (state.hasPose(Pose.SLEEPING)) {
          Direction bedOrientation = state.bedOrientation;
          float angle = bedOrientation != null ? sleepDirectionToRotation(bedOrientation) : bodyRot;
-         poseStack.mulPose(Axis.YP.rotationDegrees(angle));
-         poseStack.mulPose(Axis.ZP.rotationDegrees(this.getFlipDegrees()));
-         poseStack.mulPose(Axis.YP.rotationDegrees(270.0F));
+         poseStack.rotateDegrees(Axis.YP, angle);
+         poseStack.rotateDegrees(Axis.ZP, this.getFlipDegrees());
+         poseStack.rotateDegrees(Axis.YP, 270.0F);
       } else if (state.isUpsideDown) {
          poseStack.translate(0.0F, (state.boundingBoxHeight + 0.1F) / entityScale, 0.0F);
-         poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F));
+         poseStack.rotateDegrees(Axis.ZP, 180.0F);
       }
    }
 
@@ -228,7 +226,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
 
    public boolean isEntityUpsideDown(final T mob) {
       Component customName = mob.getCustomName();
-      return customName != null && isUpsideDownName(customName.getString());
+      return customName != null && isUpsideDownName(customName.getString(11));
    }
 
    protected static boolean isUpsideDownName(final String name) {
@@ -309,7 +307,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
       if (entity.getVehicle() instanceof LivingEntity riding) {
          float bodyRot = Mth.rotLerp(partialTicks, riding.yBodyRotO, riding.yBodyRot);
          float maxHeadDiff = 85.0F;
-         float headDiff = Mth.clamp(Mth.wrapDegrees(headRot - bodyRot), -85.0F, 85.0F);
+         float headDiff = Math.clamp(Mth.wrapDegrees(headRot - bodyRot), -85.0F, 85.0F);
          bodyRot = headRot - headDiff;
          if (Math.abs(headDiff) > 50.0F) {
             bodyRot += headDiff * 0.2F;

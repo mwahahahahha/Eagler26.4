@@ -8,7 +8,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.Mth;
+import net.minecraft.server.notifications.EmptyNotificationService;
+import net.minecraft.server.notifications.NotificationService;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.util.Util;
 import net.minecraft.util.datafix.DataFixTypes;
@@ -32,6 +33,15 @@ public class UpgradeProgress {
    private volatile UpgradeProgress.Status status = UpgradeProgress.Status.COUNTING;
    private volatile UpgradeProgress.@Nullable Type type;
    private final AtomicLong lastLoggedProgressTime = new AtomicLong();
+   private final NotificationService notificationService;
+
+   public UpgradeProgress() {
+      this(new EmptyNotificationService());
+   }
+
+   public UpgradeProgress(final NotificationService notificationService) {
+      this.notificationService = notificationService;
+   }
 
    public boolean isFinished() {
       return this.finished;
@@ -160,7 +170,12 @@ public class UpgradeProgress {
          float progress = (float)this.totalFileFixStats.finishedOperations() / this.totalFileFixStats.totalOperations();
          this.lastLoggedProgressTime.set(now);
          LOGGER.info("Upgrading progress: {}%", (int)(progress * 100.0F));
+         this.notificationService.worldUpgradeProgress(progress);
       }
+   }
+
+   public NotificationService notifications() {
+      return this.notificationService;
    }
 
    public static class FileFixStats {
@@ -181,7 +196,7 @@ public class UpgradeProgress {
       }
 
       public float getProgress() {
-         return this.totalOperations() == 0 ? 0.0F : Mth.clamp((float)this.finishedOperations() / this.totalOperations(), 0.0F, 1.0F);
+         return this.totalOperations() == 0 ? 0.0F : Math.clamp((float)this.finishedOperations() / this.totalOperations(), 0.0F, 1.0F);
       }
    }
 

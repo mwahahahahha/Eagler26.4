@@ -1,20 +1,52 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
-import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
-import java.util.List;
+import java.util.function.Predicate;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.util.TriBool;
 import net.minecraft.util.Util;
+import net.minecraft.world.level.storage.loot.LootContext;
+import org.jspecify.annotations.Nullable;
 
 public class AllOfCondition extends CompositeLootItemCondition {
    public static final MapCodec<AllOfCondition> MAP_CODEC = createCodec(AllOfCondition::new);
-   public static final Codec<AllOfCondition> INLINE_CODEC = createInlineCodec(AllOfCondition::new);
 
-   private AllOfCondition(final List<LootItemCondition> terms) {
-      super(terms, Util.allOf(terms));
+   private AllOfCondition(final HolderSet<LootItemCondition> terms) {
+      super(terms, combine(terms));
    }
 
-   public static AllOfCondition allOf(final List<LootItemCondition> terms) {
-      return new AllOfCondition(List.copyOf(terms));
+   private static Predicate<LootContext> combine(final HolderSet<LootItemCondition> terms) {
+      return !terms.isBound() ? context -> {
+         for (Holder<LootItemCondition> entry : terms) {
+            if (!entry.value().test(context)) {
+               return false;
+            }
+         }
+
+         return true;
+      } : Util.allOf(holdersToLazyPredicates(terms));
+   }
+
+   @Override
+   public @Nullable Boolean constantValue(final LootItemCondition.ConstantConditionEvaluationContext context) {
+      Boolean result = true;
+
+      for (Holder<LootItemCondition> term : this.terms) {
+         LootItemCondition subCondition = term.value();
+         if (!context.push(subCondition)) {
+            return null;
+         }
+
+         result = TriBool.and(result, subCondition.constantValue(context));
+         context.pop(subCondition);
+      }
+
+      return result;
+   }
+
+   public static AllOfCondition allOf(final HolderSet<LootItemCondition> terms) {
+      return new AllOfCondition(terms);
    }
 
    @Override
@@ -38,7 +70,7 @@ public class AllOfCondition extends CompositeLootItemCondition {
       }
 
       @Override
-      protected LootItemCondition create(final List<LootItemCondition> terms) {
+      protected LootItemCondition create(final HolderSet<LootItemCondition> terms) {
          return new AllOfCondition(terms);
       }
    }

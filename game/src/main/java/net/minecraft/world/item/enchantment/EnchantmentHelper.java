@@ -1,6 +1,5 @@
 package net.minecraft.world.item.enchantment;
 
-import com.google.common.collect.Lists;
 import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.objects.Object2IntMap.Entry;
 import java.util.ArrayList;
@@ -12,15 +11,15 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderSet;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.Util;
 import net.minecraft.util.random.WeightedRandom;
@@ -33,7 +32,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -235,7 +233,7 @@ public class EnchantmentHelper {
       final Entity victim,
       final DamageSource damageSource,
       final @Nullable ItemStack source,
-      final @Nullable Consumer<Item> attackerlessOnBreak
+      final @Nullable Consumer<ItemStack> attackerlessOnBreak
    ) {
       if (victim instanceof LivingEntity livingVictim) {
          runIterationOnEquipment(
@@ -314,7 +312,7 @@ public class EnchantmentHelper {
    }
 
    public static void onProjectileSpawned(
-      final ServerLevel serverLevel, final ItemStack weapon, final Projectile projectileEntity, final Consumer<Item> onBreak
+      final ServerLevel serverLevel, final ItemStack weapon, final Projectile projectileEntity, final Consumer<ItemStack> onBreak
    ) {
       LivingEntity owner = projectileEntity.getOwner() instanceof LivingEntity le ? le : null;
       EnchantedItemInUse item = new EnchantedItemInUse(weapon, null, owner, onBreak);
@@ -329,7 +327,7 @@ public class EnchantmentHelper {
       final @Nullable EquipmentSlot slot,
       final Vec3 hitLocation,
       final BlockState hitBlock,
-      final Consumer<Item> onBreak
+      final Consumer<ItemStack> onBreak
    ) {
       EnchantedItemInUse item = new EnchantedItemInUse(weapon, slot, owner, onBreak);
       runIterationOnItem(weapon, (enchantment, level) -> enchantment.value().onHitBlock(serverLevel, level, item, entity, hitLocation, hitBlock));
@@ -523,7 +521,7 @@ public class EnchantmentHelper {
       final RandomSource random,
       final ItemStack itemStack,
       final int enchantmentCost,
-      final RegistryAccess registryAccess,
+      final HolderLookup.Provider registryAccess,
       final Optional<? extends HolderSet<Enchantment>> set
    ) {
       return enchantItem(
@@ -550,7 +548,7 @@ public class EnchantmentHelper {
    public static List<EnchantmentInstance> selectEnchantment(
       final RandomSource random, final ItemStack itemStack, int enchantmentCost, final Stream<Holder<Enchantment>> source
    ) {
-      List<EnchantmentInstance> results = Lists.newArrayList();
+      List<EnchantmentInstance> results = new ArrayList<>();
       Enchantable enchantable = itemStack.get(DataComponents.ENCHANTABLE);
       if (enchantable == null) {
          return results;
@@ -558,14 +556,14 @@ public class EnchantmentHelper {
 
       enchantmentCost += 1 + random.nextInt(enchantable.value() / 4 + 1) + random.nextInt(enchantable.value() / 4 + 1);
       float randomSpan = (random.nextFloat() + random.nextFloat() - 1.0F) * 0.15F;
-      enchantmentCost = Mth.clamp(Math.round(enchantmentCost + enchantmentCost * randomSpan), 1, Integer.MAX_VALUE);
+      enchantmentCost = Math.clamp(Math.round(enchantmentCost + enchantmentCost * randomSpan), 1, Integer.MAX_VALUE);
       List<EnchantmentInstance> enchantments = getAvailableEnchantmentResults(enchantmentCost, itemStack, source);
       if (!enchantments.isEmpty()) {
          WeightedRandom.getRandomItem(random, enchantments, EnchantmentInstance::weight).ifPresent(results::add);
 
          while (random.nextInt(50) <= enchantmentCost) {
             if (!results.isEmpty()) {
-               filterCompatibleEnchantments(enchantments, (EnchantmentInstance)results.getLast());
+               filterCompatibleEnchantments(enchantments, results.getLast());
             }
 
             if (enchantments.isEmpty()) {
@@ -595,7 +593,7 @@ public class EnchantmentHelper {
    }
 
    public static List<EnchantmentInstance> getAvailableEnchantmentResults(final int value, final ItemStack itemStack, final Stream<Holder<Enchantment>> source) {
-      List<EnchantmentInstance> results = Lists.newArrayList();
+      List<EnchantmentInstance> results = new ArrayList<>();
       boolean isBook = itemStack.is(Items.BOOK);
       source.filter(enchantment -> enchantment.value().isPrimaryItem(itemStack) || isBook).forEach(holder -> {
          Enchantment enchantment = holder.value();
@@ -612,15 +610,17 @@ public class EnchantmentHelper {
 
    public static void enchantItemFromProvider(
       final ItemStack itemStack,
-      final RegistryAccess registryAccess,
+      final HolderGetter.Provider registryAccess,
       final ResourceKey<EnchantmentProvider> providerKey,
       final DifficultyInstance difficulty,
       final RandomSource random
    ) {
-      EnchantmentProvider provider = registryAccess.lookupOrThrow(Registries.ENCHANTMENT_PROVIDER).getValue(providerKey);
-      if (provider != null) {
-         updateEnchantments(itemStack, enchantments -> provider.enchant(itemStack, enchantments, random, difficulty));
-      }
+      Optional<? extends Holder<EnchantmentProvider>> provider = registryAccess.lookupOrThrow(Registries.ENCHANTMENT_PROVIDER).get(providerKey);
+      provider.ifPresent(
+         enchantmentProviderHolder -> updateEnchantments(
+            itemStack, enchantments -> ((EnchantmentProvider)enchantmentProviderHolder.value()).enchant(itemStack, enchantments, random, difficulty)
+         )
+      );
    }
 
    @FunctionalInterface

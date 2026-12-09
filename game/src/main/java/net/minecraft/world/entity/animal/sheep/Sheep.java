@@ -22,6 +22,7 @@ import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.EntityAttachments;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -115,7 +116,7 @@ public class Sheep extends Animal implements Shearable {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 10) {
          this.eatAnimationTick = 40;
       } else {
@@ -154,6 +155,19 @@ public class Sheep extends Animal implements Shearable {
          } else {
             return InteractionResult.CONSUME;
          }
+      } else if (itemStack.is(ItemTags.SHEEP_WOOL_DYES) && this.isAlive() && !this.isSheared()) {
+         DyeColor dyeColor = itemStack.get(DataComponents.DYE);
+         if (dyeColor != null && this.getColor() != dyeColor) {
+            this.level().playSound(player, this, SoundEvents.DYE_USE, SoundSource.PLAYERS);
+            if (!this.level().isClientSide()) {
+               this.setColor(dyeColor);
+               itemStack.shrink(1);
+            }
+
+            return InteractionResult.SUCCESS;
+         } else {
+            return InteractionResult.CONSUME;
+         }
       } else {
          return super.mobInteract(player, hand);
       }
@@ -161,7 +175,7 @@ public class Sheep extends Animal implements Shearable {
 
    @Override
    public void shear(final ServerLevel level, final SoundSource soundSource, final ItemStack tool) {
-      level.playSound(null, this, SoundEvents.SHEEP_SHEAR, soundSource, 1.0F, 1.0F);
+      level.playSound(null, this, SoundEvents.SHEEP_SHEAR, soundSource);
       this.dropFromShearingLootTable(
          level,
          BuiltInLootTables.SHEAR_SHEEP,
@@ -170,13 +184,10 @@ public class Sheep extends Animal implements Shearable {
             for (int i = 0; i < drop.getCount(); i++) {
                ItemEntity entity = this.spawnAtLocation(l, drop.copyWithCount(1), 1.0F);
                if (entity != null) {
-                  entity.setDeltaMovement(
-                     entity.getDeltaMovement()
-                        .add(
-                           (this.random.nextFloat() - this.random.nextFloat()) * 0.1F,
-                           this.random.nextFloat() * 0.05F,
-                           (this.random.nextFloat() - this.random.nextFloat()) * 0.1F
-                        )
+                  entity.addDeltaMovement(
+                     (this.random.nextFloat() - this.random.nextFloat()) * 0.1F,
+                     this.random.nextFloat() * 0.05F,
+                     (this.random.nextFloat() - this.random.nextFloat()) * 0.1F
                   );
                }
             }

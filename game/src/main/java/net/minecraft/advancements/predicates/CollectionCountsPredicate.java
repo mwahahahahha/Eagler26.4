@@ -20,7 +20,7 @@ public interface CollectionCountsPredicate<T, P extends Predicate<T>> extends Pr
    static <T, P extends Predicate<T>> CollectionCountsPredicate<T, P> of(final List<CollectionCountsPredicate.Entry<T, P>> predicates) {
       return switch (predicates.size()) {
          case 0 -> new CollectionCountsPredicate.Zero();
-         case 1 -> new CollectionCountsPredicate.Single((CollectionCountsPredicate.Entry<T, P>)predicates.getFirst());
+         case 1 -> new CollectionCountsPredicate.Single(predicates.getFirst());
          default -> new CollectionCountsPredicate.Multiple(predicates);
       };
    }

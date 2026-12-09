@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -35,20 +34,15 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 
 public class NoteBlock extends Block {
-   public static final MapCodec<NoteBlock> CODEC = simpleCodec(NoteBlock::new);
+   public static final NoteBlockInstrument DEFAULT_INSTRUMENT = NoteBlockInstrument.HARP;
    public static final EnumProperty<NoteBlockInstrument> INSTRUMENT = BlockStateProperties.NOTEBLOCK_INSTRUMENT;
    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
    public static final IntegerProperty NOTE = BlockStateProperties.NOTE;
    public static final int NOTE_VOLUME = 3;
 
-   @Override
-   public MapCodec<NoteBlock> codec() {
-      return CODEC;
-   }
-
    public NoteBlock(final BlockBehaviour.Properties properties) {
       super(properties);
-      this.registerDefaultState(this.stateDefinition.any().setValue(INSTRUMENT, NoteBlockInstrument.HARP).setValue(NOTE, 0).setValue(POWERED, false));
+      this.registerDefaultState(this.stateDefinition.any().setValue(INSTRUMENT, DEFAULT_INSTRUMENT).setValue(NOTE, 0).setValue(POWERED, false));
    }
 
    private BlockState setInstrument(final LevelReader level, final BlockPos position, final BlockState state) {
@@ -58,7 +52,7 @@ public class NoteBlock extends Block {
       }
 
       NoteBlockInstrument instrumentBelow = level.getBlockState(position.below()).instrument();
-      NoteBlockInstrument newBelow = instrumentBelow.worksAboveNoteBlock() ? NoteBlockInstrument.HARP : instrumentBelow;
+      NoteBlockInstrument newBelow = instrumentBelow.worksAboveNoteBlock() ? DEFAULT_INSTRUMENT : instrumentBelow;
       return state.setValue(INSTRUMENT, newBelow);
    }
 
@@ -94,7 +88,7 @@ public class NoteBlock extends Block {
             this.playNote(null, state, level, pos);
          }
 
-         level.setBlock(pos, state.setValue(POWERED, signal), 3);
+         level.setBlockAndUpdate(pos, state.setValue(POWERED, signal));
       }
    }
 
@@ -124,7 +118,7 @@ public class NoteBlock extends Block {
    protected InteractionResult useWithoutItem(BlockState state, final Level level, final BlockPos pos, final Player player, final BlockHitResult hitResult) {
       if (!level.isClientSide()) {
          state = state.cycle(NOTE);
-         level.setBlock(pos, state, 3);
+         level.setBlockAndUpdate(pos, state);
          this.playNote(player, state, level, pos);
          player.awardStat(Stats.TUNE_NOTEBLOCK);
       }

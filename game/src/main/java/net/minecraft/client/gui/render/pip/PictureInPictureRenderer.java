@@ -1,18 +1,20 @@
 package net.minecraft.client.gui.render.pip;
 
-import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
@@ -39,8 +41,6 @@ public abstract class PictureInPictureRenderer<T extends PictureInPictureRenderS
          this.blitTexture(renderState, guiRenderState);
       } else {
          this.prepareTexturesAndProjection(needsAResize, width, height);
-         RenderSystem.outputColorTextureOverride = this.textureView;
-         RenderSystem.outputDepthTextureOverride = this.depthTextureView;
          Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
          modelViewStack.pushMatrix();
          PoseStack poseStack = new PoseStack();
@@ -48,10 +48,18 @@ public abstract class PictureInPictureRenderer<T extends PictureInPictureRenderS
          float scale = guiScale * renderState.scale();
          poseStack.scale(scale, scale, -scale);
          this.renderToTexture(renderState, poseStack, this.submitNodeStorage);
-         featureRenderDispatcher.renderAllFeatures(this.submitNodeStorage);
+
+         try (
+            FeatureRenderDispatcher.PreparedFrame frame = featureRenderDispatcher.prepareFrame(this.submitNodeStorage);
+            RenderPass renderPass = RenderSystem.getDevice()
+               .createCommandEncoder()
+               .createRenderPass(() -> "Picture in picture", RenderPassLayouts.COLOR_DEPTH, this.textureView, this.depthTextureView);
+         ) {
+            RenderSystem.bindDefaultUniforms(renderPass);
+            FeatureRenderDispatcher.renderAllFeatures(renderPass, frame);
+         }
+
          modelViewStack.popMatrix();
-         RenderSystem.outputColorTextureOverride = null;
-         RenderSystem.outputDepthTextureOverride = null;
          this.blitTexture(renderState, guiRenderState);
       }
    }
@@ -59,7 +67,7 @@ public abstract class PictureInPictureRenderer<T extends PictureInPictureRenderS
    protected void blitTexture(final T renderState, final GuiRenderState guiRenderState) {
       guiRenderState.addBlitToCurrentLayer(
          new BlitRenderState(
-            RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+            GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
             TextureSetup.singleTexture(this.textureView, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
             renderState.pose(),
             renderState.x0(),

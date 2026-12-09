@@ -5,6 +5,7 @@ import com.google.common.collect.HashBiMap;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableMultimap;
+import com.google.common.collect.Range;
 import com.google.common.collect.ImmutableMultimap.Builder;
 import com.google.common.primitives.UnsignedBytes;
 import com.google.gson.JsonElement;
@@ -48,6 +49,7 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -139,8 +141,16 @@ public class ExtraCodecs {
    private static final String HEX_COLOR_PREFIX = "#";
    public static final Codec<Integer> RGB_COLOR_CODEC = Codec.withAlternative(Codec.INT, VECTOR3F, v -> ARGB.colorFromFloat(1.0F, v.x(), v.y(), v.z()));
    public static final Codec<Integer> ARGB_COLOR_CODEC = Codec.withAlternative(Codec.INT, VECTOR4F, v -> ARGB.colorFromFloat(v.w(), v.x(), v.y(), v.z()));
+   public static final Codec<Vector3fc> RGB_COLOR_VEC3_CODEC = Codec.withAlternative(VECTOR3F, Codec.INT, ARGB::vector3fFromRGB24);
+   public static final Codec<Vector4fc> ARGB_COLOR_VEC4_CODEC = Codec.withAlternative(VECTOR4F, Codec.INT, ARGB::vector4fFromARGB32);
    public static final Codec<Integer> STRING_RGB_COLOR = Codec.withAlternative(hexColor(6).xmap(ARGB::opaque, ARGB::transparent), RGB_COLOR_CODEC);
    public static final Codec<Integer> STRING_ARGB_COLOR = Codec.withAlternative(hexColor(8), ARGB_COLOR_CODEC);
+   public static final Codec<Vector3fc> STRING_RGB_VEC3_COLOR = Codec.withAlternative(
+      hexColor(6).xmap(ARGB::opaque, ARGB::transparent).xmap(ARGB::vector3fFromRGB24, ARGB::colorFromVector3f), RGB_COLOR_VEC3_CODEC
+   );
+   public static final Codec<Vector4fc> STRING_ARGB_VEC4_COLOR = Codec.withAlternative(
+      hexColor(8).xmap(ARGB::vector4fFromARGB32, ARGB::colorFromVector4f), ARGB_COLOR_VEC4_CODEC
+   );
    public static final Codec<Integer> UNSIGNED_BYTE = Codec.BYTE
       .flatComapMap(
          UnsignedBytes::toInt,
@@ -209,7 +219,7 @@ public class ExtraCodecs {
             }
          });
          return new PropertyMap(result.build());
-      }, propertyMap -> Either.right(propertyMap.values().stream().toList()));
+      }, propertyMap -> Either.right(List.copyOf(propertyMap.values())));
    public static final Codec<String> PLAYER_NAME = Codec.string(0, 16)
       .validate(
          name -> StringUtil.isValidPlayerName(name)
@@ -458,6 +468,12 @@ public class ExtraCodecs {
       return floatRangeMinInclusiveWithMessage(minInclusive, maxInclusive, n -> "Value must be within range [" + minInclusive + ";" + maxInclusive + "]: " + n);
    }
 
+   public static <T extends Comparable<T>> Codec<T> inRange(final Codec<T> raw, final Range<T> bounds) {
+      return raw.validate(
+         value -> bounds.contains(value) ? DataResult.success(value) : DataResult.error(() -> "Value must be within range " + bounds + ": " + value)
+      );
+   }
+
    public static <T> Codec<List<T>> nonEmptyList(final Codec<List<T>> listCodec) {
       return listCodec.validate(list -> list.isEmpty() ? DataResult.error(() -> "List must have contents") : DataResult.success(list));
    }
@@ -634,25 +650,31 @@ public class ExtraCodecs {
       return Codec.STRING.xmap(pathFactory, path -> FilenameUtils.separatorsToUnix(path.toString()));
    }
 
-   public static Codec<Path> relaiveNormalizedSubPathCodec(final Function<String, Path> pathFactory) {
-      return pathCodec(pathFactory)
-         .xmap(Path::normalize, Path::normalize)
-         .validate(
-            path -> {
-               if (path.isAbsolute()) {
-                  return DataResult.error(() -> "Illegal absolute path: " + path);
-               } else {
-                  return !path.startsWith("..") && !path.startsWith(".") && !FileUtil.isEmptyPath(path)
-                     ? DataResult.success(path)
-                     : DataResult.error(() -> "Illegal path traversal: " + path);
-               }
+   public static Codec<Path> relativeNormalizedSubPathCodec(final Function<String, Path> pathFactory) {
+      return pathCodec(pathFactory).xmap(Path::normalize, Path::normalize).validate(path -> {
+         if (path.isAbsolute()) {
+            return DataResult.error(() -> "Illegal absolute path: " + path);
+         }
+
+         for (Path pathElement : path) {
+            if (pathElement.startsWith("..") || pathElement.startsWith(".")) {
+               return DataResult.error(() -> "Illegal path traversal: " + path);
             }
-         );
+         }
+
+         return FileUtil.isEmptyPath(path) ? DataResult.error(() -> "Path is empty: " + path) : DataResult.success(path);
+      });
    }
 
    public static Codec<Path> guardedPathCodec(final Path baseFolder) {
       FileSystem var1 = baseFolder.getFileSystem();
-      return relaiveNormalizedSubPathCodec(x$0 -> var1.getPath(x$0)).xmap(baseFolder::resolve, baseFolder::relativize);
+      return relativeNormalizedSubPathCodec(x$0 -> var1.getPath(x$0))
+         .xmap(baseFolder::resolve, baseFolder::relativize)
+         .validate(
+            path -> !path.startsWith(baseFolder)
+               ? DataResult.error(() -> String.format(Locale.ROOT, "Path %s does not start with base folder %s", path, baseFolder))
+               : DataResult.success(path)
+         );
    }
 
    public static <A> MapCodec<A> optionalAlwaysPresentFieldOf(final Codec<A> elementCodec, final String name, final A defaultValue, final boolean lenient) {
@@ -661,6 +683,36 @@ public class ExtraCodecs {
 
    public static <A> MapCodec<A> optionalAlwaysPresentFieldOf(final Codec<A> elementCodec, final String name, final A defaultValue) {
       return optionalAlwaysPresentFieldOf(elementCodec, name, defaultValue, false);
+   }
+
+   public static <K, V> Codec<V> singleKeyDispatch(final Codec<K> keyCodec, final Function<V, K> keyGetter, final Function<K, Codec<V>> valueCodecGetter) {
+      return new Codec<V>() {
+         public <T> DataResult<Pair<V, T>> decode(final DynamicOps<T> ops, final T input) {
+            return ops.getMap(input).flatMap(map -> {
+               List<Pair<T, T>> entries = map.entries().toList();
+               if (entries.size() != 1) {
+                  return DataResult.error(() -> "Expected one field, got " + entries.size() + " in " + input);
+               }
+
+               Pair<T, T> entry = entries.getFirst();
+               return keyCodec.parse(ops, entry.getFirst()).flatMap(key -> {
+                  Codec<V> valueCodec = valueCodecGetter.apply((K)key);
+                  return valueCodec.parse(ops, entry.getSecond()).map(value -> Pair.of(value, input));
+               });
+            });
+         }
+
+         public <T> DataResult<T> encode(final V input, final DynamicOps<T> ops, final T prefix) {
+            if (!Objects.equals(prefix, ops.empty())) {
+               return DataResult.error(() -> "Cannot merge single-key dispatched value with " + prefix);
+            }
+
+            K key = keyGetter.apply(input);
+            DataResult<T> keyResult = keyCodec.encodeStart(ops, key);
+            DataResult<T> valueResult = valueCodecGetter.apply(key).encodeStart(ops, input);
+            return keyResult.apply2stable((encodedKey, encodedValue) -> ops.createMap(Map.of(encodedKey, encodedValue)), valueResult);
+         }
+      };
    }
 
    public static class LateBoundIdMapper<I, V> {

@@ -32,36 +32,16 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
    private final AtomicBoolean shutdownRequested = new AtomicBoolean();
    private final PriorityConsecutiveExecutor consecutiveExecutor;
    private final RegionFileStorage storage;
-   private final SequencedMap<ChunkPos, IOWorker.PendingStore> pendingWrites = new LinkedHashMap<ChunkPos, IOWorker.PendingStore>();
-   private final SequencedMap<ChunkPos, IOWorker.PendingStore> hostedWritesInFlight = new LinkedHashMap<ChunkPos, IOWorker.PendingStore>();
-   private final boolean hostedWeb;
-   private boolean hostedStoreTaskQueued;
+   private final SequencedMap<ChunkPos, IOWorker.PendingStore> pendingWrites = new LinkedHashMap<>();
    private final Long2ObjectLinkedOpenHashMap<CompletableFuture<BitSet>> regionCacheForBlender = new Long2ObjectLinkedOpenHashMap();
    private static final int REGION_CACHE_SIZE = 1024;
 
    protected IOWorker(final RegionStorageInfo info, final Path dir, final boolean sync) {
-      // Eagler storage seam: hosted mode stores per-chunk blobs on the eagler VFS
-      boolean hosted = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive();
-      this.storage = hosted
-         ? new net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSChunkStorage(info, dir, sync)
-         : new RegionFileStorage(info, dir, sync);
-      this.hostedWeb = hosted && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-         != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP;
+      this.storage = new RegionFileStorage(info, dir, sync);
       this.consecutiveExecutor = new PriorityConsecutiveExecutor(IOWorker.Priority.values().length, Util.ioPool(), "IOWorker-" + info.type());
    }
 
    public boolean isOldChunkAround(final ChunkPos pos, final int range) {
-	  if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-			&& net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-					!= net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP) {
-		 // Browser storage rejects pre-current DataVersion chunks before they reach
-		 // worldgen because DFU is unavailable here. A blending scan therefore cannot
-		 // find a usable old chunk; probing every one of the 1024 positions in each
-		 // region only burns IndexedDB calls and can self-join this serialized I/O
-		 // executor. Current-version saved chunks and newly generated chunks need no
-		 // old/new terrain blending, so the correct answer is always false on web.
-		 return false;
-	  }
       ChunkPos from = new ChunkPos(pos.x() - range, pos.z() - range);
       ChunkPos to = new ChunkPos(pos.x() + range, pos.z() + range);
 
@@ -139,7 +119,7 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
    }
 
    private boolean isOldChunk(final CompoundTag tag) {
-      return tag.getIntOr("DataVersion", 0) < 4882 ? true : tag.getCompound("blending_data").isPresent();
+      return tag.getIntOr("DataVersion", 0) < 5122 ? true : tag.getCompound("blending_data").isPresent();
    }
 
    public CompletableFuture<Void> store(final ChunkPos pos, final CompoundTag value) {
@@ -149,7 +129,7 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
    public CompletableFuture<Void> store(final ChunkPos pos, final Supplier<CompoundTag> supplier) {
       return this.<CompletableFuture<Void>>submitTask(() -> {
          CompoundTag data = supplier.get();
-         IOWorker.PendingStore pendingStore = (IOWorker.PendingStore)this.pendingWrites.computeIfAbsent(pos, p -> new IOWorker.PendingStore(data));
+         IOWorker.PendingStore pendingStore = this.pendingWrites.computeIfAbsent(pos, p -> new IOWorker.PendingStore(data));
          pendingStore.data = data;
          return pendingStore.result;
       }).thenCompose(Function.identity());
@@ -157,21 +137,9 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
 
    public CompletableFuture<Optional<CompoundTag>> loadAsync(final ChunkPos pos) {
       return this.submitThrowingTask(() -> {
-         IOWorker.PendingStore pendingStore = (IOWorker.PendingStore)this.pendingWrites.get(pos);
-         if (pendingStore == null && this.hostedWeb) {
-            pendingStore = (IOWorker.PendingStore)this.hostedWritesInFlight.get(pos);
-         }
+         IOWorker.PendingStore pendingStore = this.pendingWrites.get(pos);
          if (pendingStore != null) {
-            try {
-               return Optional.ofNullable(pendingStore.copyData());
-            } catch (RuntimeException pendingFailure) {
-               // A malformed in-memory NBT child must not make ChunkMap classify an existing
-               // durable full chunk as replaceable. Fall back to the last committed blob; this
-               // also identifies the pending-copy branch in readable logs.
-               LOGGER.warn("Failed to copy pending {} chunk {}; falling back to durable storage",
-                  this.storage.info().type(), pos, pendingFailure);
-               return Optional.ofNullable(this.storage.read(pos));
-            }
+            return Optional.ofNullable(pendingStore.copyData());
          }
 
          try {
@@ -185,18 +153,6 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
    }
 
    public CompletableFuture<Void> synchronize(final boolean flush) {
-      if (this.hostedWeb) {
-         this.awaitHostedWrites();
-         if (flush) {
-            try {
-               this.storage.flush();
-            } catch (Exception e) {
-               LOGGER.warn("Failed to synchronize chunks", e);
-               return CompletableFuture.failedFuture(e);
-            }
-         }
-         return CompletableFuture.completedFuture(null);
-      }
       CompletableFuture<Void> currentWrites = this.<CompletableFuture<Void>>submitTask(
             () -> CompletableFuture.allOf(this.pendingWrites.values().stream().map(store -> store.result).toArray(CompletableFuture[]::new))
          )
@@ -216,10 +172,7 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
    public CompletableFuture<Void> scanChunk(final ChunkPos pos, final StreamTagVisitor visitor) {
       return this.submitThrowingTask(() -> {
          try {
-            IOWorker.PendingStore pendingStore = (IOWorker.PendingStore)this.pendingWrites.get(pos);
-            if (pendingStore == null && this.hostedWeb) {
-               pendingStore = (IOWorker.PendingStore)this.hostedWritesInFlight.get(pos);
-            }
+            IOWorker.PendingStore pendingStore = this.pendingWrites.get(pos);
             if (pendingStore != null) {
                if (pendingStore.data != null) {
                   pendingStore.data.acceptAsRoot(visitor);
@@ -263,29 +216,13 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
    private void storePendingChunk() {
       Entry<ChunkPos, IOWorker.PendingStore> entry = this.pendingWrites.pollFirstEntry();
       if (entry != null) {
-         if (this.hostedWeb) {
-            this.hostedWritesInFlight.put(entry.getKey(), entry.getValue());
-         }
          this.runStore(entry.getKey(), entry.getValue());
-         if (this.hostedWeb) {
-            this.hostedWritesInFlight.remove(entry.getKey(), entry.getValue());
-            this.hostedStoreTaskQueued = false;
-         }
          this.tellStorePending();
-      } else if (this.hostedWeb) {
-         this.hostedStoreTaskQueued = false;
       }
    }
 
    private void tellStorePending() {
-      if (this.hostedWeb) {
-         if (!this.pendingWrites.isEmpty() && !this.hostedStoreTaskQueued) {
-            this.hostedStoreTaskQueued = true;
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerChunkIOExecutor.INSTANCE.execute(this::storePendingChunk);
-         }
-      } else {
-         this.consecutiveExecutor.schedule(new StrictQueue.RunnableWithPriority(IOWorker.Priority.BACKGROUND.ordinal(), this::storePendingChunk));
-      }
+      this.consecutiveExecutor.schedule(new StrictQueue.RunnableWithPriority(IOWorker.Priority.BACKGROUND.ordinal(), this::storePendingChunk));
    }
 
    private void runStore(final ChunkPos pos, final IOWorker.PendingStore write) {
@@ -301,11 +238,7 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
    @Override
    public void close() throws IOException {
       if (this.shutdownRequested.compareAndSet(false, true)) {
-         if (this.hostedWeb) {
-            this.awaitHostedWrites();
-         } else {
-            this.waitForShutdown();
-         }
+         this.waitForShutdown();
          this.consecutiveExecutor.close();
 
          try {
@@ -318,12 +251,6 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
 
    private void waitForShutdown() {
       this.consecutiveExecutor.scheduleWithResult(IOWorker.Priority.SHUTDOWN.ordinal(), future -> future.complete(Unit.INSTANCE)).join();
-   }
-
-   private void awaitHostedWrites() {
-      while (this.hostedStoreTaskQueued || !this.pendingWrites.isEmpty() || !this.hostedWritesInFlight.isEmpty()) {
-         net.lax1dude.eaglercraft.v1_8.EagUtils.sleep(0L);
-      }
    }
 
    public RegionStorageInfo storageInfo() {

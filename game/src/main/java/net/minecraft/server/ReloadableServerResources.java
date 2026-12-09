@@ -32,21 +32,21 @@ public class ReloadableServerResources {
    private final List<DataComponentInitializers.PendingComponents<?>> newComponents;
 
    private ReloadableServerResources(
-      final LayeredRegistryAccess<RegistryLayer> fullLayers,
-      final HolderLookup.Provider loadingContext,
+      final ReloadableServerRegistries.LoadResult loadingContext,
       final FeatureFlagSet enabledFeatures,
       final Commands.CommandSelection commandSelection,
       final List<Registry.PendingTags<?>> postponedTags,
       final PermissionSet functionCompilationPermissions,
       final List<DataComponentInitializers.PendingComponents<?>> newComponents
    ) {
-      this.fullRegistryHolder = new ReloadableServerRegistries.Holder(fullLayers.compositeAccess());
+      this.fullRegistryHolder = new ReloadableServerRegistries.Holder(loadingContext.layers().compositeAccess());
       this.postponedTags = postponedTags;
       this.newComponents = newComponents;
-      this.recipes = new RecipeManager(loadingContext);
-      this.commands = new Commands(commandSelection, CommandBuildContext.simple(loadingContext, enabledFeatures));
-      this.advancements = new ServerAdvancementManager(loadingContext);
-      this.functionLibrary = new ServerFunctionLibrary(functionCompilationPermissions, this.commands.getDispatcher());
+      HolderLookup.Provider fullRegistries = loadingContext.lookupWithUpdatedTags();
+      this.recipes = new RecipeManager(fullRegistries);
+      this.commands = Commands.createVanilla(commandSelection, CommandBuildContext.simple(enabledFeatures));
+      this.advancements = new ServerAdvancementManager(fullRegistries);
+      this.functionLibrary = new ServerFunctionLibrary(functionCompilationPermissions, fullRegistries, enabledFeatures, this.commands.parseBox());
    }
 
    public ServerFunctionLibrary getFunctionLibrary() {
@@ -70,7 +70,7 @@ public class ReloadableServerResources {
    }
 
    public List<PreparableReloadListener> listeners() {
-      return List.of(this.recipes, this.functionLibrary, this.advancements);
+      return List.of(this.functionLibrary);
    }
 
    public static CompletableFuture<ReloadableServerResources> loadResources(
@@ -91,8 +91,7 @@ public class ReloadableServerResources {
                .thenCompose(
                   pendingComponents -> {
                      ReloadableServerResources result = new ReloadableServerResources(
-                        fullRegistries.layers(),
-                        fullRegistries.lookupWithUpdatedTags(),
+                        fullRegistries,
                         enabledFeatures,
                         commandSelection,
                         updatedContextTags,

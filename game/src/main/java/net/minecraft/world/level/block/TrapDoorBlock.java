@@ -1,7 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
@@ -10,6 +8,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.FellFromLocation;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -38,9 +38,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class TrapDoorBlock extends HorizontalDirectionalBlock implements SimpleWaterloggedBlock {
-   public static final MapCodec<TrapDoorBlock> CODEC = RecordCodecBuilder.mapCodec(
-      i -> i.group(BlockSetType.CODEC.fieldOf("block_set_type").forGetter(b -> b.type), propertiesCodec()).apply(i, TrapDoorBlock::new)
-   );
    public static final BooleanProperty OPEN = BlockStateProperties.OPEN;
    public static final EnumProperty<Half> HALF = BlockStateProperties.HALF;
    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
@@ -48,13 +45,8 @@ public class TrapDoorBlock extends HorizontalDirectionalBlock implements SimpleW
    private static final Map<Direction, VoxelShape> SHAPES = Shapes.rotateAll(Block.boxZ(16.0, 13.0, 16.0));
    private final BlockSetType type;
 
-   @Override
-   public MapCodec<? extends TrapDoorBlock> codec() {
-      return CODEC;
-   }
-
    protected TrapDoorBlock(final BlockSetType type, final BlockBehaviour.Properties properties) {
-      super(properties.sound(type.soundType()));
+      super(properties.sound(type.blockSoundSet()));
       this.type = type;
       this.registerDefaultState(
          this.stateDefinition
@@ -80,6 +72,11 @@ public class TrapDoorBlock extends HorizontalDirectionalBlock implements SimpleW
          case AIR -> state.getValue(OPEN);
          default -> false;
       };
+   }
+
+   @Override
+   protected FellFromLocation getFellFromLocation(final BlockState state, final Level level, final BlockPos pos, final LivingEntity mob) {
+      return FellFromLocation.LADDER;
    }
 
    @Override
@@ -145,7 +142,7 @@ public class TrapDoorBlock extends HorizontalDirectionalBlock implements SimpleW
    @Override
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
       BlockState state = this.defaultBlockState();
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState replacedFluidState = context.getClickedFluidState();
       Direction clickedFace = context.getClickedFace();
       if (!context.replacingClickedOnBlock() && clickedFace.getAxis().isHorizontal()) {
          state = state.setValue(FACING, clickedFace)
@@ -158,7 +155,7 @@ public class TrapDoorBlock extends HorizontalDirectionalBlock implements SimpleW
          state = state.setValue(OPEN, true).setValue(POWERED, true);
       }
 
-      return state.setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+      return state.setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
    }
 
    @Override
@@ -168,7 +165,7 @@ public class TrapDoorBlock extends HorizontalDirectionalBlock implements SimpleW
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override

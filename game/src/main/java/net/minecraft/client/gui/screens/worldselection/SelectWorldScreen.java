@@ -166,7 +166,7 @@ public class SelectWorldScreen extends Screen {
                try {
                   String levelName = "DEBUG world";
                   if (this.list != null && !this.list.children().isEmpty()) {
-                     WorldSelectionList.Entry entry = (WorldSelectionList.Entry)this.list.children().getFirst();
+                     WorldSelectionList.Entry entry = this.list.children().getFirst();
                      if (entry instanceof WorldSelectionList.WorldListEntry worldEntry && worldEntry.getLevelName().equals("DEBUG world")) {
                         worldEntry.doDeleteWorld();
                      }
@@ -233,6 +233,13 @@ public class SelectWorldScreen extends Screen {
                this.recreateButton.setTooltip(null);
             }
          }
+      }
+   }
+
+   @Override
+   public void added() {
+      if (this.list != null) {
+         this.list.children().forEach(WorldSelectionList.Entry::reopen);
       }
    }
 

@@ -1,11 +1,10 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.stats.Stats;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -18,20 +17,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 
 public class BeaconBlock extends BaseEntityBlock implements BeaconBeamBlock {
-   public static final MapCodec<BeaconBlock> CODEC = simpleCodec(BeaconBlock::new);
-
-   @Override
-   public MapCodec<BeaconBlock> codec() {
-      return CODEC;
-   }
-
    public BeaconBlock(final BlockBehaviour.Properties properties) {
       super(properties);
    }
 
    @Override
-   public DyeColor getColor() {
-      return DyeColor.WHITE;
+   public int getColor() {
+      return CommonColors.TEXTURE_TINT_COLORS.white();
    }
 
    @Override

@@ -3,14 +3,15 @@ package net.minecraft.advancements.triggers;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
-import net.minecraft.advancements.predicates.ContextAwarePredicate;
 import net.minecraft.advancements.predicates.MobEffectsPredicate;
 import net.minecraft.advancements.predicates.entity.EntityPredicate;
+import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.Validatable;
 import net.minecraft.world.level.storage.loot.ValidationContextSource;
+import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import org.jspecify.annotations.Nullable;
 
 public class EffectsChangedTrigger extends SimpleCriterionTrigger<EffectsChangedTrigger.TriggerInstance> {
@@ -24,13 +25,13 @@ public class EffectsChangedTrigger extends SimpleCriterionTrigger<EffectsChanged
       this.trigger(player, t -> t.matches(player, wrappedSource));
    }
 
-   public record TriggerInstance(Optional<ContextAwarePredicate> player, Optional<MobEffectsPredicate> effects, Optional<ContextAwarePredicate> source)
+   public record TriggerInstance(Optional<Holder<LootItemCondition>> player, Optional<MobEffectsPredicate> effects, Optional<Holder<LootItemCondition>> source)
       implements SimpleCriterionTrigger.SimpleInstance {
       public static final Codec<EffectsChangedTrigger.TriggerInstance> CODEC = RecordCodecBuilder.create(
          i -> i.group(
-               EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(EffectsChangedTrigger.TriggerInstance::player),
+               LootItemCondition.CODEC.optionalFieldOf("player").forGetter(EffectsChangedTrigger.TriggerInstance::player),
                MobEffectsPredicate.CODEC.optionalFieldOf("effects").forGetter(EffectsChangedTrigger.TriggerInstance::effects),
-               EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("source").forGetter(EffectsChangedTrigger.TriggerInstance::source)
+               LootItemCondition.CODEC.optionalFieldOf("source").forGetter(EffectsChangedTrigger.TriggerInstance::source)
             )
             .apply(i, EffectsChangedTrigger.TriggerInstance::new)
       );
@@ -48,13 +49,13 @@ public class EffectsChangedTrigger extends SimpleCriterionTrigger<EffectsChanged
       public boolean matches(final ServerPlayer player, final @Nullable LootContext source) {
          return this.effects.isPresent() && !this.effects.get().matches(player)
             ? false
-            : !this.source.isPresent() || source != null && this.source.get().matches(source);
+            : !this.source.isPresent() || source != null && this.source.get().value().test(source);
       }
 
       @Override
       public void validate(final ValidationContextSource validator) {
          SimpleCriterionTrigger.SimpleInstance.super.validate(validator);
-         Validatable.validate(validator.entityContext(), "source", this.source);
+         Validatable.validateHolder(validator.entityContext(), "source", this.source);
       }
    }
 }

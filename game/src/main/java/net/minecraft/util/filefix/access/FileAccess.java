@@ -21,7 +21,7 @@ public class FileAccess<T extends AutoCloseable> implements AutoCloseable {
 
    public List<T> get() {
       if (this.files == null) {
-         Path baseDirectory = this.fileAccessProvider.baseDirectory();
+         Path baseDirectory = this.fileAccessProvider.baseDirectory().get();
          if (baseDirectory == null) {
             throw new IllegalStateException("Cannot access world files");
          }
@@ -37,7 +37,7 @@ public class FileAccess<T extends AutoCloseable> implements AutoCloseable {
       if (files.size() != 1) {
          throw new IllegalStateException("Trying to get only file, but there are " + files.size() + " files");
       } else {
-         return (T)files.getFirst();
+         return files.getFirst();
       }
    }
 

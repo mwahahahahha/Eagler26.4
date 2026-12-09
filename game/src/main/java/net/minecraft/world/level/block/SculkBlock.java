@@ -1,24 +1,22 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.ConstantInt;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
 
 public class SculkBlock extends DropExperienceBlock implements SculkBehaviour {
-   public static final MapCodec<SculkBlock> CODEC = simpleCodec(SculkBlock::new);
-
-   @Override
-   public MapCodec<SculkBlock> codec() {
-      return CODEC;
-   }
+   public static final int GROWTH_INHIBITOR_RANGE = 4;
 
    public SculkBlock(final BlockBehaviour.Properties properties) {
       super(ConstantInt.of(1), properties);
@@ -41,9 +39,10 @@ public class SculkBlock extends DropExperienceBlock implements SculkBehaviour {
             int xpPerGrowthSpawn = spreader.growthSpawnCost();
             if (random.nextInt(xpPerGrowthSpawn) < charge) {
                BlockPos growthPlacement = chargePos.above();
-               BlockState growthState = this.getRandomGrowthState(level, growthPlacement, random, spreader.isWorldGeneration());
-               level.setBlock(growthPlacement, growthState, 3);
-               level.playSound(null, chargePos, growthState.getSoundType().getPlaceSound(), SoundSource.BLOCKS, 1.0F, 1.0F);
+               BlockState growthState = this.getRandomGrowthState(level, growthPlacement, random, spreader);
+               BlockSoundSet blockSoundSet = growthState.getSounds(level);
+               level.setBlockAndUpdate(growthPlacement, growthState);
+               blockSoundSet.placeSound().ifPresent(placeSound -> level.playSound(null, chargePos, (Holder<SoundEvent>)placeSound, SoundSource.BLOCKS));
             }
 
             return Math.max(0, charge - xpPerGrowthSpawn);
@@ -65,10 +64,10 @@ public class SculkBlock extends DropExperienceBlock implements SculkBehaviour {
       return Math.max(1, (int)(charge * distanceFactor * 0.5F));
    }
 
-   private BlockState getRandomGrowthState(final LevelAccessor level, final BlockPos pos, final RandomSource random, final boolean isWorldGen) {
+   private BlockState getRandomGrowthState(final LevelAccessor level, final BlockPos pos, final RandomSource random, final SculkSpreader spreader) {
       BlockState state;
-      if (random.nextInt(11) == 0) {
-         state = Blocks.SCULK_SHRIEKER.defaultBlockState().setValue(SculkShriekerBlock.CAN_SUMMON, isWorldGen);
+      if (spreader.canPlaceShriekers() && random.nextInt(11) == 0) {
+         state = Blocks.SCULK_SHRIEKER.defaultBlockState().setValue(SculkShriekerBlock.CAN_SUMMON, spreader.isWorldGeneration());
       } else {
          state = Blocks.SCULK_SENSOR.defaultBlockState();
       }
@@ -80,24 +79,9 @@ public class SculkBlock extends DropExperienceBlock implements SculkBehaviour {
 
    private static boolean canPlaceGrowth(final LevelAccessor level, final BlockPos pos) {
       BlockState stateAbove = level.getBlockState(pos.above());
-      if (stateAbove.isAir() || stateAbove.is(Blocks.WATER) && stateAbove.getFluidState().is(Fluids.WATER)) {
-         int growthCount = 0;
-
-         for (BlockPos blockPos : BlockPos.betweenClosed(pos.offset(-4, 0, -4), pos.offset(4, 2, 4))) {
-            BlockState state = level.getBlockState(blockPos);
-            if (state.is(Blocks.SCULK_SENSOR) || state.is(Blocks.SCULK_SHRIEKER)) {
-               growthCount++;
-            }
-
-            if (growthCount > 2) {
-               return false;
-            }
-         }
-
-         return true;
-      } else {
-         return false;
-      }
+      return stateAbove.isAir() || stateAbove.is(Blocks.WATER) && stateAbove.getFluidState().isSourceOfType(Fluids.WATER)
+         ? level.findBlocksIn(pos.offset(-4, 0, -4), pos.offset(4, 2, 4)).filterState(state -> state.is(BlockTags.SCULK_GROWTH_INHIBITORS)).atMostMatched(2)
+         : false;
    }
 
    @Override

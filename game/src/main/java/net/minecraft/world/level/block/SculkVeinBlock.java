@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Collection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,16 +18,10 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 
 public class SculkVeinBlock extends MultifaceSpreadeableBlock implements SculkBehaviour {
-   public static final MapCodec<SculkVeinBlock> CODEC = simpleCodec(SculkVeinBlock::new);
    private final MultifaceSpreader veinSpreader = new MultifaceSpreader(new SculkVeinBlock.SculkVeinSpreaderConfig(MultifaceSpreader.DEFAULT_SPREAD_ORDER));
    private final MultifaceSpreader sameSpaceSpreader = new MultifaceSpreader(
       new SculkVeinBlock.SculkVeinSpreaderConfig(MultifaceSpreader.SpreadType.SAME_POSITION)
    );
-
-   @Override
-   public MapCodec<SculkVeinBlock> codec() {
-      return CODEC;
-   }
 
    public SculkVeinBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -62,7 +55,7 @@ public class SculkVeinBlock extends MultifaceSpreadeableBlock implements SculkBe
          newState = newState.setValue(MultifaceBlock.WATERLOGGED, true);
       }
 
-      level.setBlock(pos, newState, 3);
+      level.setBlockAndUpdate(pos, newState);
       return true;
    }
 
@@ -81,7 +74,7 @@ public class SculkVeinBlock extends MultifaceSpreadeableBlock implements SculkBe
             state = (fluidState.isEmpty() ? Blocks.AIR : Blocks.WATER).defaultBlockState();
          }
 
-         level.setBlock(pos, state, 3);
+         level.setBlockAndUpdate(pos, state);
          SculkBehaviour.super.onDischarged(level, state, pos, random);
       }
    }
@@ -112,7 +105,7 @@ public class SculkVeinBlock extends MultifaceSpreadeableBlock implements SculkBe
             BlockState supportState = level.getBlockState(supportPos);
             if (supportState.is(replaceTag)) {
                BlockState defaultSculk = Blocks.SCULK.defaultBlockState();
-               level.setBlock(supportPos, defaultSculk, 3);
+               level.setBlockAndUpdate(supportPos, defaultSculk);
                Block.pushEntitiesUp(supportState, defaultSculk, level, supportPos);
                level.playSound(null, supportPos, SoundEvents.SCULK_BLOCK_SPREAD, SoundSource.BLOCKS, 1.0F, 1.0F);
                this.veinSpreader.spreadAll(defaultSculk, level, supportPos, spreader.isWorldGeneration());
@@ -172,7 +165,7 @@ public class SculkVeinBlock extends MultifaceSpreadeableBlock implements SculkBe
             }
 
             FluidState fluidState = existingState.getFluidState();
-            if (!fluidState.isEmpty() && !fluidState.is(Fluids.WATER)) {
+            if (!fluidState.isEmpty() && !fluidState.isSourceOfType(Fluids.WATER)) {
                return false;
             } else {
                return existingState.is(BlockTags.FIRE)

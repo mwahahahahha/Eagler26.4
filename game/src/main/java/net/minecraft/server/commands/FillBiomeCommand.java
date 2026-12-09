@@ -8,12 +8,13 @@ import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.datafixers.util.Either;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ResourceArgument;
@@ -21,7 +22,6 @@ import net.minecraft.commands.arguments.ResourceOrTagArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.QuartPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -39,16 +39,18 @@ public class FillBiomeCommand {
    private static final Dynamic2CommandExceptionType ERROR_VOLUME_TOO_LARGE = new Dynamic2CommandExceptionType(
       (max, count) -> Component.translatableEscape("commands.fillbiome.toobig", max, count)
    );
+   public static final SimpleCommandExceptionType ERROR_NO_BIOMES_SET = new SimpleCommandExceptionType(Component.translatable("commands.fillbiome.no_changes"));
 
-   public static void register(final CommandDispatcher<CommandSourceStack> dispatcher, final CommandBuildContext context) {
+   public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
-         (LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("fillbiome").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
+         (LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("fillbiome")
+               .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
             .then(
                Commands.argument("from", BlockPosArgument.blockPos())
                   .then(
                      Commands.argument("to", BlockPosArgument.blockPos())
                         .then(
-                           ((RequiredArgumentBuilder)Commands.argument("biome", ResourceArgument.resource(context, Registries.BIOME))
+                           ((RequiredArgumentBuilder)Commands.argument("biome", ResourceArgument.resource(Registries.BIOME))
                                  .executes(
                                     c -> fill(
                                        (CommandSourceStack)c.getSource(),
@@ -61,7 +63,7 @@ public class FillBiomeCommand {
                               .then(
                                  Commands.literal("replace")
                                     .then(
-                                       Commands.argument("filter", ResourceOrTagArgument.resourceOrTag(context, Registries.BIOME))
+                                       Commands.argument("filter", ResourceOrTagArgument.resourceOrTag(Registries.BIOME))
                                           .executes(
                                              c -> fill(
                                                 (CommandSourceStack)c.getSource(),
@@ -79,24 +81,16 @@ public class FillBiomeCommand {
       );
    }
 
-   private static int quantize(final int blockCoord) {
-      return QuartPos.toBlock(QuartPos.fromBlock(blockCoord));
-   }
-
-   private static BlockPos quantize(final BlockPos block) {
-      return new BlockPos(quantize(block.getX()), quantize(block.getY()), quantize(block.getZ()));
-   }
-
    private static BiomeResolver makeResolver(
       final MutableInt count, final ChunkAccess chunk, final BoundingBox region, final Holder<Biome> toFill, final Predicate<Holder<Biome>> filter
    ) {
-      return (quartX, quartY, quartZ, sampler) -> {
-         int blockX = QuartPos.toBlock(quartX);
-         int blockY = QuartPos.toBlock(quartY);
-         int blockZ = QuartPos.toBlock(quartZ);
-         Holder<Biome> currentBiome = chunk.getNoiseBiome(quartX, quartY, quartZ);
+      return (blockX, blockY, blockZ) -> {
+         Holder<Biome> currentBiome = chunk.getBiome(blockX, blockY, blockZ);
          if (region.isInside(blockX, blockY, blockZ) && filter.test(currentBiome)) {
-            count.increment();
+            if (!currentBiome.is(toFill)) {
+               count.increment();
+            }
+
             return toFill;
          } else {
             return currentBiome;
@@ -104,20 +98,18 @@ public class FillBiomeCommand {
       };
    }
 
-   public static Either<Integer, CommandSyntaxException> fill(final ServerLevel level, final BlockPos rawFrom, final BlockPos rawTo, final Holder<Biome> biome) {
-      return fill(level, rawFrom, rawTo, biome, b -> true, m -> {});
+   public static Either<Integer, CommandSyntaxException> fill(final ServerLevel level, final BlockPos from, final BlockPos to, final Holder<Biome> biome) {
+      return fill(level, from, to, biome, var0 -> true, var0 -> {});
    }
 
    public static Either<Integer, CommandSyntaxException> fill(
       final ServerLevel level,
-      final BlockPos rawFrom,
-      final BlockPos rawTo,
+      final BlockPos from,
+      final BlockPos to,
       final Holder<Biome> biome,
       final Predicate<Holder<Biome>> filter,
       final Consumer<Supplier<Component>> successMessageConsumer
    ) {
-      BlockPos from = quantize(rawFrom);
-      BlockPos to = quantize(rawTo);
       BoundingBox region = BoundingBox.fromCorners(from, to);
       long volume = (long)region.getXSpan() * region.getYSpan() * region.getZSpan();
       int limit = level.getGameRules().get(GameRules.MAX_BLOCK_MODIFICATIONS);
@@ -139,26 +131,31 @@ public class FillBiomeCommand {
       }
 
       MutableInt changedCount = new MutableInt(0);
+      Iterator<ChunkAccess> iterator = chunks.iterator();
 
-      for (ChunkAccess chunk : chunks) {
-         chunk.fillBiomesFromNoise(makeResolver(changedCount, chunk, region, biome, filter), level.getChunkSource().randomState().sampler());
-         chunk.markUnsaved();
+      while (iterator.hasNext()) {
+         ChunkAccess chunk = iterator.next();
+         int previousChangedCount = changedCount.intValue();
+         chunk.fillBiomes(makeResolver(changedCount, chunk, region, biome, filter));
+         if (previousChangedCount != changedCount.intValue()) {
+            chunk.markUnsaved();
+         } else {
+            iterator.remove();
+         }
       }
 
-      level.getChunkSource().chunkMap.resendBiomesForChunks(chunks);
-      successMessageConsumer.accept(
-         () -> Component.translatable(
-            "commands.fillbiome.success.count",
-            changedCount.intValue(),
-            region.minX(),
-            region.minY(),
-            region.minZ(),
-            region.maxX(),
-            region.maxY(),
-            region.maxZ()
-         )
-      );
-      return Either.left(changedCount.intValue());
+      int finalChangedCount = changedCount.intValue();
+      if (finalChangedCount > 0) {
+         level.getChunkSource().chunkMap.resendBiomesForChunks(chunks);
+         successMessageConsumer.accept(
+            () -> Component.translatable(
+               "commands.fillbiome.success.count", finalChangedCount, region.minX(), region.minY(), region.minZ(), region.maxX(), region.maxY(), region.maxZ()
+            )
+         );
+         return Either.left(finalChangedCount);
+      } else {
+         return Either.right(ERROR_NO_BIOMES_SET.create());
+      }
    }
 
    private static int fill(

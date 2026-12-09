@@ -53,7 +53,7 @@ public class VaultRenderer implements BlockEntityRenderer<VaultBlockEntity, Vaul
       if (state.displayItem != null) {
          poseStack.pushPose();
          poseStack.translate(0.5F, 0.4F, 0.5F);
-         poseStack.mulPose(Axis.YP.rotationDegrees(state.spin));
+         poseStack.rotateDegrees(Axis.YP, state.spin);
          ItemEntityRenderer.renderMultipleFromCount(poseStack, submitNodeCollector, state.lightCoords, state.displayItem, this.random);
          poseStack.popPose();
       }

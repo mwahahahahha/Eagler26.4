@@ -44,10 +44,12 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
          .add(Biomes.FLOWER_FOREST)
          .add(Biomes.BIRCH_FOREST)
          .add(Biomes.OLD_GROWTH_BIRCH_FOREST)
+         .add(Biomes.DAPPLED_FOREST)
          .add(Biomes.DARK_FOREST)
          .add(Biomes.PALE_GARDEN)
          .add(Biomes.GROVE);
       this.tag(BiomeTags.IS_SAVANNA).add(Biomes.SAVANNA).add(Biomes.SAVANNA_PLATEAU).add(Biomes.WINDSWEPT_SAVANNA);
+      this.tag(BiomeTags.IS_CAVE).add(Biomes.LUSH_CAVES).add(Biomes.DEEP_DARK).add(Biomes.DRIPSTONE_CAVES).add(Biomes.SULFUR_CAVES).add(Biomes.ICE_CAVES);
       this.tag(BiomeTags.IS_NETHER).addAll(MultiNoiseBiomeSourceParameterList.Preset.NETHER.usedBiomes());
       List<ResourceKey<Biome>> overworldBiomes = MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD.usedBiomes().toList();
       this.tag(BiomeTags.IS_OVERWORLD).addAll(overworldBiomes);
@@ -79,7 +81,8 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
          .add(Biomes.SAVANNA_PLATEAU)
          .add(Biomes.DRIPSTONE_CAVES)
          .add(Biomes.LUSH_CAVES)
-         .add(Biomes.SULFUR_CAVES);
+         .add(Biomes.SULFUR_CAVES)
+         .add(Biomes.ICE_CAVES);
       this.tag(BiomeTags.HAS_MINESHAFT_MESA).addTag(BiomeTags.IS_BADLANDS);
       this.tag(BiomeTags.MINESHAFT_BLOCKING).add(Biomes.DEEP_DARK);
       this.tag(BiomeTags.HAS_OCEAN_MONUMENT).addTag(BiomeTags.IS_DEEP_OCEAN);
@@ -120,6 +123,7 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
          .add(Biomes.ICE_SPIKES)
          .add(Biomes.DRIPSTONE_CAVES)
          .add(Biomes.LUSH_CAVES)
+         .add(Biomes.ICE_CAVES)
          .add(Biomes.SULFUR_CAVES)
          .add(Biomes.SAVANNA)
          .add(Biomes.SNOWY_PLAINS)
@@ -179,9 +183,28 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
          .add(Biomes.MUSHROOM_FIELDS)
          .add(Biomes.DRIPSTONE_CAVES)
          .add(Biomes.LUSH_CAVES)
-         .add(Biomes.SULFUR_CAVES);
+         .add(Biomes.SULFUR_CAVES)
+         .add(Biomes.ICE_CAVES);
       this.tag(BiomeTags.HAS_STRONGHOLD).addTag(BiomeTags.IS_OVERWORLD);
       this.tag(BiomeTags.HAS_TRIAL_CHAMBERS).addAll(overworldBiomes.stream().filter(biomeKey -> biomeKey != Biomes.DEEP_DARK));
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_BAMBOO_JUNGLE).add(Biomes.BAMBOO_JUNGLE);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_BIRCH_FOREST).add(Biomes.BIRCH_FOREST);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_CHERRY_GROVE).add(Biomes.CHERRY_GROVE);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_DAPPLED_FOREST).add(Biomes.DAPPLED_FOREST);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_FLOWER_FOREST).add(Biomes.FLOWER_FOREST);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_FOREST).add(Biomes.FOREST);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_MEADOW).add(Biomes.MEADOW);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_OLD_GROWTH_BIRCH_FOREST).add(Biomes.OLD_GROWTH_BIRCH_FOREST);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_OLD_GROWTH_PINE_TAIGA).add(Biomes.OLD_GROWTH_PINE_TAIGA);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_OLD_GROWTH_SPRUCE_TAIGA).add(Biomes.OLD_GROWTH_SPRUCE_TAIGA);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_PALE_GARDEN).add(Biomes.PALE_GARDEN);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_SAVANNA).add(Biomes.SAVANNA);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_SNOWY_TAIGA).add(Biomes.SNOWY_TAIGA);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_SPARSE_JUNGLE).add(Biomes.SPARSE_JUNGLE);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_SWAMP).add(Biomes.SWAMP);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_TAIGA).add(Biomes.TAIGA);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_WINDSWEPT_FOREST).add(Biomes.WINDSWEPT_FOREST);
+      this.tag(BiomeTags.HAS_ABANDONED_CAMP_WOODED_BADLANDS).add(Biomes.WOODED_BADLANDS);
       this.tag(BiomeTags.HAS_NETHER_FORTRESS).addTag(BiomeTags.IS_NETHER);
       this.tag(BiomeTags.HAS_NETHER_FOSSIL).add(Biomes.SOUL_SAND_VALLEY);
       this.tag(BiomeTags.HAS_BASTION_REMNANT).add(Biomes.CRIMSON_FOREST).add(Biomes.NETHER_WASTES).add(Biomes.SOUL_SAND_VALLEY).add(Biomes.WARPED_FOREST);
@@ -189,6 +212,7 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
       this.tag(BiomeTags.HAS_RUINED_PORTAL_NETHER).addTag(BiomeTags.IS_NETHER);
       this.tag(BiomeTags.HAS_END_CITY).add(Biomes.END_HIGHLANDS).add(Biomes.END_MIDLANDS);
       this.tag(BiomeTags.PRODUCES_CORALS_FROM_BONEMEAL).add(Biomes.WARM_OCEAN);
+      this.tag(BiomeTags.GENERATED_IN_BELOW_ZERO_RETROGEN).addTag(BiomeTags.IS_CAVE);
       this.tag(BiomeTags.WATER_ON_MAP_OUTLINES).addTag(BiomeTags.IS_OCEAN).addTag(BiomeTags.IS_RIVER).add(Biomes.SWAMP).add(Biomes.MANGROVE_SWAMP);
       this.tag(BiomeTags.WITHOUT_ZOMBIE_SIEGES).add(Biomes.MUSHROOM_FIELDS);
       this.tag(BiomeTags.WITHOUT_WANDERING_TRADER_SPAWNS).add(Biomes.THE_VOID);
@@ -205,7 +229,8 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
          .add(Biomes.FROZEN_RIVER)
          .add(Biomes.SNOWY_TAIGA)
          .add(Biomes.SNOWY_BEACH)
-         .addTag(BiomeTags.IS_END);
+         .addTag(BiomeTags.IS_END)
+         .add(Biomes.ICE_CAVES);
       this.tag(BiomeTags.SPAWNS_WARM_VARIANT_FROGS)
          .add(Biomes.DESERT)
          .add(Biomes.WARM_OCEAN)
@@ -236,7 +261,9 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
          .add(Biomes.WINDSWEPT_FOREST)
          .add(Biomes.WINDSWEPT_GRAVELLY_HILLS)
          .add(Biomes.WINDSWEPT_HILLS)
-         .add(Biomes.STONY_PEAKS);
+         .add(Biomes.STONY_PEAKS)
+         .add(Biomes.DAPPLED_FOREST)
+         .add(Biomes.ICE_CAVES);
       this.tag(BiomeTags.SPAWNS_WARM_VARIANT_FARM_ANIMALS)
          .add(Biomes.DESERT)
          .add(Biomes.WARM_OCEAN)
@@ -258,7 +285,8 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
          .add(Biomes.FROZEN_PEAKS)
          .add(Biomes.JAGGED_PEAKS)
          .add(Biomes.SNOWY_SLOPES)
-         .add(Biomes.GROVE);
+         .add(Biomes.GROVE)
+         .add(Biomes.ICE_CAVES);
       this.tag(BiomeTags.REDUCED_WATER_AMBIENT_SPAWNS).addTag(BiomeTags.IS_RIVER);
       this.tag(BiomeTags.ALLOWS_TROPICAL_FISH_SPAWNS_AT_ANY_HEIGHT).add(Biomes.LUSH_CAVES);
       this.tag(BiomeTags.POLAR_BEARS_SPAWN_ON_ALTERNATE_BLOCKS).add(Biomes.FROZEN_OCEAN).add(Biomes.DEEP_FROZEN_OCEAN);
@@ -274,7 +302,9 @@ public class BiomeTagsProvider extends TagsProvider<Biome> {
          .add(Biomes.FROZEN_PEAKS)
          .add(Biomes.JAGGED_PEAKS)
          .add(Biomes.SNOWY_SLOPES)
-         .add(Biomes.GROVE);
+         .add(Biomes.GROVE)
+         .add(Biomes.ICE_CAVES);
       this.tag(BiomeTags.SPAWNS_CORAL_VARIANT_ZOMBIE_NAUTILUS).add(Biomes.WARM_OCEAN);
+      this.tag(BiomeTags.SPAWNS_COLD_VARIANTS_UNDERGROUND).add(Biomes.ICE_CAVES);
    }
 }

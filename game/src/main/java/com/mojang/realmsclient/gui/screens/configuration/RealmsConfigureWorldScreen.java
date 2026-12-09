@@ -6,6 +6,7 @@ import com.mojang.realmsclient.client.RealmsClient;
 import com.mojang.realmsclient.client.RealmsError;
 import com.mojang.realmsclient.dto.PlayerInfo;
 import com.mojang.realmsclient.dto.PreferredRegionsDto;
+import com.mojang.realmsclient.dto.RealmTierConfigurationDto;
 import com.mojang.realmsclient.dto.RealmsRegion;
 import com.mojang.realmsclient.dto.RealmsServer;
 import com.mojang.realmsclient.dto.RealmsSlot;
@@ -25,7 +26,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.RealmsButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.tabs.LoadingTab;
 import net.minecraft.client.gui.components.tabs.MenuTabBar;
@@ -37,7 +40,6 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.realms.RealmsScreen;
@@ -48,10 +50,13 @@ import org.slf4j.Logger;
 public class RealmsConfigureWorldScreen extends RealmsScreen {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final Component PLAY_TEXT = Component.translatable("mco.selectServer.play");
+   static final int FOOTER_SEPARATOR_HEIGHT = 2;
    private final RealmsMainScreen lastScreen;
    private @Nullable RealmsServer serverData;
    private @Nullable PreferredRegionsDto regions;
    private @Nullable Subscription subscription;
+   private @Nullable RealmTierConfigurationDto tierConfiguration;
+   private boolean tierConfigurationFetched;
    private final Map<RealmsRegion, ServiceQuality> regionServiceQuality = new LinkedHashMap<>();
    private final long serverId;
    private boolean stateChanged;
@@ -90,22 +95,24 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
          this.fetchSubscription(this.serverId);
       }
 
+      if (!this.tierConfigurationFetched) {
+         this.fetchTierConfiguration(this.serverId);
+      }
+
       Component loadingTitle = Component.translatable("mco.configure.world.loading");
       this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width)
-         .addTabs(
-            new LoadingTab(this.getFont(), RealmsWorldsTab.TITLE, loadingTitle),
-            new LoadingTab(this.getFont(), RealmsPlayersTab.TITLE, loadingTitle),
-            new LoadingTab(this.getFont(), RealmsSubscriptionTab.TITLE, loadingTitle),
-            new LoadingTab(this.getFont(), RealmsSettingsTab.TITLE, loadingTitle)
-         )
+         .addTab(RealmsWorldsTab.TITLE, new LoadingTab(this.getFont(), loadingTitle))
+         .addTab(RealmsPlayersTab.TITLE, new LoadingTab(this.getFont(), loadingTitle))
+         .addTab(RealmsSubscriptionTab.TITLE, new LoadingTab(this.getFont(), loadingTitle))
+         .addTab(RealmsSettingsTab.TITLE, new LoadingTab(this.getFont(), loadingTitle))
          .build();
       this.tabNavigationBar.setTabActiveState(3, false);
       this.addRenderableWidget(this.tabNavigationBar);
       LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
-      this.playButton = footer.addChild(Button.builder(PLAY_TEXT, button -> {
+      this.playButton = footer.addChild(new RealmsButton(0, 0, 150, 20, PLAY_TEXT, button -> {
          this.onClose();
          RealmsMainScreen.play(this.serverData, this);
-      }).width(150).build());
+      }));
       this.playButton.active = false;
       footer.addChild(Button.builder(CommonComponents.GUI_BACK, button -> this.onClose()).build());
       this.layout.visitWidgets(button -> {
@@ -169,9 +176,9 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int xm, final int ym, final float a) {
-      super.extractRenderState(graphics, xm, ym, a);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
+      graphics.blit(GuiPipeline.TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
    }
 
    @Override
@@ -181,7 +188,7 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
 
    @Override
    protected void extractMenuBackground(final GuiGraphicsExtractor graphics) {
-      graphics.blit(RenderPipelines.GUI_TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
+      graphics.blit(GuiPipeline.TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
       this.extractMenuBackground(graphics, 0, this.layout.getHeaderHeight(), this.width, this.height);
    }
 
@@ -231,8 +238,20 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
       }, this.minecraft);
    }
 
+   private void fetchTierConfiguration(final long realmId) {
+      RealmsUtil.<RealmTierConfigurationDto>supplyAsync(
+            client -> client.getRealmTierConfiguration(realmId),
+            RealmsUtil.openScreenAndLogOnFailure(this::createErrorScreen, "Couldn't get Realm tier configuration")
+         )
+         .thenAcceptAsync(tierConfiguration -> {
+            this.tierConfiguration = tierConfiguration;
+            this.tierConfigurationFetched = true;
+            this.onRealmsDataFetched();
+         }, this.minecraft);
+   }
+
    private void onRealmsDataFetched() {
-      if (this.serverData != null && this.regions != null && this.subscription != null) {
+      if (this.serverData != null && this.regions != null && this.subscription != null && this.tierConfigurationFetched) {
          this.regionServiceQuality.clear();
 
          for (RegionDataDto region : this.regions.regionData()) {
@@ -252,12 +271,10 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
 
          this.tabNavigationBar = this.addRenderableWidget(
             MenuTabBar.builder(this.tabManager, this.width)
-               .addTabs(
-                  new RealmsWorldsTab(this, Objects.requireNonNull(this.minecraft), this.serverData),
-                  new RealmsPlayersTab(this, this.minecraft, this.serverData),
-                  new RealmsSubscriptionTab(this, this.minecraft, this.serverData, this.subscription),
-                  new RealmsSettingsTab(this, this.minecraft, this.serverData, this.regionServiceQuality)
-               )
+               .addTab(RealmsWorldsTab.TITLE, new RealmsWorldsTab(this, Objects.requireNonNull(this.minecraft), this.serverData))
+               .addTab(RealmsPlayersTab.TITLE, new RealmsPlayersTab(this, this.minecraft, this.serverData))
+               .addTab(RealmsSubscriptionTab.TITLE, new RealmsSubscriptionTab(this, this.minecraft, this.serverData, this.subscription))
+               .addTab(RealmsSettingsTab.TITLE, new RealmsSettingsTab(this, this.minecraft, this.serverData, this.tierConfiguration, this.regionServiceQuality))
                .build()
          );
          this.setFocused(this.tabNavigationBar);
@@ -304,29 +321,61 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
       this.minecraft.gui.setScreen(this);
    }
 
-   public void saveSettings(final String name, final String desc, final RegionSelectionPreference preference, final @Nullable RealmsRegion region) {
+   public boolean saveSettings(
+      final String name,
+      final String desc,
+      final RegionSelectionPreference preference,
+      final @Nullable RealmsRegion region,
+      final @Nullable Integer renderDistance,
+      final @Nullable Integer simulationDistance
+   ) {
       String description = StringUtil.isBlank(desc) ? "" : desc;
       String finalName = StringUtil.isBlank(name) ? "" : name;
+      RealmsRegion regionSelection = preference == RegionSelectionPreference.MANUAL ? region : null;
+      RegionSelectionPreferenceDto currentRegionSelection = this.serverData.regionSelectionPreference;
+      boolean configurationChanged = !Objects.equals(finalName, this.serverData.name)
+         || !Objects.equals(description, this.serverData.motd)
+         || currentRegionSelection == null
+         || preference != currentRegionSelection.regionSelectionPreference
+         || regionSelection != currentRegionSelection.preferredRegion;
+      if (!configurationChanged && renderDistance == null && simulationDistance == null) {
+         return true;
+      }
+
       RealmsClient client = RealmsClient.getOrCreate();
 
       try {
-         RealmsSlot realmsSlot = this.serverData.slots.get(this.serverData.activeSlot);
-         RealmsRegion regionSelection = preference == RegionSelectionPreference.MANUAL ? region : null;
          RegionSelectionPreferenceDto regionSelectionPreference = new RegionSelectionPreferenceDto(preference, regionSelection);
-         client.updateConfiguration(
-            this.serverData.id, finalName, description, regionSelectionPreference, realmsSlot.slotId, realmsSlot.options, realmsSlot.settings
-         );
-         this.serverData.regionSelectionPreference = regionSelectionPreference;
-         this.serverData.name = name;
-         this.serverData.motd = description;
+         if (configurationChanged) {
+            RealmsSlot realmsSlot = this.serverData.slots.get(this.serverData.activeSlot);
+            client.updateConfiguration(
+               this.serverData.id, finalName, description, regionSelectionPreference, realmsSlot.slotId, realmsSlot.options, realmsSlot.settings
+            );
+         }
+
+         if (renderDistance != null) {
+            client.updateRenderDistance(this.serverData.id, renderDistance);
+         }
+
+         if (simulationDistance != null) {
+            client.updateSimulationDistance(this.serverData.id, simulationDistance);
+         }
+
+         if (configurationChanged) {
+            this.serverData.regionSelectionPreference = regionSelectionPreference;
+            this.serverData.name = name;
+            this.serverData.motd = description;
+         }
+
          this.stateChanged();
       } catch (RealmsServiceException e) {
          LOGGER.error("Couldn't save settings", e);
          this.minecraft.gui.setScreen(new RealmsGenericErrorScreen(e, this));
-         return;
+         return false;
       }
 
       this.minecraft.gui.setScreen(this);
+      return true;
    }
 
    public void openTheWorld(final boolean join) {

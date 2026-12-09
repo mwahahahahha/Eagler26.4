@@ -1,8 +1,9 @@
 package net.minecraft.client.multiplayer.chat.report;
 
-import com.mojang.authlib.yggdrasil.request.AbuseReportRequest.ClientInfo;
-import com.mojang.authlib.yggdrasil.request.AbuseReportRequest.RealmInfo;
-import com.mojang.authlib.yggdrasil.request.AbuseReportRequest.ThirdPartyServerInfo;
+import com.mojang.authlib.services.request.AbuseReportRequest.ClientInfo;
+import com.mojang.authlib.services.request.AbuseReportRequest.RealmInfo;
+import com.mojang.authlib.services.request.AbuseReportRequest.ThirdPartyServerInfo;
+import com.mojang.realmsclient.dto.RealmsServer;
 import java.util.Locale;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -15,6 +16,10 @@ public record ReportEnvironment(String clientVersion, ReportEnvironment.@Nullabl
 
    public static ReportEnvironment thirdParty(final String ip) {
       return create(new ReportEnvironment.Server.ThirdParty(ip));
+   }
+
+   public static ReportEnvironment realm(final RealmsServer realm) {
+      return create(new ReportEnvironment.Server.Realm(realm));
    }
 
    public static ReportEnvironment create(final ReportEnvironment.@Nullable Server server) {
@@ -45,6 +50,9 @@ public record ReportEnvironment(String clientVersion, ReportEnvironment.@Nullabl
 
    public interface Server {
       record Realm(long realmId, int slotId) implements ReportEnvironment.Server {
+         public Realm(final RealmsServer realm) {
+            this(realm.id, realm.activeSlot);
+         }
       }
 
       record ThirdParty(String ip) implements ReportEnvironment.Server {

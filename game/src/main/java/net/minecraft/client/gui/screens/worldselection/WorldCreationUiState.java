@@ -269,7 +269,7 @@ public class WorldCreationUiState {
       if (preset != null) {
          WorldCreationUiState.WorldTypeEntry newPreset = findPreset(this.getSettings(), preset.unwrapKey())
             .map(WorldCreationUiState.WorldTypeEntry::new)
-            .orElse((WorldCreationUiState.WorldTypeEntry)this.normalPresetList.getFirst());
+            .orElse(this.normalPresetList.getFirst());
          boolean isCustomizablePreset = PresetEditor.EDITORS.get(preset.unwrapKey()) != null;
          if (isCustomizablePreset) {
             this.worldType = newPreset;

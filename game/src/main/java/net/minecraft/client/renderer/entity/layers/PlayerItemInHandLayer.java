@@ -10,8 +10,6 @@ import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 
@@ -33,8 +31,7 @@ public class PlayerItemInHandLayer<S extends AvatarRenderState, M extends Entity
       final int lightCoords
    ) {
       if (!item.isEmpty()) {
-         InteractionHand currentHand = arm == state.mainArm ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-         if (state.isUsingItem && state.useItemHand == currentHand && state.attackTime < 1.0E-5F && !state.heldOnHead.isEmpty()) {
+         if (state.isUsingItem && state.useItemHand.asArm(state.mainArm) == arm && state.swingAnimation < 1.0E-5F && !state.heldOnHead.isEmpty()) {
             this.renderItemHeldToEye(state, arm, poseStack, submitNodeCollector, lightCoords);
          } else {
             super.submitArmWithItem(state, item, itemStack, arm, poseStack, submitNodeCollector, lightCoords);
@@ -49,7 +46,7 @@ public class PlayerItemInHandLayer<S extends AvatarRenderState, M extends Entity
       this.getParentModel().root().translateAndRotate(poseStack);
       ModelPart head = this.getParentModel().getHead();
       float previousXRot = head.xRot;
-      head.xRot = Mth.clamp(head.xRot, (float) (-Math.PI / 6), (float) (Math.PI / 2));
+      head.xRot = Math.clamp(head.xRot, (float) (-Math.PI / 6), (float) (Math.PI / 2));
       head.translateAndRotate(poseStack);
       head.xRot = previousXRot;
       CustomHeadLayer.translateToHead(poseStack, CustomHeadLayer.Transforms.DEFAULT);

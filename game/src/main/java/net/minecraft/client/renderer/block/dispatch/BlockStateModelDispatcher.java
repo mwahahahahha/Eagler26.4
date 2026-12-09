@@ -85,26 +85,22 @@ public record BlockStateModelDispatcher(
          final Supplier<String> source,
          final BiConsumer<BlockState, BlockStateModel.UnbakedRoot> output
       ) {
-         this.models
-            .forEach(
-               (selectorString, model) -> {
-                  try {
-                     Predicate<StateHolder<Block, BlockState>> selector = VariantSelector.predicate(stateDefinition, selectorString);
-                     BlockStateModel.UnbakedRoot wrapper = model.asRoot();
-                     Iterator i$ = stateDefinition.getPossibleStates().iterator();
+         this.models.forEach((selectorString, model) -> {
+            try {
+               Predicate<StateHolder<Block, BlockState>> selector = VariantSelector.predicate(stateDefinition, selectorString);
+               BlockStateModel.UnbakedRoot wrapper = model.asRoot();
+               Iterator i$ = stateDefinition.getPossibleStates().iterator();
 
-                     while (i$.hasNext()) {
-                        BlockState state = (BlockState)i$.next();
-                        if (selector.test(state)) {
-                           output.accept(state, wrapper);
-                        }
-                     }
-                  } catch (Exception e) {
-                     BlockStateModelDispatcher.LOGGER
-                        .warn("Exception loading blockstate definition: '{}' for variant: '{}': {}", new Object[]{source.get(), selectorString, e.getMessage()});
+               while (i$.hasNext()) {
+                  BlockState state = (BlockState)i$.next();
+                  if (selector.test(state)) {
+                     output.accept(state, wrapper);
                   }
                }
-            );
+            } catch (Exception e) {
+               BlockStateModelDispatcher.LOGGER.warn("Exception loading blockstate definition: '{}' for variant: '{}'", source.get(), selectorString);
+            }
+         });
       }
    }
 }

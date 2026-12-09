@@ -67,7 +67,7 @@ public class ChestRenderer<T extends BlockEntity & LidBlockEntity> implements Bl
       BlockEntityRenderer.super.extractRenderState(blockEntity, state, partialTicks, cameraPosition, breakProgress);
       boolean hasLevel = blockEntity.getLevel() != null;
       BlockState blockState = hasLevel ? blockEntity.getBlockState() : Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.SOUTH);
-      state.type = blockState.hasProperty(ChestBlock.TYPE) ? blockState.getValue(ChestBlock.TYPE) : ChestType.SINGLE;
+      state.type = blockState.getValueOrElse(ChestBlock.TYPE, ChestType.SINGLE);
       state.facing = blockState.getValue(ChestBlock.FACING);
       state.material = getChestMaterial(blockEntity, this.xmasTextures);
       DoubleBlockCombiner.NeighborCombineResult<? extends ChestBlockEntity> combineResult;
@@ -91,7 +91,14 @@ public class ChestRenderer<T extends BlockEntity & LidBlockEntity> implements Bl
       open = 1.0F - open * open * open;
       SpriteId spriteId = Sheets.chooseSprite(state.material, state.type);
       ChestModel model = this.models.select(state.type);
-      submitNodeCollector.submitModel(model, open, poseStack, state.lightCoords, OverlayTexture.NO_OVERLAY, -1, spriteId, this.sprites, 0, state.breakProgress);
+      submitNodeCollector.submitModel(model, open, poseStack, state.lightCoords, OverlayTexture.NO_OVERLAY, -1, spriteId, this.sprites, 0);
+      if (state.breakProgress != null) {
+         submitNodeCollector.order(1)
+            .submitCrumblingOverlay(
+               model, open, poseStack, spriteId.renderType(model.renderType()), state.lightCoords, OverlayTexture.NO_OVERLAY, -1, state.breakProgress
+            );
+      }
+
       poseStack.popPose();
    }
 

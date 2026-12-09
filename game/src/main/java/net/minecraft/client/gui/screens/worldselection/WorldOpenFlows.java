@@ -7,6 +7,7 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.Lifecycle;
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -107,7 +108,7 @@ public class WorldOpenFlows {
             WorldStem worldStem = this.loadWorldDataBlocking(
                packConfig,
                context -> {
-                  WorldDimensions dimensions = dimensionsProvider.apply(context.datapackWorldgen());
+                  WorldDimensions dimensions = dimensionsProvider.apply(context.datapackWorldRegistries());
                   WorldDimensions.Complete completeDimensions = dimensions.bake(context.datapackDimensions().lookupOrThrow(Registries.LEVEL_STEM));
                   return new WorldLoader.DataLoadOutput<>(
                      new LevelDataAndDimensions.WorldDataAndGenSettings(
@@ -171,7 +172,7 @@ public class WorldOpenFlows {
          context -> {
             Registry<LevelStem> datapackDimensions = context.datapackDimensions().lookupOrThrow(Registries.LEVEL_STEM);
             LevelDataAndDimensions data = LevelStorageSource.getLevelDataAndDimensions(
-               worldAccess, levelDataTag, context.dataConfiguration(), datapackDimensions, context.datapackWorldgen()
+               worldAccess, levelDataTag, context.dataConfiguration(), datapackDimensions, context.datapackWorldRegistries()
             );
             return new WorldLoader.DataLoadOutput<>(data.worldDataAndGenSettings(), data.dimensions().dimensionsRegistryAccess());
          },
@@ -198,7 +199,7 @@ public class WorldOpenFlows {
          context -> {
             Registry<LevelStem> noDatapackDimensions = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable()).freeze();
             LevelDataAndDimensions existingData = LevelStorageSource.getLevelDataAndDimensions(
-               levelSourceAccess, levelDataTag, context.dataConfiguration(), noDatapackDimensions, context.datapackWorldgen()
+               levelSourceAccess, levelDataTag, context.dataConfiguration(), noDatapackDimensions, context.datapackWorldRegistries()
             );
             return new WorldLoader.DataLoadOutput<>(
                new Data(
@@ -337,7 +338,7 @@ public class WorldOpenFlows {
       } catch (OutOfMemoryError e) {
          MemoryReserve.release();
          String detailedMessage = "Ran out of memory trying to read level data of world folder \"" + worldAccess.getLevelId() + "\"";
-         LOGGER.error(LogUtils.FATAL_MARKER, detailedMessage);
+         LOGGER.error(LogUtils.FATAL_MARKER, "{}", detailedMessage);
          OutOfMemoryError detailedException = new OutOfMemoryError("Ran out of memory reading level data");
          detailedException.initCause(e);
          CrashReport crashReport = CrashReport.forThrowable(detailedException, detailedMessage);
@@ -471,6 +472,7 @@ public class WorldOpenFlows {
          this.minecraft
             .execute(
                () -> {
+                  LOGGER.error("File fixing was aborted", e);
                   if (e.getCause() instanceof CowFSSymlinkException) {
                      this.minecraft
                         .setScreenAndShow(
@@ -479,7 +481,14 @@ public class WorldOpenFlows {
                            )
                         );
                   } else {
-                     this.minecraft.setScreenAndShow(new FileFixerAbortedScreen(cleanup, Component.translatable("upgradeWorld.aborted.message")));
+                     Component message;
+                     if (e.getCause() instanceof FileAlreadyExistsException) {
+                        message = Component.translatable("upgradeWorld.aborted.file_already_exists");
+                     } else {
+                        message = Component.translatable("upgradeWorld.aborted.message");
+                     }
+
+                     this.minecraft.setScreenAndShow(new FileFixerAbortedScreen(cleanup, message));
                   }
                }
             );

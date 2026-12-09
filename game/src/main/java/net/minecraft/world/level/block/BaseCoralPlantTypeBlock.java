@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
@@ -29,9 +28,6 @@ public abstract class BaseCoralPlantTypeBlock extends Block implements SimpleWat
       this.registerDefaultState(this.stateDefinition.any().setValue(WATERLOGGED, true));
    }
 
-   @Override
-   protected abstract MapCodec<? extends BaseCoralPlantTypeBlock> codec();
-
    protected void tryScheduleDieTick(
       final BlockState state, final BlockGetter level, final ScheduledTickAccess ticks, final RandomSource random, final BlockPos pos
    ) {
@@ -56,7 +52,7 @@ public abstract class BaseCoralPlantTypeBlock extends Block implements SimpleWat
 
    @Override
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState fluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState fluidState = context.getClickedFluidState();
       return this.defaultBlockState().setValue(WATERLOGGED, fluidState.is(FluidTags.WATER) && fluidState.isFull());
    }
 
@@ -98,6 +94,6 @@ public abstract class BaseCoralPlantTypeBlock extends Block implements SimpleWat
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 }

@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -42,7 +41,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class LecternBlock extends BaseEntityBlock {
-   public static final MapCodec<LecternBlock> CODEC = simpleCodec(LecternBlock::new);
    public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
    public static final BooleanProperty HAS_BOOK = BlockStateProperties.HAS_BOOK;
@@ -56,11 +54,6 @@ public class LecternBlock extends BaseEntityBlock {
       )
    );
    private static final int PAGE_CHANGE_IMPULSE_TICKS = 2;
-
-   @Override
-   public MapCodec<LecternBlock> codec() {
-      return CODEC;
-   }
 
    protected LecternBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -141,13 +134,13 @@ public class LecternBlock extends BaseEntityBlock {
       if (level.getBlockEntity(pos) instanceof LecternBlockEntity lectern) {
          lectern.setBook(book.consumeAndReturn(1, sourceEntity));
          resetBookState(sourceEntity, level, pos, state, true);
-         level.playSound(null, pos, SoundEvents.BOOK_PUT, SoundSource.BLOCKS, 1.0F, 1.0F);
+         level.playSound(null, pos, SoundEvents.BOOK_PUT, SoundSource.BLOCKS);
       }
    }
 
    public static void resetBookState(final @Nullable Entity sourceEntity, final Level level, final BlockPos pos, final BlockState state, final boolean hasBook) {
       BlockState newState = state.setValue(POWERED, false).setValue(HAS_BOOK, hasBook);
-      level.setBlock(pos, newState, 3);
+      level.setBlockAndUpdate(pos, newState);
       level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(sourceEntity, newState));
       updateBelow(level, pos, state);
    }
@@ -159,7 +152,7 @@ public class LecternBlock extends BaseEntityBlock {
    }
 
    private static void changePowered(final Level level, final BlockPos pos, final BlockState state, final boolean isPowered) {
-      level.setBlock(pos, state.setValue(POWERED, isPowered), 3);
+      level.setBlockAndUpdate(pos, state.setValue(POWERED, isPowered));
       updateBelow(level, pos, state);
    }
 

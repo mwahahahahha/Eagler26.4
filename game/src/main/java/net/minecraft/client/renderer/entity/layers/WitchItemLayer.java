@@ -17,10 +17,10 @@ public class WitchItemLayer extends CrossedArmsItemLayer<WitchRenderState, Witch
          this.getParentModel().translateToHead(poseStack);
          this.getParentModel().getNose().translateAndRotate(poseStack);
          poseStack.translate(0.0625F, 0.25F, 0.0F);
-         poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F));
-         poseStack.mulPose(Axis.XP.rotationDegrees(140.0F));
-         poseStack.mulPose(Axis.ZP.rotationDegrees(10.0F));
-         poseStack.mulPose(Axis.XP.rotationDegrees(180.0F));
+         poseStack.rotateDegrees(Axis.ZP, 180.0F);
+         poseStack.rotateDegrees(Axis.XP, 140.0F);
+         poseStack.rotateDegrees(Axis.ZP, 10.0F);
+         poseStack.rotateDegrees(Axis.XP, 180.0F);
       } else {
          super.applyTranslation(state, poseStack);
       }

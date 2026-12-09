@@ -11,15 +11,19 @@ import java.net.MalformedURLException;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
 public abstract class Request<T extends Request<T>> {
    protected HttpURLConnection connection;
    private boolean connected;
+   private final AtomicBoolean cancelled = new AtomicBoolean();
    protected String url;
    private static final int DEFAULT_READ_TIMEOUT = 60000;
    private static final int DEFAULT_CONNECT_TIMEOUT = 5000;
    private static final String NETWORK_PROTOCOL_KEY = "X-NetworkProtocolVersion";
+   private static final String CLIENT_REF_KEY = "Client-Ref";
    private static final String IS_SNAPSHOT_KEY = "Is-Prerelease";
    private static final String COOKIE_KEY = "Cookie";
 
@@ -55,7 +59,8 @@ public abstract class Request<T extends Request<T>> {
       }
    }
 
-   public void addVersionHeaders(final int networkProtocol, final boolean isSnapshot) {
+   public void addVersionHeaders(final String id, final int networkProtocol, final boolean isSnapshot) {
+      this.connection.addRequestProperty("Client-Ref", id);
       this.connection.addRequestProperty("X-NetworkProtocolVersion", String.valueOf(networkProtocol));
       this.connection.addRequestProperty("Is-Prerelease", String.valueOf(isSnapshot));
    }
@@ -147,11 +152,13 @@ public abstract class Request<T extends Request<T>> {
    }
 
    protected T connect() {
+      this.checkCancelled();
       if (this.connected) {
          return (T)this;
       }
 
       T t = this.doConnect();
+      this.checkCancelled();
       this.connected = true;
       return t;
    }
@@ -184,6 +191,19 @@ public abstract class Request<T extends Request<T>> {
 
    public static Request<?> put(final String url, final String content, final int connectTimeoutMillis, final int readTimeoutMillis) {
       return new Request.Put(url, content, connectTimeoutMillis, readTimeoutMillis);
+   }
+
+   public void cancel() {
+      if (this.cancelled.compareAndSet(false, true)) {
+         Util.nonCriticalIoPool().execute(this.connection::disconnect);
+      }
+   }
+
+   private void checkCancelled() {
+      if (this.cancelled.get()) {
+         this.connection.disconnect();
+         throw new RealmsHttpException("Request canceled", new IOException("Request canceled"));
+      }
    }
 
    public String getHeader(final String header) {

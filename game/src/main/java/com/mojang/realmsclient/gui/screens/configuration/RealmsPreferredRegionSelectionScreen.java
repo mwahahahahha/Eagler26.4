@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.StringWidget;
@@ -15,7 +16,6 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
@@ -25,7 +25,7 @@ public class RealmsPreferredRegionSelectionScreen extends Screen {
    private static final int SPACING = 8;
    private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);
    private final Screen parent;
-   private final BiConsumer<RegionSelectionPreference, RealmsRegion> applySettings;
+   private final BiConsumer<RegionSelectionPreference, @Nullable RealmsRegion> applySettings;
    private final Map<RealmsRegion, ServiceQuality> regionServiceQuality;
    private RealmsPreferredRegionSelectionScreen.@Nullable RegionSelectionList list;
    private RealmsSettingsTab.RegionSelection selection;
@@ -33,7 +33,7 @@ public class RealmsPreferredRegionSelectionScreen extends Screen {
 
    public RealmsPreferredRegionSelectionScreen(
       final Screen parent,
-      final BiConsumer<RegionSelectionPreference, RealmsRegion> applySettings,
+      final BiConsumer<RegionSelectionPreference, @Nullable RealmsRegion> applySettings,
       final Map<RealmsRegion, ServiceQuality> regionServiceQuality,
       final RealmsSettingsTab.RegionSelection currentSelection
    ) {
@@ -72,10 +72,7 @@ public class RealmsPreferredRegionSelectionScreen extends Screen {
    }
 
    private void onDone() {
-      if (this.selection.region() != null) {
-         this.applySettings.accept(this.selection.preference(), this.selection.region());
-      }
-
+      this.applySettings.accept(this.selection.preference(), this.selection.region());
       this.onClose();
    }
 
@@ -139,25 +136,28 @@ public class RealmsPreferredRegionSelectionScreen extends Screen {
          }
 
          @Override
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             graphics.text(RealmsPreferredRegionSelectionScreen.this.font, this.name, this.getContentX() + 5, this.getContentY() + 2, -1);
             if (this.regionSelection.region() != null
                && RealmsPreferredRegionSelectionScreen.this.regionServiceQuality.containsKey(this.regionSelection.region())) {
                ServiceQuality serviceQuality = RealmsPreferredRegionSelectionScreen.this.regionServiceQuality
                   .getOrDefault(this.regionSelection.region(), ServiceQuality.UNKNOWN);
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, serviceQuality.getIcon(), this.getContentRight() - 18, this.getContentY() + 2, 10, 8);
+               graphics.blitSprite(GuiPipeline.TEXTURED, serviceQuality.getIcon(), this.getContentRight() - 18, this.getContentY() + 2, 10, 8);
             }
          }
 
          @Override
          public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-            RegionSelectionList.this.setSelected(this);
-            if (doubleClick) {
-               RegionSelectionList.this.playDownSound(RegionSelectionList.this.minecraft.getSoundManager());
-               RealmsPreferredRegionSelectionScreen.this.onDone();
+            if (event.isLeftMouse()) {
+               RegionSelectionList.this.setSelected(this);
+               if (doubleClick) {
+                  RegionSelectionList.this.playDownSound(RegionSelectionList.this.minecraft.getSoundManager());
+                  RealmsPreferredRegionSelectionScreen.this.onDone();
+               }
+
                return true;
             } else {
-               return super.mouseClicked(event, doubleClick);
+               return false;
             }
          }
 

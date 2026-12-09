@@ -5,8 +5,8 @@ import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.Lifecycle;
 import com.mojang.serialization.MapCodec;
-import java.util.List;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -14,6 +14,8 @@ import net.minecraft.core.QuartPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.VisibleForDebug;
 import net.minecraft.world.level.levelgen.NoiseRouterData;
+import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
+import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 
 public class MultiNoiseBiomeSource extends BiomeSource {
    private static final MapCodec<Holder<Biome>> ENTRY_CODEC = Biome.CODEC.fieldOf("biome");
@@ -47,7 +49,7 @@ public class MultiNoiseBiomeSource extends BiomeSource {
    }
 
    @Override
-   protected MapCodec<? extends BiomeSource> codec() {
+   protected MapCodec<MultiNoiseBiomeSource> codec() {
       return CODEC;
    }
 
@@ -57,8 +59,41 @@ public class MultiNoiseBiomeSource extends BiomeSource {
    }
 
    @Override
-   public Holder<Biome> getNoiseBiome(final int quartX, final int quartY, final int quartZ, final Climate.Sampler sampler) {
-      return this.getNoiseBiome(sampler.sample(quartX, quartY, quartZ));
+   public NoiseBiomeResolver createResolver(final Climate.Sampler sampler) {
+      return (quartX, quartY, quartZ) -> this.getNoiseBiome(sampler.sample(quartX, quartY, quartZ));
+   }
+
+   @Override
+   public NoiseBiomeResolver createResolverForChunk(
+      final Climate.Sampler sampler,
+      final int minQuartX,
+      final int minQuartY,
+      final int minQuartZ,
+      final int quartSizeX,
+      final int quartSizeY,
+      final int quartSizeZ
+   ) {
+      DensityVolume volume = new DensityVolume(
+         quartSizeX, quartSizeY, quartSizeZ, QuartPos.toBlock(minQuartX), QuartPos.toBlock(minQuartY), QuartPos.toBlock(minQuartZ), 4, 4, 4
+      );
+      DensityBuffer temperature = DensityBuffer.createUnpooled(volume.size());
+      DensityBuffer vegetation = DensityBuffer.createUnpooled(volume.size());
+      DensityBuffer continents = DensityBuffer.createUnpooled(volume.size());
+      DensityBuffer erosion = DensityBuffer.createUnpooled(volume.size());
+      DensityBuffer depth = DensityBuffer.createUnpooled(volume.size());
+      DensityBuffer ridges = DensityBuffer.createUnpooled(volume.size());
+      sampler.temperature().sampleVolume(temperature, volume);
+      sampler.humidity().sampleVolume(vegetation, volume);
+      sampler.continentalness().sampleVolume(continents, volume);
+      sampler.erosion().sampleVolume(erosion, volume);
+      sampler.depth().sampleVolume(depth, volume);
+      sampler.weirdness().sampleVolume(ridges, volume);
+      return (quartX, quartY, quartZ) -> {
+         int index = volume.indexUnchecked(quartX - minQuartX, quartY - minQuartY, quartZ - minQuartZ);
+         return this.getNoiseBiome(
+            Climate.target(temperature.get(index), vegetation.get(index), continents.get(index), erosion.get(index), depth.get(index), ridges.get(index))
+         );
+      };
    }
 
    @VisibleForDebug
@@ -67,7 +102,7 @@ public class MultiNoiseBiomeSource extends BiomeSource {
    }
 
    @Override
-   public void addDebugInfo(final List<String> result, final BlockPos feetPos, final Climate.Sampler sampler) {
+   public void addDebugInfo(final BiConsumer<String, String> addFact, final BlockPos feetPos, final Climate.Sampler sampler) {
       int quartX = QuartPos.fromBlock(feetPos.getX());
       int quartY = QuartPos.fromBlock(feetPos.getY());
       int quartZ = QuartPos.fromBlock(feetPos.getZ());
@@ -79,17 +114,10 @@ public class MultiNoiseBiomeSource extends BiomeSource {
       float weirdness = Climate.unquantizeCoord(sampleQuantized.weirdness());
       double peaksAndValleys = NoiseRouterData.peaksAndValleys(weirdness);
       OverworldBiomeBuilder biomeBuilder = new OverworldBiomeBuilder();
-      result.add(
-         "Biome builder PV: "
-            + OverworldBiomeBuilder.getDebugStringForPeaksAndValleys(peaksAndValleys)
-            + " C: "
-            + biomeBuilder.getDebugStringForContinentalness(continentalness)
-            + " E: "
-            + biomeBuilder.getDebugStringForErosion(erosion)
-            + " T: "
-            + biomeBuilder.getDebugStringForTemperature(temperature)
-            + " H: "
-            + biomeBuilder.getDebugStringForHumidity(humidity)
-      );
+      addFact.accept("(BB) Peaks/Valleys", OverworldBiomeBuilder.getDebugStringForPeaksAndValleys(peaksAndValleys));
+      addFact.accept("(BB) Continents", biomeBuilder.getDebugStringForContinentalness(continentalness));
+      addFact.accept("(BB) Erosion", biomeBuilder.getDebugStringForErosion(erosion));
+      addFact.accept("(BB) Temperature", biomeBuilder.getDebugStringForTemperature(temperature));
+      addFact.accept("(BB) Humidity", biomeBuilder.getDebugStringForHumidity(humidity));
    }
 }

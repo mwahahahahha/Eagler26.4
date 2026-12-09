@@ -126,11 +126,16 @@ public class SnowGolem extends AbstractGolem implements RangedAttackMob, Shearab
             new Snowball(serverLevel, this, itemStack),
             serverLevel,
             itemStack,
-            projectile -> projectile.shoot(xd, yd + yo - projectile.getY(), zd, 1.6F, 12.0F)
+            projectile -> projectile.shoot(xd, yd + yo - projectile.getY(), zd, 1.6F, this.rangedAttackUncertainty(serverLevel))
          );
       }
 
       this.playSound(SoundEvents.SNOW_GOLEM_SHOOT, 1.0F, 0.4F / (this.getRandom().nextFloat() * 0.4F + 0.8F));
+   }
+
+   @Override
+   public float rangedAttackUncertainty(final Level level) {
+      return 12.0F;
    }
 
    @Override
@@ -151,7 +156,7 @@ public class SnowGolem extends AbstractGolem implements RangedAttackMob, Shearab
 
    @Override
    public void shear(final ServerLevel level, final SoundSource soundSource, final ItemStack tool) {
-      level.playSound(null, this, SoundEvents.SNOW_GOLEM_SHEAR, soundSource, 1.0F, 1.0F);
+      level.playSound(null, this, SoundEvents.SNOW_GOLEM_SHEAR, soundSource);
       this.setPumpkin(false);
       this.dropFromShearingLootTable(level, BuiltInLootTables.SHEAR_SNOW_GOLEM, tool, (l, drop) -> this.spawnAtLocation(l, drop, this.getEyeHeight()));
    }

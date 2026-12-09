@@ -95,6 +95,10 @@ public class Sound implements Weighted<Sound> {
       return this.attenuationDistance;
    }
 
+   public float getAttenuationDistance(final float volume) {
+      return Math.max(volume, 1.0F) * this.attenuationDistance;
+   }
+
    @Override
    public String toString() {
       return "Sound[" + this.location + "]";

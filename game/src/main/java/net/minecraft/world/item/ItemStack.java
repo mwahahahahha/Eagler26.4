@@ -1,6 +1,5 @@
 package net.minecraft.world.item;
 
-import com.google.common.collect.Lists;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -9,6 +8,7 @@ import com.mojang.serialization.DataResult.Error;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.EncoderException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -44,7 +44,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.util.ExtraCodecs;
-import net.minecraft.util.Mth;
 import net.minecraft.util.NullOps;
 import net.minecraft.util.StringUtil;
 import net.minecraft.util.Unit;
@@ -91,6 +90,7 @@ import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.Spawner;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.pattern.BlockInWorld;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -159,9 +159,11 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       DataResult<?> result = validateComponents(itemStack.getComponents());
       if (result.isError()) {
          return result.map(unit -> itemStack);
+      } else if (itemStack.getCount() > itemStack.getMaxStackSize()) {
+         return DataResult.error(() -> "Item stack with stack size of " + itemStack.getCount() + " was larger than maximum: " + itemStack.getMaxStackSize());
       } else {
-         return itemStack.getCount() > itemStack.getMaxStackSize()
-            ? DataResult.error(() -> "Item stack with stack size of " + itemStack.getCount() + " was larger than maximum: " + itemStack.getMaxStackSize())
+         return itemStack.isBroken()
+            ? DataResult.error(() -> "Item stack damage " + itemStack.getDamageValue() + " was equal to or greater than maximum: " + itemStack.getMaxDamage())
             : DataResult.success(itemStack);
       }
    }
@@ -198,7 +200,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
          public ItemStack decode(final RegistryFriendlyByteBuf input) {
             ItemStack itemStack = codec.decode(input);
             if (!itemStack.isEmpty()) {
-               RegistryOps<Unit> ops = input.registryAccess().createSerializationContext(NullOps.INSTANCE);
+               RegistryOps<Unit> ops = input.registries().createSerializationContext(NullOps.INSTANCE);
                ItemStack.CODEC.encodeStart(ops, itemStack).getOrThrow(DecoderException::new);
             }
 
@@ -359,15 +361,25 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       BlockPos pos = context.getClickedPos();
       if (player != null && !player.getAbilities().mayBuild && !this.canPlaceOnBlockInAdventureMode(new BlockInWorld(context.getLevel(), pos, false))) {
          return InteractionResult.PASS;
+      } else {
+         ItemStack stackBeforeUse = this.copy();
+         Item usedItem = this.getItem();
+         InteractionResult result = usedItem.useOn(context);
+         if (player != null && result instanceof InteractionResult.Success success && success.wasItemInteraction()) {
+            player.awardStat(Stats.ITEM_USED.get(usedItem));
+            return this.transformAfterSuccessfulInteraction(success, player, stackBeforeUse);
+         } else {
+            return result;
+         }
       }
+   }
 
-      Item usedItem = this.getItem();
-      InteractionResult result = usedItem.useOn(context);
-      if (player != null && result instanceof InteractionResult.Success success && success.wasItemInteraction()) {
-         player.awardStat(Stats.ITEM_USED.get(usedItem));
-      }
-
-      return result;
+   public InteractionResult.Success transformAfterSuccessfulInteraction(
+      final InteractionResult.Success success, final Player player, final ItemStack stackBeforeUse
+   ) {
+      ItemStack transformTo = success.heldItemTransformedTo() == null ? this : success.heldItemTransformedTo();
+      ItemStack resultItemStack = transformTo.applyAfterUseComponentSideEffects(player, stackBeforeUse);
+      return success.heldItemTransformedTo(resultItemStack);
    }
 
    public float getDestroySpeed(final BlockState state) {
@@ -379,11 +391,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       boolean isInstantlyUsed = this.getUseDuration(player) <= 0;
       InteractionResult result = this.getItem().use(level, player, hand);
       return isInstantlyUsed && result instanceof InteractionResult.Success success
-         ? success.heldItemTransformedTo(
-            success.heldItemTransformedTo() == null
-               ? this.applyAfterUseComponentSideEffects(player, stackBeforeUse)
-               : success.heldItemTransformedTo().applyAfterUseComponentSideEffects(player, stackBeforeUse)
-         )
+         ? this.transformAfterSuccessfulInteraction(success, player, stackBeforeUse)
          : result;
    }
 
@@ -422,11 +430,11 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
    }
 
    public int getDamageValue() {
-      return Mth.clamp(this.getOrDefault(DataComponents.DAMAGE, 0), 0, this.getMaxDamage());
+      return Math.clamp(this.getOrDefault(DataComponents.DAMAGE, 0).intValue(), 0, this.getMaxDamage());
    }
 
    public void setDamageValue(final int value) {
-      this.set(DataComponents.DAMAGE, Mth.clamp(value, 0, this.getMaxDamage()));
+      this.set(DataComponents.DAMAGE, Math.clamp(value, 0, this.getMaxDamage()));
    }
 
    public int getMaxDamage() {
@@ -441,7 +449,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       return this.isDamageableItem() && this.getDamageValue() >= this.getMaxDamage() - 1;
    }
 
-   public void hurtAndBreak(final int amount, final ServerLevel level, final @Nullable ServerPlayer player, final Consumer<Item> onBreak) {
+   public void hurtAndBreak(final int amount, final ServerLevel level, final @Nullable ServerPlayer player, final Consumer<ItemStack> onBreak) {
       int newAmount = this.processDurabilityChange(amount, level, player);
       if (newAmount != 0) {
          this.applyDamage(this.getDamageValue() + newAmount, player, onBreak);
@@ -458,16 +466,16 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       }
    }
 
-   private void applyDamage(final int newDamage, final @Nullable ServerPlayer player, final Consumer<Item> onBreak) {
+   private void applyDamage(final int newDamage, final @Nullable ServerPlayer player, final Consumer<ItemStack> onBreak) {
       if (player != null) {
          CriteriaTriggers.ITEM_DURABILITY_CHANGED.trigger(player, this, newDamage);
       }
 
       this.setDamageValue(newDamage);
       if (this.isBroken()) {
-         Item item = this.getItem();
+         ItemStack broken = this.copy();
          this.shrink(1);
-         onBreak.accept(item);
+         onBreak.accept(broken);
       }
    }
 
@@ -835,6 +843,20 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       return hoverName;
    }
 
+   public <T> void addToTooltip(
+      final DataComponentType<T> type,
+      final TooltipProvider.Getter<T> tooltipGetter,
+      final Item.TooltipContext context,
+      final TooltipDisplay display,
+      final Consumer<Component> consumer,
+      final TooltipFlag flag
+   ) {
+      T component = this.get(type);
+      if (component != null && display.shows(type)) {
+         tooltipGetter.get(component).addToTooltip(context, consumer, flag, this.components);
+      }
+   }
+
    public <T extends TooltipProvider> void addToTooltip(
       final DataComponentType<T> type,
       final Item.TooltipContext context,
@@ -842,10 +864,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       final Consumer<Component> consumer,
       final TooltipFlag flag
    ) {
-      T component = (T)this.get(type);
-      if (component != null && display.shows(type)) {
-         component.addToTooltip(context, consumer, flag, this.components);
-      }
+      this.addToTooltip(type, c -> c, context, display, consumer, flag);
    }
 
    public List<Component> getTooltipLines(final Item.TooltipContext context, final @Nullable Player player, final TooltipFlag tooltipFlag) {
@@ -854,7 +873,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
          boolean shouldPrintOpWarning = this.getItem().shouldPrintOpWarning(this, player);
          return shouldPrintOpWarning ? OP_NBT_WARNING : List.of();
       } else {
-         List<Component> lines = Lists.newArrayList();
+         List<Component> lines = new ArrayList<>();
          lines.add(this.getStyledHoverName());
          this.addDetailsToTooltip(context, display, player, tooltipFlag, lines::add);
          return lines;
@@ -893,6 +912,8 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       this.addAttributeTooltips(builder, display, player);
       this.addUnitComponentToTooltip(DataComponents.INTANGIBLE_PROJECTILE, INTANGIBLE_TOOLTIP, display, builder);
       this.addUnitComponentToTooltip(DataComponents.UNBREAKABLE, UNBREAKABLE_TOOLTIP, display, builder);
+      this.addToTooltip(DataComponents.SIGN_TEXT_FRONT, SignText.FRONT_TEXT, context, display, builder, tooltipFlag);
+      this.addToTooltip(DataComponents.SIGN_TEXT_BACK, SignText.BACK_TEXT, context, display, builder, tooltipFlag);
       this.addToTooltip(DataComponents.OMINOUS_BOTTLE_AMPLIFIER, context, display, builder, tooltipFlag);
       this.addToTooltip(DataComponents.SUSPICIOUS_STEW_EFFECTS, context, display, builder, tooltipFlag);
       this.addToTooltip(DataComponents.BLOCK_STATE, context, display, builder, tooltipFlag);
@@ -1030,8 +1051,12 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       return result;
    }
 
-   public SwingAnimation getSwingAnimation() {
-      return this.getOrDefault(DataComponents.SWING_ANIMATION, SwingAnimation.DEFAULT);
+   public SwingAnimation getAttackAnimation() {
+      return this.getOrDefault(DataComponents.ATTACK_ANIMATION, SwingAnimation.DEFAULT);
+   }
+
+   public SwingAnimation getInteractAnimation() {
+      return this.getOrDefault(DataComponents.INTERACT_ANIMATION, SwingAnimation.DEFAULT);
    }
 
    public boolean canPlaceOnBlockInAdventureMode(final BlockInWorld blockInWorld) {

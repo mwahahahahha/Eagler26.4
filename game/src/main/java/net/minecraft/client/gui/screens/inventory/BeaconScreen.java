@@ -1,17 +1,17 @@
 package net.minecraft.client.gui.screens.inventory;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.InputWithModifiers;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -38,7 +38,7 @@ public class BeaconScreen extends AbstractContainerScreen<BeaconMenu> {
    private static final Identifier CANCEL_SPRITE = Identifier.withDefaultNamespace("container/beacon/cancel");
    private static final Component PRIMARY_EFFECT_LABEL = Component.translatable("block.minecraft.beacon.primary");
    private static final Component SECONDARY_EFFECT_LABEL = Component.translatable("block.minecraft.beacon.secondary");
-   private final List<BeaconScreen.BeaconButton> beaconButtons = Lists.newArrayList();
+   private final List<BeaconScreen.BeaconButton> beaconButtons = new ArrayList<>();
    private @Nullable Holder<MobEffect> primary;
    private @Nullable Holder<MobEffect> secondary;
 
@@ -98,7 +98,7 @@ public class BeaconScreen extends AbstractContainerScreen<BeaconMenu> {
       BeaconScreen.BeaconPowerButton beaconPowerButton = new BeaconScreen.BeaconUpgradePowerButton(
          this.leftPos + 167 + (count - 1) * 24 - totalWidth / 2, this.topPos + 47, dummyEffect
       );
-      beaconPowerButton.visible = false;
+      beaconPowerButton.setVisible(false);
       this.addBeaconButton(beaconPowerButton);
       this.addBeaconButton(new BeaconScreen.BeaconConfirmButton(this.leftPos + 164, this.topPos + 107));
       this.addBeaconButton(new BeaconScreen.BeaconCancelButton(this.leftPos + 190, this.topPos + 107));
@@ -116,17 +116,17 @@ public class BeaconScreen extends AbstractContainerScreen<BeaconMenu> {
    }
 
    @Override
-   protected void extractLabels(final GuiGraphicsExtractor graphics, final int xm, final int ym) {
+   protected void extractLabels(final GuiGraphicsExtractor graphics) {
       graphics.centeredText(this.font, PRIMARY_EFFECT_LABEL, 62, 10, -2039584);
       graphics.centeredText(this.font, SECONDARY_EFFECT_LABEL, 169, 10, -2039584);
    }
 
    @Override
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractBackground(graphics, mouseX, mouseY, a);
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
+      super.extractBackground(graphics);
       int xo = (this.width - this.imageWidth) / 2;
       int yo = (this.height - this.imageHeight) / 2;
-      graphics.blit(RenderPipelines.GUI_TEXTURED, BEACON_LOCATION, xo, yo, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
+      graphics.blit(GuiPipeline.TEXTURED, BEACON_LOCATION, xo, yo, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
       graphics.item(new ItemStack(Items.NETHERITE_INGOT), xo + 20, yo + 109);
       graphics.item(new ItemStack(Items.EMERALD), xo + 41, yo + 109);
       graphics.item(new ItemStack(Items.DIAMOND), xo + 41 + 22, yo + 109);
@@ -183,6 +183,7 @@ public class BeaconScreen extends AbstractContainerScreen<BeaconMenu> {
          this.isPrimary = isPrimary;
          this.tier = tier;
          this.setEffect(effect);
+         this.setTabOrderGroup(3);
       }
 
       protected void setEffect(final Holder<MobEffect> effect) {
@@ -213,7 +214,7 @@ public class BeaconScreen extends AbstractContainerScreen<BeaconMenu> {
 
       @Override
       protected void extractIcon(final GuiGraphicsExtractor graphics) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.sprite, this.getX() + 2, this.getY() + 2, 18, 18);
+         graphics.blitSprite(GuiPipeline.TEXTURED, this.sprite, this.getX() + 2, this.getY() + 2, 18, 18);
       }
 
       @Override
@@ -240,19 +241,19 @@ public class BeaconScreen extends AbstractContainerScreen<BeaconMenu> {
       }
 
       @Override
-      public void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+      public void extractContents(final GuiGraphicsExtractor graphics) {
          Identifier sprite;
          if (!this.active) {
             sprite = BeaconScreen.BUTTON_DISABLED_SPRITE;
          } else if (this.selected) {
             sprite = BeaconScreen.BUTTON_SELECTED_SPRITE;
-         } else if (this.isHoveredOrFocused()) {
+         } else if (this.isHighlighted()) {
             sprite = BeaconScreen.BUTTON_HIGHLIGHTED_SPRITE;
          } else {
             sprite = BeaconScreen.BUTTON_SPRITE;
          }
 
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, this.getX(), this.getY(), this.width, this.height);
+         graphics.blitSprite(GuiPipeline.TEXTURED, sprite, this.getX(), this.getY(), this.width, this.height);
          this.extractIcon(graphics);
       }
 
@@ -278,12 +279,13 @@ public class BeaconScreen extends AbstractContainerScreen<BeaconMenu> {
       protected BeaconSpriteScreenButton(final int x, final int y, final Identifier sprite, final Component label) {
          super(x, y, label);
          this.setTooltip(Tooltip.create(label));
+         this.setTabOrderGroup(7);
          this.sprite = sprite;
       }
 
       @Override
       protected void extractIcon(final GuiGraphicsExtractor graphics) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.sprite, this.getX() + 2, this.getY() + 2, 18, 18);
+         graphics.blitSprite(GuiPipeline.TEXTURED, this.sprite, this.getX() + 2, this.getY() + 2, 18, 18);
       }
    }
 
@@ -300,11 +302,11 @@ public class BeaconScreen extends AbstractContainerScreen<BeaconMenu> {
       @Override
       public void updateStatus(final int levels) {
          if (BeaconScreen.this.primary != null) {
-            this.visible = true;
+            this.setVisible(true);
             this.setEffect(BeaconScreen.this.primary);
             super.updateStatus(levels);
          } else {
-            this.visible = false;
+            this.setVisible(false);
          }
       }
    }

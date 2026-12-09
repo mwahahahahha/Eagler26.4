@@ -29,9 +29,9 @@ public class CrossedArmsItemLayer<S extends HoldingEntityRenderState, M extends 
 
    protected void applyTranslation(final S state, final PoseStack poseStack) {
       this.getParentModel().translateToArms(state, poseStack);
-      poseStack.mulPose(Axis.XP.rotation(0.75F));
+      poseStack.rotate(Axis.XP, 0.75F);
       poseStack.scale(1.07F, 1.07F, 1.07F);
       poseStack.translate(0.0F, 0.13F, -0.34F);
-      poseStack.mulPose(Axis.XP.rotation((float) Math.PI));
+      poseStack.rotate(Axis.XP, (float) Math.PI);
    }
 }

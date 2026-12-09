@@ -2,7 +2,6 @@ package net.minecraft.world.level.biome;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -15,12 +14,10 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.levelgen.DensityFunction;
-import net.minecraft.world.level.levelgen.DensityFunctions;
+import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
 import org.jspecify.annotations.Nullable;
 
 public class Climate {
@@ -82,15 +79,6 @@ public class Climate {
       return (float)coord / 10000.0F;
    }
 
-   public static Climate.Sampler empty() {
-      DensityFunction zero = DensityFunctions.zero();
-      return new Climate.Sampler(zero, zero, zero, zero, zero, zero, List.of());
-   }
-
-   public static BlockPos findSpawnPosition(final List<Climate.ParameterPoint> targetClimates, final Climate.Sampler sampler) {
-      return (new Climate.SpawnFinder(targetClimates, sampler)).result.location();
-   }
-
    @VisibleForTesting
    interface DistanceMetric<T> {
       long distance(Climate.RTree.Node<T> node, long[] target);
@@ -134,14 +122,8 @@ public class Climate {
       }
 
       public long distance(final long target) {
-         long above = target - this.max;
+         long above = target - this.max + 1L;
          long below = this.min - target;
-         return above > 0L ? above : Math.max(below, 0L);
-      }
-
-      public long distance(final Climate.Parameter target) {
-         long above = target.min() - this.max;
-         long below = this.min - target.max();
          return above > 0L ? above : Math.max(below, 0L);
       }
 
@@ -156,18 +138,64 @@ public class Climate {
 
       public static <T> Codec<Climate.ParameterList<T>> codec(final MapCodec<T> valueCodec) {
          return ExtraCodecs.nonEmptyList(
-               RecordCodecBuilder.<Pair<Climate.ParameterPoint, T>>create(
+               RecordCodecBuilder.create(
                      i -> i.group(Climate.ParameterPoint.CODEC.fieldOf("parameters").forGetter(Pair::getFirst), valueCodec.forGetter(Pair::getSecond))
                         .apply(i, Pair::of)
                   )
                   .listOf()
             )
+            .validate(Climate.ParameterList::validate)
             .xmap(Climate.ParameterList::new, Climate.ParameterList::values);
       }
 
+      private static <T> DataResult<List<Pair<Climate.ParameterPoint, T>>> validate(final List<Pair<Climate.ParameterPoint, T>> values) {
+         for (int firstIndex = 0; firstIndex < values.size(); firstIndex++) {
+            Pair<Climate.ParameterPoint, T> first = values.get(firstIndex);
+            Climate.ParameterPoint firstParameters = (Climate.ParameterPoint)first.getFirst();
+            T firstValue = (T)first.getSecond();
+
+            for (int secondIndex = firstIndex + 1; secondIndex < values.size(); secondIndex++) {
+               Pair<Climate.ParameterPoint, T> second = values.get(secondIndex);
+               Climate.ParameterPoint secondParameters = (Climate.ParameterPoint)second.getFirst();
+               T secondValue = (T)second.getSecond();
+               if (!firstValue.equals(secondValue)
+                  && firstParameters.offset() == secondParameters.offset()
+                  && allNoiseParametersOverlap(firstParameters, secondParameters)) {
+                  int firstEntry = firstIndex;
+                  int secondEntry = secondIndex;
+                  return DataResult.error(() -> "Entries " + firstEntry + " and " + secondEntry + " overlap in all noise parameters");
+               }
+            }
+         }
+
+         return DataResult.success(values);
+      }
+
+      private static boolean allNoiseParametersOverlap(final Climate.ParameterPoint first, final Climate.ParameterPoint second) {
+         return parametersOverlap(first.temperature(), second.temperature())
+            && parametersOverlap(first.humidity(), second.humidity())
+            && parametersOverlap(first.continentalness(), second.continentalness())
+            && parametersOverlap(first.erosion(), second.erosion())
+            && parametersOverlap(first.depth(), second.depth())
+            && parametersOverlap(first.weirdness(), second.weirdness());
+      }
+
+      private static boolean parametersOverlap(final Climate.Parameter first, final Climate.Parameter second) {
+         return first.equals(second) || Math.max(first.min(), second.min()) < Math.min(first.max(), second.max());
+      }
+
       public ParameterList(final List<Pair<Climate.ParameterPoint, T>> values) {
+         this(values, 19);
+      }
+
+      private ParameterList(final List<Pair<Climate.ParameterPoint, T>> values, final int childrenPerNode) {
          this.values = values;
-         this.index = Climate.RTree.create(values);
+         this.index = Climate.RTree.create(values, childrenPerNode);
+      }
+
+      @VisibleForTesting
+      public Climate.ParameterList<T> rebuildWithChildrenPerNode(final int childrenPerNode) {
+         return new Climate.ParameterList<>(this.values, childrenPerNode);
       }
 
       public List<Pair<Climate.ParameterPoint, T>> values() {
@@ -228,7 +256,7 @@ public class Climate {
             .apply(i, Climate.ParameterPoint::new)
       );
 
-      private long fitness(final Climate.TargetPoint target) {
+      public long fitness(final Climate.TargetPoint target) {
          return Mth.square(this.temperature.distance(target.temperature))
             + Mth.square(this.humidity.distance(target.humidity))
             + Mth.square(this.continentalness.distance(target.continentalness))
@@ -246,7 +274,7 @@ public class Climate {
    }
 
    protected static final class RTree<T> {
-      private static final int CHILDREN_PER_NODE = 6;
+      private static final int CHILDREN_PER_NODE = 19;
       private final Climate.RTree.Node<T> root;
       private final ThreadLocal<Climate.RTree.@Nullable Leaf<T>> lastResult = new ThreadLocal<>();
 
@@ -255,6 +283,10 @@ public class Climate {
       }
 
       public static <T> Climate.RTree<T> create(final List<Pair<Climate.ParameterPoint, T>> values) {
+         return create(values, 19);
+      }
+
+      public static <T> Climate.RTree<T> create(final List<Pair<Climate.ParameterPoint, T>> values, final int childrenPerNode) {
          if (values.isEmpty()) {
             throw new IllegalArgumentException("Need at least one value to build the search tree.");
          }
@@ -267,10 +299,10 @@ public class Climate {
          List<Climate.RTree.Leaf<T>> leaves = values.stream()
             .map(p -> new Climate.RTree.Leaf<>((Climate.ParameterPoint)p.getFirst(), p.getSecond()))
             .collect(Collectors.toCollection(ArrayList::new));
-         return new Climate.RTree<>(build(dimensions, leaves));
+         return new Climate.RTree<>(build(dimensions, leaves, childrenPerNode));
       }
 
-      private static <T> Climate.RTree.Node<T> build(final int dimensions, final List<? extends Climate.RTree.Node<T>> children) {
+      private static <T> Climate.RTree.Node<T> build(final int dimensions, final List<? extends Climate.RTree.Node<T>> children, final int childrenPerNode) {
          if (children.isEmpty()) {
             throw new IllegalStateException("Need at least one child to build a node");
          }
@@ -279,7 +311,7 @@ public class Climate {
             return (Climate.RTree.Node<T>)children.get(0);
          }
 
-         if (children.size() <= 6) {
+         if (children.size() <= childrenPerNode) {
             children.sort(Comparator.comparingLong(leaf -> {
                long totalMagnitude = 0L;
 
@@ -299,7 +331,7 @@ public class Climate {
 
          for (int d = 0; d < dimensions; d++) {
             sort(children, dimensions, d, false);
-            List<Climate.RTree.SubTree<T>> buckets = bucketize(children);
+            List<Climate.RTree.SubTree<T>> buckets = bucketize(children, childrenPerNode);
             long totalCost = 0L;
 
             for (Climate.RTree.SubTree<T> bucket : buckets) {
@@ -314,7 +346,9 @@ public class Climate {
          }
 
          sort(minBuckets, dimensions, minDimension, true);
-         return new Climate.RTree.SubTree<>(minBuckets.stream().map(b -> build(dimensions, Arrays.asList(b.children))).collect(Collectors.toList()));
+         return new Climate.RTree.SubTree<>(
+            minBuckets.stream().map(b -> build(dimensions, Arrays.asList(b.children), childrenPerNode)).collect(Collectors.toList())
+         );
       }
 
       private static <T> void sort(final List<? extends Climate.RTree.Node<T>> children, final int dimensions, final int dimension, final boolean absolute) {
@@ -335,16 +369,16 @@ public class Climate {
          });
       }
 
-      private static <T> List<Climate.RTree.SubTree<T>> bucketize(final List<? extends Climate.RTree.Node<T>> nodes) {
-         List<Climate.RTree.SubTree<T>> buckets = Lists.newArrayList();
-         List<Climate.RTree.Node<T>> children = Lists.newArrayList();
-         int expectedChildrenCount = (int)Math.pow(6.0, Math.floor(Math.log(nodes.size() - 0.01) / Math.log(6.0)));
+      private static <T> List<Climate.RTree.SubTree<T>> bucketize(final List<? extends Climate.RTree.Node<T>> nodes, final int childrenPerNode) {
+         List<Climate.RTree.SubTree<T>> buckets = new ArrayList<>();
+         List<Climate.RTree.Node<T>> children = new ArrayList<>();
+         int expectedChildrenCount = (int)Math.pow(childrenPerNode, Math.floor(Math.log(nodes.size() - 0.01) / Math.log(childrenPerNode)));
 
          for (Climate.RTree.Node<T> child : nodes) {
             children.add(child);
             if (children.size() >= expectedChildrenCount) {
                buckets.add(new Climate.RTree.SubTree<>(children));
-               children = Lists.newArrayList();
+               children = new ArrayList<>();
             }
          }
 
@@ -371,7 +405,7 @@ public class Climate {
          }
 
          int dimensions = 7;
-         List<Climate.Parameter> bounds = Lists.newArrayList();
+         List<Climate.Parameter> bounds = new ArrayList<>();
 
          for (int d = 0; d < 7; d++) {
             bounds.add(null);
@@ -474,99 +508,25 @@ public class Climate {
    }
 
    public record Sampler(
-      DensityFunction temperature,
-      DensityFunction humidity,
-      DensityFunction continentalness,
-      DensityFunction erosion,
-      DensityFunction depth,
-      DensityFunction weirdness,
-      List<Climate.ParameterPoint> spawnTarget
+      DensitySampler.Bound temperature,
+      DensitySampler.Bound humidity,
+      DensitySampler.Bound continentalness,
+      DensitySampler.Bound erosion,
+      DensitySampler.Bound depth,
+      DensitySampler.Bound weirdness
    ) {
       public Climate.TargetPoint sample(final int quartX, final int quartY, final int quartZ) {
          int blockX = QuartPos.toBlock(quartX);
          int blockY = QuartPos.toBlock(quartY);
          int blockZ = QuartPos.toBlock(quartZ);
-         DensityFunction.SinglePointContext context = new DensityFunction.SinglePointContext(blockX, blockY, blockZ);
          return Climate.target(
-            (float)this.temperature.compute(context),
-            (float)this.humidity.compute(context),
-            (float)this.continentalness.compute(context),
-            (float)this.erosion.compute(context),
-            (float)this.depth.compute(context),
-            (float)this.weirdness.compute(context)
+            this.temperature.sampleValue(blockX, blockY, blockZ),
+            this.humidity.sampleValue(blockX, blockY, blockZ),
+            this.continentalness.sampleValue(blockX, blockY, blockZ),
+            this.erosion.sampleValue(blockX, blockY, blockZ),
+            this.depth.sampleValue(blockX, blockY, blockZ),
+            this.weirdness.sampleValue(blockX, blockY, blockZ)
          );
-      }
-
-      public BlockPos findSpawnPosition() {
-         return this.spawnTarget.isEmpty() ? BlockPos.ZERO : Climate.findSpawnPosition(this.spawnTarget, this);
-      }
-   }
-
-   private static class SpawnFinder {
-      private static final long MAX_RADIUS = 2048L;
-      // Web only: the fine spiral (512,32) alone costs ~850 climate samples, and each
-      // climate sample is a stack of BlendedNoise/NormalNoise octaves — under TeaVM's
-      // BigInt-lowered longs this "Selecting global world spawn" step measured ~73s in
-      // the browser (~1-2s on the JVM). Desktop keeps vanilla's two-pass search; web runs
-      // a single coarse spiral (~64 samples) which still origin-biases the spawn and avoids
-      // the worst nearby climates, cutting the step to a few seconds. See scratchpad/
-      // worldgen-speed-findings.md.
-      private static final boolean WEB_REDUCED = net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-            != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP;
-      private Climate.SpawnFinder.Result result;
-
-      private SpawnFinder(final List<Climate.ParameterPoint> targetClimates, final Climate.Sampler sampler) {
-         this.result = getSpawnPositionAndFitness(targetClimates, sampler, 0, 0);
-         if (WEB_REDUCED) {
-            this.radialSearch(targetClimates, sampler, 512.0F, 128.0F);
-         } else {
-            this.radialSearch(targetClimates, sampler, 2048.0F, 512.0F);
-            this.radialSearch(targetClimates, sampler, 512.0F, 32.0F);
-         }
-      }
-
-      private void radialSearch(
-         final List<Climate.ParameterPoint> targetClimates, final Climate.Sampler sampler, final float maxRadius, final float radiusIncrement
-      ) {
-         float angle = 0.0F;
-         float radius = radiusIncrement;
-         BlockPos searchOrigin = this.result.location();
-
-         while (radius <= maxRadius) {
-            int x = searchOrigin.getX() + (int)(Math.sin(angle) * radius);
-            int z = searchOrigin.getZ() + (int)(Math.cos(angle) * radius);
-            Climate.SpawnFinder.Result candidate = getSpawnPositionAndFitness(targetClimates, sampler, x, z);
-            if (candidate.fitness() < this.result.fitness()) {
-               this.result = candidate;
-            }
-
-            angle += radiusIncrement / radius;
-            if (angle > Math.PI * 2) {
-               angle = 0.0F;
-               radius += radiusIncrement;
-            }
-         }
-      }
-
-      private static Climate.SpawnFinder.Result getSpawnPositionAndFitness(
-         final List<Climate.ParameterPoint> targetClimates, final Climate.Sampler sampler, final int blockX, final int blockZ
-      ) {
-         Climate.TargetPoint targetPoint = sampler.sample(QuartPos.fromBlock(blockX), 0, QuartPos.fromBlock(blockZ));
-         Climate.TargetPoint zeroDepthTargetPoint = new Climate.TargetPoint(
-            targetPoint.temperature(), targetPoint.humidity(), targetPoint.continentalness(), targetPoint.erosion(), 0L, targetPoint.weirdness()
-         );
-         long minFitness = Long.MAX_VALUE;
-
-         for (Climate.ParameterPoint point : targetClimates) {
-            minFitness = Math.min(minFitness, point.fitness(zeroDepthTargetPoint));
-         }
-
-         long distanceBiasToWorldOrigin = Mth.square((long)blockX) + Mth.square((long)blockZ);
-         long fitnessWithDistance = minFitness * Mth.square(2048L) + distanceBiasToWorldOrigin;
-         return new Climate.SpawnFinder.Result(new BlockPos(blockX, 0, blockZ), fitnessWithDistance);
-      }
-
-      private record Result(BlockPos location, long fitness) {
       }
    }
 

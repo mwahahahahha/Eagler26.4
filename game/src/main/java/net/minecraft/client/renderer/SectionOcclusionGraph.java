@@ -1,7 +1,5 @@
 package net.minecraft.client.renderer;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Queues;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -12,6 +10,8 @@ import it.unimi.dsi.fastutil.longs.LongList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.LongSets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Queue;
@@ -22,6 +22,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
@@ -56,9 +57,9 @@ public class SectionOcclusionGraph {
    private final LongOpenHashSet emptySections = new LongOpenHashSet();
    private final LongOpenHashSet loadedChunks = new LongOpenHashSet();
    private volatile @Nullable BlockingQueue<SectionRenderDispatcher.RenderSection> nextSectionsToPropagateFrom;
-   private double prevCamX = Double.MIN_VALUE;
-   private double prevCamY = Double.MIN_VALUE;
-   private double prevCamZ = Double.MIN_VALUE;
+   private double prevCamX = Double.NaN;
+   private double prevCamY = Double.NaN;
+   private double prevCamZ = Double.NaN;
    private int prevFov = Integer.MAX_VALUE;
    private boolean lastSmartCull = true;
 
@@ -139,6 +140,8 @@ public class SectionOcclusionGraph {
       if (sectionsToPropagateFrom != nextSectionsToPropagateFrom) {
          sectionsToPropagateFrom.add(section);
       }
+
+      Minecraft.getInstance().levelRenderer.removeTransientBlocksInSection(section.getSectionNode(), section.getSectionMesh().getCompileTaskStartTime());
    }
 
    public void update(final CameraRenderState camera, final int fov, final ChunkLoadingRenderState chunkLoadingRenderState) {
@@ -161,7 +164,7 @@ public class SectionOcclusionGraph {
       this.fullUpdateTask = CompletableFuture.runAsync(() -> {
          SectionOcclusionGraph.GraphState newState = new SectionOcclusionGraph.GraphState(this.viewArea);
          this.nextSectionsToPropagateFrom = newState.sectionsToPropagateFrom;
-         Queue<SectionOcclusionGraph.Node> queue = Queues.newArrayDeque();
+         Queue<SectionOcclusionGraph.Node> queue = new ArrayDeque<>();
          this.initializeQueueForFullUpdate(camera.blockPos, queue);
          queue.forEach(node -> newState.storage.sectionToNodeMap.put(node.section, node));
          this.runUpdates(newState.storage, camera.pos, queue, camera.smartCull, node -> {}, clonedEmptySections, clonedLoadedChunks);
@@ -185,7 +188,7 @@ public class SectionOcclusionGraph {
          }
       });
       if (!state.sectionsToPropagateFrom.isEmpty()) {
-         Queue<SectionOcclusionGraph.Node> queue = Queues.newArrayDeque();
+         Queue<SectionOcclusionGraph.Node> queue = new ArrayDeque<>();
 
          while (!state.sectionsToPropagateFrom.isEmpty()) {
             SectionRenderDispatcher.RenderSection renderSection = state.sectionsToPropagateFrom.poll();
@@ -213,7 +216,7 @@ public class SectionOcclusionGraph {
          boolean isBelowTheWorld = cameraSectionY < this.viewArea.minSectionY();
          int sectionY = isBelowTheWorld ? this.viewArea.minSectionY() : this.viewArea.maxSectionY();
          int viewDistance = this.viewArea.getViewDistance();
-         List<SectionOcclusionGraph.Node> toAdd = Lists.newArrayList();
+         List<SectionOcclusionGraph.Node> toAdd = new ArrayList<>();
          int cameraSectionX = SectionPos.x(cameraSectionNode);
          int cameraSectionZ = SectionPos.z(cameraSectionNode);
 
@@ -274,8 +277,8 @@ public class SectionOcclusionGraph {
                if (storage.sectionTree.add(node.section)) {
                   onSectionAdded.accept(node.section);
                }
-            } else {
-               node.section.sectionMesh.compareAndSet(CompiledSectionMesh.UNCOMPILED, CompiledSectionMesh.EMPTY);
+            } else if (node.section.sectionMesh.compareAndSet(CompiledSectionMesh.UNCOMPILED, CompiledSectionMesh.EMPTY)) {
+               node.section.updateUploadTime();
             }
 
             boolean distantFromCamera = Math.abs(SectionPos.x(sectionNode) - cameraSectionPos.x()) > MINIMUM_ADVANCED_CULLING_SECTION_DISTANCE
@@ -396,7 +399,6 @@ public class SectionOcclusionGraph {
             SectionRenderDispatcher.RenderSection section = this.viewArea.getRenderSection(sectionNode);
             if (section != null) {
                this.schedulePropagationFrom(section);
-               section.setWasPreviouslyEmpty(true);
             }
          }
       }

@@ -15,7 +15,6 @@ import net.minecraft.client.entity.ClientMannequin;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MapRenderer;
 import net.minecraft.client.renderer.PlayerSkinRenderCache;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -29,6 +28,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.model.EquipmentAssetManager;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.client.resources.palette.PalettedTextureManager;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.Mth;
@@ -36,6 +36,7 @@ import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.jspecify.annotations.Nullable;
@@ -50,20 +51,19 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
    private final BlockModelResolver blockModelResolver;
    private final ItemModelResolver itemModelResolver;
    private final MapRenderer mapRenderer;
-   private final ItemInHandRenderer itemInHandRenderer;
    private final AtlasManager atlasManager;
    private final Font font;
    public final Options options;
    private final Supplier<EntityModelSet> entityModels;
    private final EquipmentAssetManager equipmentAssets;
    private final PlayerSkinRenderCache playerSkinRenderCache;
+   private final PalettedTextureManager palettedTextures;
 
    public <E extends Entity> int getPackedLightCoords(final E entity, final float partialTickTime) {
       return this.getRenderer(entity).getPackedLightCoords(entity, partialTickTime);
    }
 
    public EntityRenderDispatcher(
-      final Minecraft minecraft,
       final TextureManager textureManager,
       final BlockModelResolver blockModelResolver,
       final ItemModelResolver itemModelResolver,
@@ -73,7 +73,8 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
       final Options options,
       final Supplier<EntityModelSet> entityModels,
       final EquipmentAssetManager equipmentAssets,
-      final PlayerSkinRenderCache playerSkinRenderCache
+      final PlayerSkinRenderCache playerSkinRenderCache,
+      final PalettedTextureManager palettedTextures
    ) {
       this.textureManager = textureManager;
       this.blockModelResolver = blockModelResolver;
@@ -81,11 +82,11 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
       this.mapRenderer = mapRenderer;
       this.atlasManager = atlasManager;
       this.playerSkinRenderCache = playerSkinRenderCache;
-      this.itemInHandRenderer = new ItemInHandRenderer(minecraft, this, itemModelResolver);
       this.font = font;
       this.options = options;
       this.entityModels = entityModels;
       this.equipmentAssets = equipmentAssets;
+      this.palettedTextures = palettedTextures;
    }
 
    public <T extends Entity> EntityRenderer<? super T, ?> getRenderer(final T entity) {
@@ -96,24 +97,21 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
       };
    }
 
-   public AvatarRenderer<AbstractClientPlayer> getPlayerRenderer(final AbstractClientPlayer player) {
-      return this.getAvatarRenderer(this.playerRenderers, player);
-   }
-
    private <T extends Avatar & ClientAvatarEntity> AvatarRenderer<T> getAvatarRenderer(final Map<PlayerModelType, AvatarRenderer<T>> renderers, final T entity) {
       PlayerModelType model = entity.getSkin().model();
       AvatarRenderer<T> playerRenderer = renderers.get(model);
       return playerRenderer != null ? playerRenderer : renderers.get(PlayerModelType.WIDE);
    }
 
+   public AvatarRenderer<?> getRenderer(final AvatarRenderState state) {
+      AvatarRenderer<AbstractClientPlayer> playerRenderer = this.playerRenderers.get(state.skin.model());
+      return playerRenderer != null ? playerRenderer : this.playerRenderers.get(PlayerModelType.WIDE);
+   }
+
    public <S extends EntityRenderState> EntityRenderer<?, ? super S> getRenderer(final S entityRenderState) {
-      if (entityRenderState instanceof AvatarRenderState player) {
-         PlayerModelType model = player.skin.model();
-         EntityRenderer<? extends Avatar, ?> playerRenderer = (EntityRenderer<? extends Avatar, ?>)this.playerRenderers.get(model);
-         return (EntityRenderer<?, ? super S>)(playerRenderer != null ? playerRenderer : (EntityRenderer)this.playerRenderers.get(PlayerModelType.WIDE));
-      } else {
-         return (EntityRenderer<?, ? super S>)this.renderers.get(entityRenderState.entityType);
-      }
+      return entityRenderState instanceof AvatarRenderState avatarRenderState
+         ? this.getRenderer(avatarRenderState)
+         : (EntityRenderer)this.renderers.get(entityRenderState.entityType);
    }
 
    public void prepare(final Camera camera, final Entity crosshairPickEntity) {
@@ -121,9 +119,11 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
       this.crosshairPickEntity = crosshairPickEntity;
    }
 
-   public <E extends Entity> boolean shouldRender(final E entity, final Frustum culler, final double camX, final double camY, final double camZ) {
+   public <E extends Entity> boolean shouldRender(
+      final E entity, final Frustum culler, final double camX, final double camY, final double camZ, final float partialTicks
+   ) {
       EntityRenderer<? super E, ?> renderer = this.getRenderer(entity);
-      return renderer.shouldRender(entity, culler, camX, camY, camZ);
+      return renderer.shouldRender(entity, culler, camX, camY, camZ, partialTicks);
    }
 
    public <E extends Entity> EntityRenderState extractEntity(final E entity, final float partialTicks) {
@@ -139,6 +139,10 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
          rendererCategory.setDetail("Delta", partialTicks);
          throw new ReportedException(report);
       }
+   }
+
+   public <S extends EntityRenderState> void extractShadow(final S renderState, final Level level) {
+      this.getRenderer(renderState).extractShadow(renderState, Minecraft.getInstance(), level);
    }
 
    public <S extends EntityRenderState> void submit(
@@ -201,10 +205,6 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
       return this.camera.position().distanceToSqr(entity.position());
    }
 
-   public ItemInHandRenderer getItemInHandRenderer() {
-      return this.itemInHandRenderer;
-   }
-
    @Override
    public void onResourceManagerReload(final ResourceManager resourceManager) {
       EntityRendererProvider.Context context = new EntityRendererProvider.Context(
@@ -217,7 +217,8 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
          this.equipmentAssets,
          this.atlasManager,
          this.font,
-         this.playerSkinRenderCache
+         this.playerSkinRenderCache,
+         this.palettedTextures
       );
       this.renderers = EntityRenderers.createEntityRenderers(context);
       this.playerRenderers = EntityRenderers.createAvatarRenderers(context);

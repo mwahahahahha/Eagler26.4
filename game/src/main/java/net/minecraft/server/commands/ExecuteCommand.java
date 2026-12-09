@@ -1,11 +1,9 @@
 package net.minecraft.server.commands;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Lists;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.RedirectModifier;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -18,7 +16,6 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.logging.LogUtils;
-import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -31,25 +28,27 @@ import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.advancements.predicates.MinMaxBounds;
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandResultCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.ExecutionCommandSource;
 import net.minecraft.commands.FunctionInstantiationException;
 import net.minecraft.commands.arguments.DimensionArgument;
+import net.minecraft.commands.arguments.DoubleArgument;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.HeightmapTypeArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.LootPredicateArgument;
 import net.minecraft.commands.arguments.NbtPathArgument;
 import net.minecraft.commands.arguments.ObjectiveArgument;
 import net.minecraft.commands.arguments.RangeArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
-import net.minecraft.commands.arguments.ResourceOrIdArgument;
 import net.minecraft.commands.arguments.ResourceOrTagArgument;
 import net.minecraft.commands.arguments.ScoreHolderArgument;
-import net.minecraft.commands.arguments.SlotsArgument;
+import net.minecraft.commands.arguments.SlotSourceArgument;
+import net.minecraft.commands.arguments.ValidationWrapper;
 import net.minecraft.commands.arguments.blocks.BlockPredicateArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.coordinates.RotationArgument;
@@ -66,10 +65,10 @@ import net.minecraft.commands.execution.tasks.FallthroughTask;
 import net.minecraft.commands.execution.tasks.IsolatedCall;
 import net.minecraft.commands.functions.CommandFunction;
 import net.minecraft.commands.functions.InstantiatedFunction;
-import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.commands.suggestions.SuggestSummonableEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.ByteTag;
@@ -82,14 +81,16 @@ import net.minecraft.nbt.ShortTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.server.commands.data.DataAccessor;
 import net.minecraft.server.commands.data.DataCommands;
+import net.minecraft.server.commands.item.ItemAccessor;
+import net.minecraft.server.commands.item.ItemCommands;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.ProblemReporter;
-import net.minecraft.world.Container;
 import net.minecraft.world.Stopwatch;
 import net.minecraft.world.Stopwatches;
 import net.minecraft.world.entity.Attackable;
@@ -97,12 +98,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.OwnableEntity;
-import net.minecraft.world.entity.SlotAccess;
-import net.minecraft.world.entity.SlotProvider;
 import net.minecraft.world.entity.Targeting;
 import net.minecraft.world.entity.TraceableEntity;
-import net.minecraft.world.inventory.SlotRange;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.slot.SlotCollection;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -142,20 +141,20 @@ public class ExecuteCommand {
       (id, reason) -> Component.translatableEscape("commands.execute.function.instantiationFailure", id, reason)
    );
 
-   public static void register(final CommandDispatcher<CommandSourceStack> dispatcher, final CommandBuildContext context) {
+   public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       LiteralCommandNode<CommandSourceStack> execute = dispatcher.register(
-         (LiteralArgumentBuilder)Commands.literal("execute").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+         (LiteralArgumentBuilder)Commands.literal("execute").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
       );
       dispatcher.register(
          (LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal(
                                                          "execute"
                                                       )
-                                                      .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
+                                                      .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
                                                    .then(Commands.literal("run").redirect(dispatcher.getRoot())))
-                                                .then(addConditionals(execute, Commands.literal("if"), true, context)))
-                                             .then(addConditionals(execute, Commands.literal("unless"), false, context)))
+                                                .then(addConditionals(execute, Commands.literal("if"), true)))
+                                             .then(addConditionals(execute, Commands.literal("unless"), false)))
                                           .then(Commands.literal("as").then(Commands.argument("targets", EntityArgument.entities()).fork(execute, c -> {
-                                             List<CommandSourceStack> result = Lists.newArrayList();
+                                             List<CommandSourceStack> result = new ArrayList<>();
 
                                              for (Entity entity : EntityArgument.getOptionalEntities(c, "targets")) {
                                                 result.add(((CommandSourceStack)c.getSource()).withEntity(entity));
@@ -170,7 +169,7 @@ public class ExecuteCommand {
                                                    .fork(
                                                       execute,
                                                       c -> {
-                                                         List<CommandSourceStack> result = Lists.newArrayList();
+                                                         List<CommandSourceStack> result = new ArrayList<>();
 
                                                          for (Entity entity : EntityArgument.getOptionalEntities(c, "targets")) {
                                                             result.add(
@@ -202,7 +201,7 @@ public class ExecuteCommand {
                                                    )
                                              ))
                                           .then(Commands.literal("as").then(Commands.argument("targets", EntityArgument.entities()).fork(execute, c -> {
-                                             List<CommandSourceStack> result = Lists.newArrayList();
+                                             List<CommandSourceStack> result = new ArrayList<>();
 
                                              for (Entity entity : EntityArgument.getOptionalEntities(c, "targets")) {
                                                 result.add(((CommandSourceStack)c.getSource()).withPosition(entity.position()));
@@ -237,7 +236,7 @@ public class ExecuteCommand {
                                              )
                                        ))
                                     .then(Commands.literal("as").then(Commands.argument("targets", EntityArgument.entities()).fork(execute, c -> {
-                                       List<CommandSourceStack> result = Lists.newArrayList();
+                                       List<CommandSourceStack> result = new ArrayList<>();
 
                                        for (Entity entity : EntityArgument.getOptionalEntities(c, "targets")) {
                                           result.add(((CommandSourceStack)c.getSource()).withRotation(entity.getRotationVector()));
@@ -253,7 +252,7 @@ public class ExecuteCommand {
                                           .then(
                                              Commands.argument("targets", EntityArgument.entities())
                                                 .then(Commands.argument("anchor", EntityAnchorArgument.anchor()).fork(execute, c -> {
-                                                   List<CommandSourceStack> result = Lists.newArrayList();
+                                                   List<CommandSourceStack> result = new ArrayList<>();
                                                    EntityAnchorArgument.Anchor anchor = EntityAnchorArgument.getAnchor(c, "anchor");
 
                                                    for (Entity entity : EntityArgument.getOptionalEntities(c, "targets")) {
@@ -297,8 +296,8 @@ public class ExecuteCommand {
                .then(
                   Commands.literal("summon")
                      .then(
-                        Commands.argument("entity", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
-                           .suggests(SuggestionProviders.cast(SuggestionProviders.SUMMONABLE_ENTITIES))
+                        Commands.argument("entity", ResourceArgument.resource(Registries.ENTITY_TYPE))
+                           .suggests(SuggestSummonableEntities.suggestSummonableEntities())
                            .redirect(
                               execute, c -> spawnEntityAndRedirect((CommandSourceStack)c.getSource(), ResourceArgument.getSummonableEntityType(c, "entity"))
                            )
@@ -322,7 +321,7 @@ public class ExecuteCommand {
                            execute,
                            c -> storeValue(
                               (CommandSourceStack)c.getSource(),
-                              ScoreHolderArgument.getNamesWithDefaultWildcard(c, "targets"),
+                              ScoreHolderArgument.getNames(c, "targets", ScoreHolderArgument.TRACKED_PLAYERS_WILDCARD),
                               ObjectiveArgument.getObjective(c, "objective"),
                               storeResult
                            )
@@ -346,7 +345,7 @@ public class ExecuteCommand {
             )
       );
 
-      for (DataCommands.DataProvider provider : DataCommands.TARGET_PROVIDERS) {
+      for (ArgProvider<DataAccessor> provider : DataCommands.TARGET_PROVIDERS) {
          provider.wrap(
             literal,
             p -> p.then(
@@ -356,14 +355,14 @@ public class ExecuteCommand {
                                  .then(
                                     Commands.literal("int")
                                        .then(
-                                          Commands.argument("scale", DoubleArgumentType.doubleArg())
+                                          Commands.argument("scale", DoubleArgument.doubleArg())
                                              .redirect(
                                                 execute,
                                                 c -> storeData(
                                                    (CommandSourceStack)c.getSource(),
                                                    provider.access(c),
                                                    NbtPathArgument.getPath(c, "path"),
-                                                   v -> IntTag.valueOf((int)(v * DoubleArgumentType.getDouble(c, "scale"))),
+                                                   v -> IntTag.valueOf((int)(v * DoubleArgument.getDouble(c, "scale"))),
                                                    storeResult
                                                 )
                                              )
@@ -372,14 +371,14 @@ public class ExecuteCommand {
                               .then(
                                  Commands.literal("float")
                                     .then(
-                                       Commands.argument("scale", DoubleArgumentType.doubleArg())
+                                       Commands.argument("scale", DoubleArgument.doubleArg())
                                           .redirect(
                                              execute,
                                              c -> storeData(
                                                 (CommandSourceStack)c.getSource(),
                                                 provider.access(c),
                                                 NbtPathArgument.getPath(c, "path"),
-                                                v -> FloatTag.valueOf((float)(v * DoubleArgumentType.getDouble(c, "scale"))),
+                                                v -> FloatTag.valueOf((float)(v * DoubleArgument.getDouble(c, "scale"))),
                                                 storeResult
                                              )
                                           )
@@ -388,14 +387,14 @@ public class ExecuteCommand {
                            .then(
                               Commands.literal("short")
                                  .then(
-                                    Commands.argument("scale", DoubleArgumentType.doubleArg())
+                                    Commands.argument("scale", DoubleArgument.doubleArg())
                                        .redirect(
                                           execute,
                                           c -> storeData(
                                              (CommandSourceStack)c.getSource(),
                                              provider.access(c),
                                              NbtPathArgument.getPath(c, "path"),
-                                             v -> ShortTag.valueOf((short)(v * DoubleArgumentType.getDouble(c, "scale"))),
+                                             v -> ShortTag.valueOf((short)(v * DoubleArgument.getDouble(c, "scale"))),
                                              storeResult
                                           )
                                        )
@@ -404,14 +403,14 @@ public class ExecuteCommand {
                         .then(
                            Commands.literal("long")
                               .then(
-                                 Commands.argument("scale", DoubleArgumentType.doubleArg())
+                                 Commands.argument("scale", DoubleArgument.doubleArg())
                                     .redirect(
                                        execute,
                                        c -> storeData(
                                           (CommandSourceStack)c.getSource(),
                                           provider.access(c),
                                           NbtPathArgument.getPath(c, "path"),
-                                          v -> LongTag.valueOf((long)(v * DoubleArgumentType.getDouble(c, "scale"))),
+                                          v -> LongTag.valueOf((long)(v * DoubleArgument.getDouble(c, "scale"))),
                                           storeResult
                                        )
                                     )
@@ -420,14 +419,14 @@ public class ExecuteCommand {
                      .then(
                         Commands.literal("double")
                            .then(
-                              Commands.argument("scale", DoubleArgumentType.doubleArg())
+                              Commands.argument("scale", DoubleArgument.doubleArg())
                                  .redirect(
                                     execute,
                                     c -> storeData(
                                        (CommandSourceStack)c.getSource(),
                                        provider.access(c),
                                        NbtPathArgument.getPath(c, "path"),
-                                       v -> DoubleTag.valueOf(v * DoubleArgumentType.getDouble(c, "scale")),
+                                       v -> DoubleTag.valueOf(v * DoubleArgument.getDouble(c, "scale")),
                                        storeResult
                                     )
                                  )
@@ -436,14 +435,14 @@ public class ExecuteCommand {
                   .then(
                      Commands.literal("byte")
                         .then(
-                           Commands.argument("scale", DoubleArgumentType.doubleArg())
+                           Commands.argument("scale", DoubleArgument.doubleArg())
                               .redirect(
                                  execute,
                                  c -> storeData(
                                     (CommandSourceStack)c.getSource(),
                                     provider.access(c),
                                     NbtPathArgument.getPath(c, "path"),
-                                    v -> ByteTag.valueOf((byte)(v * DoubleArgumentType.getDouble(c, "scale"))),
+                                    v -> ByteTag.valueOf((byte)(v * DoubleArgument.getDouble(c, "scale"))),
                                     storeResult
                                  )
                               )
@@ -457,7 +456,7 @@ public class ExecuteCommand {
    }
 
    private static CommandSourceStack storeValue(
-      final CommandSourceStack source, final Collection<ScoreHolder> names, final Objective objective, final boolean storeResult
+      final CommandSourceStack source, final Collection<? extends ScoreHolder> names, final Objective objective, final boolean storeResult
    ) {
       Scoreboard scoreboard = source.getServer().getScoreboard();
       return source.withCallback((success, result) -> {
@@ -507,99 +506,77 @@ public class ExecuteCommand {
    }
 
    private static ArgumentBuilder<CommandSourceStack, ?> addConditionals(
-      final CommandNode<CommandSourceStack> execute,
-      final LiteralArgumentBuilder<CommandSourceStack> parent,
-      final boolean expected,
-      final CommandBuildContext context
+      final CommandNode<CommandSourceStack> execute, final LiteralArgumentBuilder<CommandSourceStack> parent, final boolean expected
    ) {
-      ((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)parent.then(
-                                       Commands.literal("block")
-                                          .then(
-                                             Commands.argument("pos", BlockPosArgument.blockPos())
-                                                .then(
-                                                   addConditional(
-                                                      execute,
-                                                      Commands.argument("block", BlockPredicateArgument.blockPredicate(context)),
-                                                      expected,
-                                                      c -> BlockPredicateArgument.getBlockPredicate(c, "block")
-                                                         .test(
-                                                            new BlockInWorld(
-                                                               ((CommandSourceStack)c.getSource()).getLevel(),
-                                                               BlockPosArgument.getLoadedBlockPos(c, "pos"),
-                                                               true
-                                                            )
-                                                         )
-                                                   )
-                                                )
-                                          )
-                                    ))
-                                    .then(
-                                       Commands.literal("biome")
-                                          .then(
-                                             Commands.argument("pos", BlockPosArgument.blockPos())
-                                                .then(
-                                                   addConditional(
-                                                      execute,
-                                                      Commands.argument("biome", ResourceOrTagArgument.resourceOrTag(context, Registries.BIOME)),
-                                                      expected,
-                                                      c -> ResourceOrTagArgument.getResourceOrTag(c, "biome", Registries.BIOME)
-                                                         .test(
-                                                            ((CommandSourceStack)c.getSource())
-                                                               .getLevel()
-                                                               .getBiome(BlockPosArgument.getLoadedBlockPos(c, "pos"))
-                                                         )
-                                                   )
-                                                )
-                                          )
-                                    ))
-                                 .then(
-                                    Commands.literal("loaded")
+      ((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)parent.then(
+                                    Commands.literal("block")
                                        .then(
-                                          addConditional(
-                                             execute,
-                                             Commands.argument("pos", BlockPosArgument.blockPos()),
-                                             expected,
-                                             c -> isChunkLoaded(((CommandSourceStack)c.getSource()).getLevel(), BlockPosArgument.getBlockPos(c, "pos"))
-                                          )
+                                          Commands.argument("pos", BlockPosArgument.blockPos())
+                                             .then(
+                                                addConditional(
+                                                   execute,
+                                                   Commands.argument("block", BlockPredicateArgument.blockPredicate()),
+                                                   expected,
+                                                   c -> BlockPredicateArgument.getBlockPredicate(c, "block")
+                                                      .test(
+                                                         new BlockInWorld(
+                                                            ((CommandSourceStack)c.getSource()).getLevel(), BlockPosArgument.getLoadedBlockPos(c, "pos"), true
+                                                         )
+                                                      )
+                                                )
+                                             )
+                                       )
+                                 ))
+                                 .then(
+                                    Commands.literal("biome")
+                                       .then(
+                                          Commands.argument("pos", BlockPosArgument.blockPos())
+                                             .then(
+                                                addConditional(
+                                                   execute,
+                                                   Commands.argument("biome", ResourceOrTagArgument.resourceOrTag(Registries.BIOME)),
+                                                   expected,
+                                                   c -> ResourceOrTagArgument.getResourceOrTag(c, "biome", Registries.BIOME)
+                                                      .test(
+                                                         ((CommandSourceStack)c.getSource()).getLevel().getBiome(BlockPosArgument.getLoadedBlockPos(c, "pos"))
+                                                      )
+                                                )
+                                             )
                                        )
                                  ))
                               .then(
-                                 Commands.literal("dimension")
+                                 Commands.literal("loaded")
                                     .then(
                                        addConditional(
                                           execute,
-                                          Commands.argument("dimension", DimensionArgument.dimension()),
+                                          Commands.argument("pos", BlockPosArgument.blockPos()),
                                           expected,
-                                          c -> DimensionArgument.getDimension(c, "dimension") == ((CommandSourceStack)c.getSource()).getLevel()
+                                          c -> isChunkLoaded(((CommandSourceStack)c.getSource()).getLevel(), BlockPosArgument.getBlockPos(c, "pos"))
                                        )
                                     )
                               ))
                            .then(
-                              Commands.literal("score")
+                              Commands.literal("dimension")
                                  .then(
-                                    Commands.argument("target", ScoreHolderArgument.scoreHolder())
-                                       .suggests(ScoreHolderArgument.SUGGEST_SCORE_HOLDERS)
-                                       .then(
-                                          ((RequiredArgumentBuilder)((RequiredArgumentBuilder)((RequiredArgumentBuilder)((RequiredArgumentBuilder)((RequiredArgumentBuilder)Commands.argument(
-                                                               "targetObjective", ObjectiveArgument.objective()
-                                                            )
-                                                            .then(
-                                                               Commands.literal("=")
-                                                                  .then(
-                                                                     Commands.argument("source", ScoreHolderArgument.scoreHolder())
-                                                                        .suggests(ScoreHolderArgument.SUGGEST_SCORE_HOLDERS)
-                                                                        .then(
-                                                                           addConditional(
-                                                                              execute,
-                                                                              Commands.argument("sourceObjective", ObjectiveArgument.objective()),
-                                                                              expected,
-                                                                              c -> checkScore(c, (a, b) -> a == b)
-                                                                           )
-                                                                        )
-                                                                  )
-                                                            ))
+                                    addConditional(
+                                       execute,
+                                       Commands.argument("dimension", DimensionArgument.dimension()),
+                                       expected,
+                                       c -> DimensionArgument.getDimension(c, "dimension") == ((CommandSourceStack)c.getSource()).getLevel()
+                                    )
+                                 )
+                           ))
+                        .then(
+                           Commands.literal("score")
+                              .then(
+                                 Commands.argument("target", ScoreHolderArgument.scoreHolder())
+                                    .suggests(ScoreHolderArgument.SUGGEST_SCORE_HOLDERS)
+                                    .then(
+                                       ((RequiredArgumentBuilder)((RequiredArgumentBuilder)((RequiredArgumentBuilder)((RequiredArgumentBuilder)((RequiredArgumentBuilder)Commands.argument(
+                                                            "targetObjective", ObjectiveArgument.objective()
+                                                         )
                                                          .then(
-                                                            Commands.literal("<")
+                                                            Commands.literal("=")
                                                                .then(
                                                                   Commands.argument("source", ScoreHolderArgument.scoreHolder())
                                                                      .suggests(ScoreHolderArgument.SUGGEST_SCORE_HOLDERS)
@@ -608,13 +585,13 @@ public class ExecuteCommand {
                                                                            execute,
                                                                            Commands.argument("sourceObjective", ObjectiveArgument.objective()),
                                                                            expected,
-                                                                           c -> checkScore(c, (a, b) -> a < b)
+                                                                           c -> checkScore(c, (a, b) -> a == b)
                                                                         )
                                                                      )
                                                                )
                                                          ))
                                                       .then(
-                                                         Commands.literal("<=")
+                                                         Commands.literal("<")
                                                             .then(
                                                                Commands.argument("source", ScoreHolderArgument.scoreHolder())
                                                                   .suggests(ScoreHolderArgument.SUGGEST_SCORE_HOLDERS)
@@ -623,13 +600,13 @@ public class ExecuteCommand {
                                                                         execute,
                                                                         Commands.argument("sourceObjective", ObjectiveArgument.objective()),
                                                                         expected,
-                                                                        c -> checkScore(c, (a, b) -> a <= b)
+                                                                        c -> checkScore(c, (a, b) -> a < b)
                                                                      )
                                                                   )
                                                             )
                                                       ))
                                                    .then(
-                                                      Commands.literal(">")
+                                                      Commands.literal("<=")
                                                          .then(
                                                             Commands.argument("source", ScoreHolderArgument.scoreHolder())
                                                                .suggests(ScoreHolderArgument.SUGGEST_SCORE_HOLDERS)
@@ -638,13 +615,13 @@ public class ExecuteCommand {
                                                                      execute,
                                                                      Commands.argument("sourceObjective", ObjectiveArgument.objective()),
                                                                      expected,
-                                                                     c -> checkScore(c, (a, b) -> a > b)
+                                                                     c -> checkScore(c, (a, b) -> a <= b)
                                                                   )
                                                                )
                                                          )
                                                    ))
                                                 .then(
-                                                   Commands.literal(">=")
+                                                   Commands.literal(">")
                                                       .then(
                                                          Commands.argument("source", ScoreHolderArgument.scoreHolder())
                                                             .suggests(ScoreHolderArgument.SUGGEST_SCORE_HOLDERS)
@@ -653,139 +630,79 @@ public class ExecuteCommand {
                                                                   execute,
                                                                   Commands.argument("sourceObjective", ObjectiveArgument.objective()),
                                                                   expected,
-                                                                  c -> checkScore(c, (a, b) -> a >= b)
+                                                                  c -> checkScore(c, (a, b) -> a > b)
                                                                )
                                                             )
                                                       )
                                                 ))
                                              .then(
-                                                Commands.literal("matches")
+                                                Commands.literal(">=")
                                                    .then(
-                                                      addConditional(
-                                                         execute,
-                                                         Commands.argument("range", RangeArgument.intRange()),
-                                                         expected,
-                                                         c -> checkScore(c, RangeArgument.Ints.getRange(c, "range"))
-                                                      )
+                                                      Commands.argument("source", ScoreHolderArgument.scoreHolder())
+                                                         .suggests(ScoreHolderArgument.SUGGEST_SCORE_HOLDERS)
+                                                         .then(
+                                                            addConditional(
+                                                               execute,
+                                                               Commands.argument("sourceObjective", ObjectiveArgument.objective()),
+                                                               expected,
+                                                               c -> checkScore(c, (a, b) -> a >= b)
+                                                            )
+                                                         )
                                                    )
-                                             )
-                                       )
-                                 )
-                           ))
-                        .then(
-                           Commands.literal("blocks")
-                              .then(
-                                 Commands.argument("start", BlockPosArgument.blockPos())
-                                    .then(
-                                       Commands.argument("end", BlockPosArgument.blockPos())
+                                             ))
                                           .then(
-                                             ((RequiredArgumentBuilder)Commands.argument("destination", BlockPosArgument.blockPos())
-                                                   .then(addIfBlocksConditional(execute, Commands.literal("all"), expected, false)))
-                                                .then(addIfBlocksConditional(execute, Commands.literal("masked"), expected, true))
+                                             Commands.literal("matches")
+                                                .then(
+                                                   addConditional(
+                                                      execute,
+                                                      Commands.argument("range", RangeArgument.intRange()),
+                                                      expected,
+                                                      c -> checkScore(c, RangeArgument.Ints.getRange(c, "range"))
+                                                   )
+                                                )
                                           )
                                     )
                               )
                         ))
                      .then(
-                        Commands.literal("entity")
+                        Commands.literal("blocks")
                            .then(
-                              ((RequiredArgumentBuilder)Commands.argument("entities", EntityArgument.entities())
-                                    .fork(execute, c -> expect(c, expected, !EntityArgument.getOptionalEntities(c, "entities").isEmpty())))
-                                 .executes(createNumericConditionalHandler(expected, c -> EntityArgument.getOptionalEntities(c, "entities").size()))
-                           )
-                     ))
-                  .then(
-                     Commands.literal("predicate")
-                        .then(
-                           addConditional(
-                              execute,
-                              Commands.argument("predicate", ResourceOrIdArgument.lootPredicate(context)),
-                              expected,
-                              c -> checkCustomPredicate((CommandSourceStack)c.getSource(), ResourceOrIdArgument.getLootPredicate(c, "predicate"))
-                           )
-                        )
-                  ))
-               .then(
-                  Commands.literal("function")
-                     .then(
-                        Commands.argument("name", FunctionArgument.functions())
-                           .suggests(FunctionCommand.SUGGEST_FUNCTION)
-                           .fork(execute, new ExecuteCommand.ExecuteIfFunctionCustomModifier(expected))
-                     )
-               ))
-            .then(
-               ((LiteralArgumentBuilder)Commands.literal("items")
-                     .then(
-                        Commands.literal("entity")
-                           .then(
-                              Commands.argument("entities", EntityArgument.entities())
+                              Commands.argument("start", BlockPosArgument.blockPos())
                                  .then(
-                                    Commands.argument("slots", SlotsArgument.slots())
+                                    Commands.argument("end", BlockPosArgument.blockPos())
                                        .then(
-                                          ((RequiredArgumentBuilder)Commands.argument("item_predicate", ItemPredicateArgument.itemPredicate(context))
-                                                .fork(
-                                                   execute,
-                                                   c -> expect(
-                                                      c,
-                                                      expected,
-                                                      countItems(
-                                                            EntityArgument.getEntities(c, "entities"),
-                                                            SlotsArgument.getSlots(c, "slots"),
-                                                            ItemPredicateArgument.getItemPredicate(c, "item_predicate")
-                                                         )
-                                                         > 0
-                                                   )
-                                                ))
-                                             .executes(
-                                                createNumericConditionalHandler(
-                                                   expected,
-                                                   c -> countItems(
-                                                      EntityArgument.getEntities(c, "entities"),
-                                                      SlotsArgument.getSlots(c, "slots"),
-                                                      ItemPredicateArgument.getItemPredicate(c, "item_predicate")
-                                                   )
-                                                )
-                                             )
+                                          ((RequiredArgumentBuilder)Commands.argument("destination", BlockPosArgument.blockPos())
+                                                .then(addIfBlocksConditional(execute, Commands.literal("all"), expected, false)))
+                                             .then(addIfBlocksConditional(execute, Commands.literal("masked"), expected, true))
                                        )
                                  )
                            )
                      ))
                   .then(
-                     Commands.literal("block")
+                     Commands.literal("entity")
                         .then(
-                           Commands.argument("pos", BlockPosArgument.blockPos())
-                              .then(
-                                 Commands.argument("slots", SlotsArgument.slots())
-                                    .then(
-                                       ((RequiredArgumentBuilder)Commands.argument("item_predicate", ItemPredicateArgument.itemPredicate(context))
-                                             .fork(
-                                                execute,
-                                                c -> expect(
-                                                   c,
-                                                   expected,
-                                                   countItems(
-                                                         (CommandSourceStack)c.getSource(),
-                                                         BlockPosArgument.getLoadedBlockPos(c, "pos"),
-                                                         SlotsArgument.getSlots(c, "slots"),
-                                                         ItemPredicateArgument.getItemPredicate(c, "item_predicate")
-                                                      )
-                                                      > 0
-                                                )
-                                             ))
-                                          .executes(
-                                             createNumericConditionalHandler(
-                                                expected,
-                                                c -> countItems(
-                                                   (CommandSourceStack)c.getSource(),
-                                                   BlockPosArgument.getLoadedBlockPos(c, "pos"),
-                                                   SlotsArgument.getSlots(c, "slots"),
-                                                   ItemPredicateArgument.getItemPredicate(c, "item_predicate")
-                                                )
-                                             )
-                                          )
-                                    )
-                              )
+                           ((RequiredArgumentBuilder)Commands.argument("entities", EntityArgument.entities())
+                                 .fork(execute, c -> expect(c, expected, !EntityArgument.getOptionalEntities(c, "entities").isEmpty())))
+                              .executes(createNumericConditionalHandler(expected, c -> EntityArgument.getOptionalEntities(c, "entities").size()))
                         )
+                  ))
+               .then(
+                  Commands.literal("predicate")
+                     .then(
+                        addConditional(
+                           execute,
+                           Commands.argument("predicate", LootPredicateArgument.lootPredicate(LootContextParamSets.COMMAND_PREDICATE)),
+                           expected,
+                           c -> checkCustomPredicate((CommandSourceStack)c.getSource(), LootPredicateArgument.getLootPredicate(c, "predicate"))
+                        )
+                     )
+               ))
+            .then(
+               Commands.literal("function")
+                  .then(
+                     Commands.argument("name", FunctionArgument.functions())
+                        .suggests(FunctionCommand.SUGGEST_FUNCTION)
+                        .fork(execute, new ExecuteCommand.ExecuteIfFunctionCustomModifier(expected))
                   )
             ))
          .then(
@@ -804,7 +721,7 @@ public class ExecuteCommand {
                )
          );
 
-      for (DataCommands.DataProvider provider : DataCommands.SOURCE_PROVIDERS) {
+      for (ArgProvider<DataAccessor> provider : DataCommands.SOURCE_PROVIDERS) {
          parent.then(
             provider.wrap(
                Commands.literal("data"),
@@ -817,47 +734,79 @@ public class ExecuteCommand {
          );
       }
 
+      for (ArgProvider<ItemAccessor<?>> provider : ItemCommands.SOURCE_PROVIDERS) {
+         ((LiteralArgumentBuilder)parent.then(
+               provider.wrap(
+                  Commands.literal("items"),
+                  p -> p.then(
+                     Commands.argument("slots", SlotSourceArgument.slotSource(ItemCommands.SLOT_SOURCE_CONTEXT))
+                        .then(
+                           ((RequiredArgumentBuilder)Commands.argument("item_predicate", ItemPredicateArgument.itemPredicate())
+                                 .fork(
+                                    execute,
+                                    c -> expect(
+                                       c,
+                                       expected,
+                                       countItems(
+                                             (CommandSourceStack)c.getSource(),
+                                             provider.access(c),
+                                             SlotSourceArgument.getSlotSource(c, "slots"),
+                                             ItemPredicateArgument.getItemPredicate(c, "item_predicate")
+                                          )
+                                          > 0
+                                    )
+                                 ))
+                              .executes(
+                                 createNumericConditionalHandler(
+                                    expected,
+                                    c -> countItems(
+                                       (CommandSourceStack)c.getSource(),
+                                       provider.access(c),
+                                       SlotSourceArgument.getSlotSource(c, "slots"),
+                                       ItemPredicateArgument.getItemPredicate(c, "item_predicate")
+                                    )
+                                 )
+                              )
+                        )
+                  )
+               )
+            ))
+            .then(
+               provider.wrap(
+                  Commands.literal("slots"),
+                  p -> p.then(
+                     ((RequiredArgumentBuilder)Commands.argument("slots", SlotSourceArgument.slotSource(ItemCommands.SLOT_SOURCE_CONTEXT))
+                           .fork(
+                              execute,
+                              c -> expect(
+                                 c,
+                                 expected,
+                                 countSlots((CommandSourceStack)c.getSource(), provider.access(c), SlotSourceArgument.getSlotSource(c, "slots")) > 0
+                              )
+                           ))
+                        .executes(
+                           createNumericConditionalHandler(
+                              expected, c -> countSlots((CommandSourceStack)c.getSource(), provider.access(c), SlotSourceArgument.getSlotSource(c, "slots"))
+                           )
+                        )
+                  )
+               )
+            );
+      }
+
       return parent;
    }
 
-   private static int countItems(final Iterable<? extends SlotProvider> sources, final SlotRange slotRange, final Predicate<ItemStack> predicate) {
-      int count = 0;
-
-      for (SlotProvider slotProvider : sources) {
-         IntList slots = slotRange.slots();
-
-         for (int i = 0; i < slots.size(); i++) {
-            int slotId = slots.getInt(i);
-            SlotAccess slot = slotProvider.getSlot(slotId);
-            if (slot != null) {
-               ItemStack contents = slot.get();
-               if (predicate.test(contents)) {
-                  count += contents.getCount();
-               }
-            }
-         }
-      }
-
-      return count;
+   private static int countItems(
+      final CommandSourceStack source, final ItemAccessor<?> accessor, final SlotSourceArgument.SlotResult slotSource, final Predicate<ItemStack> predicate
+   ) throws CommandSyntaxException {
+      SlotCollection slots = accessor.getSlots(source, slotSource.value());
+      return slots.itemCopies().filter(predicate).mapToInt(ItemStack::getCount).sum();
    }
 
-   private static int countItems(final CommandSourceStack source, final BlockPos pos, final SlotRange slotRange, final Predicate<ItemStack> predicate) throws CommandSyntaxException {
-      int count = 0;
-      Container container = ItemCommands.getContainer(source, pos, ItemCommands.ERROR_SOURCE_NOT_A_CONTAINER);
-      int containerSize = container.getContainerSize();
-      IntList slots = slotRange.slots();
-
-      for (int i = 0; i < slots.size(); i++) {
-         int slotId = slots.getInt(i);
-         if (slotId >= 0 && slotId < containerSize) {
-            ItemStack contents = container.getItem(slotId);
-            if (predicate.test(contents)) {
-               count += contents.getCount();
-            }
-         }
-      }
-
-      return count;
+   private static int countSlots(final CommandSourceStack source, final ItemAccessor<?> accessor, final SlotSourceArgument.SlotResult slotSource) throws CommandSyntaxException {
+      SlotCollection slots = accessor.getSlots(source, slotSource.value());
+      return slots.size();
    }
 
    private static Command<CommandSourceStack> createNumericConditionalHandler(final boolean expected, final ExecuteCommand.CommandNumericPredicate condition) {
@@ -885,20 +834,22 @@ public class ExecuteCommand {
    }
 
    private static boolean checkScore(final CommandContext<CommandSourceStack> context, final ExecuteCommand.IntBiPredicate operation) throws CommandSyntaxException {
-      ScoreHolder target = ScoreHolderArgument.getName(context, "target");
+      MinecraftServer server = ((CommandSourceStack)context.getSource()).getServer();
+      ScoreHolder target = ScoreHolderArgument.getName(server, context, "target", ScoreHolderArgument.EMPTY_WILDCARD);
       Objective targetObjective = ObjectiveArgument.getObjective(context, "targetObjective");
-      ScoreHolder source = ScoreHolderArgument.getName(context, "source");
+      ScoreHolder source = ScoreHolderArgument.getName(server, context, "source", ScoreHolderArgument.EMPTY_WILDCARD);
       Objective sourceObjective = ObjectiveArgument.getObjective(context, "sourceObjective");
-      Scoreboard scoreboard = ((CommandSourceStack)context.getSource()).getServer().getScoreboard();
+      Scoreboard scoreboard = server.getScoreboard();
       ReadOnlyScoreInfo a = scoreboard.getPlayerScoreInfo(target, targetObjective);
       ReadOnlyScoreInfo b = scoreboard.getPlayerScoreInfo(source, sourceObjective);
       return a != null && b != null ? operation.test(a.value(), b.value()) : false;
    }
 
    private static boolean checkScore(final CommandContext<CommandSourceStack> context, final MinMaxBounds.Ints range) throws CommandSyntaxException {
-      ScoreHolder target = ScoreHolderArgument.getName(context, "target");
+      MinecraftServer server = ((CommandSourceStack)context.getSource()).getServer();
+      ScoreHolder target = ScoreHolderArgument.getName(server, context, "target", ScoreHolderArgument.EMPTY_WILDCARD);
       Objective targetObjective = ObjectiveArgument.getObjective(context, "targetObjective");
-      Scoreboard scoreboard = ((CommandSourceStack)context.getSource()).getServer().getScoreboard();
+      Scoreboard scoreboard = server.getScoreboard();
       ReadOnlyScoreInfo scoreInfo = scoreboard.getPlayerScoreInfo(target, targetObjective);
       return scoreInfo == null ? false : range.matches(scoreInfo.value());
    }
@@ -916,12 +867,13 @@ public class ExecuteCommand {
       return range.matches(elapsedSeconds);
    }
 
-   private static boolean checkCustomPredicate(final CommandSourceStack source, final Holder<LootItemCondition> predicate) {
+   private static boolean checkCustomPredicate(final CommandSourceStack source, final ValidationWrapper<LootItemCondition> predicateWrapper) throws CommandSyntaxException {
       ServerLevel level = source.getLevel();
+      Holder<LootItemCondition> predicate = predicateWrapper.validateAndGet(LootContextParamSets.COMMAND_PREDICATE);
       LootParams lootParams = new LootParams.Builder(level)
          .withParameter(LootContextParams.ORIGIN, source.getPosition())
          .withOptionalParameter(LootContextParams.THIS_ENTITY, source.getEntity())
-         .create(LootContextParamSets.COMMAND);
+         .create(LootContextParamSets.COMMAND_PREDICATE);
       LootContext context = new LootContext.Builder(lootParams).create(Optional.empty());
       context.pushVisitedElement(LootContext.createVisitedEntry(predicate.value()));
       return predicate.value().test(context);
@@ -997,7 +949,7 @@ public class ExecuteCommand {
       }
 
       int count = 0;
-      RegistryAccess registryAccess = level.registryAccess();
+      HolderGetter.Provider registryAccess = level.registryAccess();
 
       try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(LOGGER)) {
          for (int z = from.minZ(); z <= from.maxZ(); z++) {
@@ -1149,7 +1101,7 @@ public class ExecuteCommand {
          try {
             for (CommandFunction<T> function : functionsToRun) {
                try {
-                  instantiatedFunctions.add(function.instantiate(parameters, originalSource.dispatcher()));
+                  instantiatedFunctions.add(function.instantiate(parameters));
                } catch (FunctionInstantiationException e) {
                   throw ERROR_FUNCTION_CONDITION_INSTANTATION_FAILURE.create(function.id(), e.messageComponent());
                }

@@ -56,7 +56,7 @@ public class FaceBakery {
       final Direction facing,
       final ModelState modelState,
       final @Nullable CuboidRotation elementRotation,
-      final boolean shade,
+      final @Nullable Direction shadeDirectionOverride,
       final int lightEmission
    ) {
       CuboidFace.UVs uvs = face.uvs();
@@ -66,7 +66,9 @@ public class FaceBakery {
 
       Transparency transparency = computeMaterialTransparency(material, uvs);
       ModelBaker.Interner interner = modelBaker.interner();
-      BakedQuad.MaterialInfo materialInfo = interner.materialInfo(BakedQuad.MaterialInfo.of(material, transparency, face.tintIndex(), shade, lightEmission));
+      BakedQuad.MaterialInfo materialInfo = interner.materialInfo(
+         BakedQuad.MaterialInfo.of(material, transparency, face.tintIndex(), shadeDirectionOverride, lightEmission)
+      );
       return bakeQuad(interner, from, to, uvs, face.rotation(), materialInfo, facing, modelState, elementRotation);
    }
 

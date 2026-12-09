@@ -120,7 +120,7 @@ public class AllayModel extends EntityModel<AllayRenderState> implements ArmedMo
       this.root.translateAndRotate(poseStack);
       this.body.translateAndRotate(poseStack);
       poseStack.translate(0.0F, 0.0625F, 0.1875F);
-      poseStack.mulPose(Axis.XP.rotation(this.right_arm.xRot));
+      poseStack.rotate(Axis.XP, this.right_arm.xRot);
       poseStack.scale(0.7F, 0.7F, 0.7F);
       poseStack.translate(0.0625F, 0.0F, 0.0F);
    }

@@ -16,7 +16,7 @@ public class WeightedVariants implements BlockStateModel {
 
    public WeightedVariants(final WeightedList<BlockStateModel> list) {
       this.list = list;
-      BlockStateModel firstModel = (BlockStateModel)((Weighted)list.unwrap().getFirst()).value();
+      BlockStateModel firstModel = list.unwrap().getFirst().value();
       this.particleMaterial = firstModel.particleMaterial();
       this.materialFlags = computeMaterialFlags(list);
    }

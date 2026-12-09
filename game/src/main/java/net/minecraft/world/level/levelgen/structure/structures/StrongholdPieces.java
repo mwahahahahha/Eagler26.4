@@ -1,7 +1,7 @@
 package net.minecraft.world.level.levelgen.structure.structures;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,9 +29,9 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import org.jspecify.annotations.Nullable;
 
@@ -71,7 +71,7 @@ public class StrongholdPieces {
    private static final StrongholdPieces.SmoothStoneSelector SMOOTH_STONE_SELECTOR = new StrongholdPieces.SmoothStoneSelector();
 
    public static void resetPieces() {
-      currentPieces = Lists.newArrayList();
+      currentPieces = new ArrayList<>();
 
       for (StrongholdPieces.PieceWeight piece : STRONGHOLD_PIECE_WEIGHTS) {
          piece.placeCount = 0;
@@ -98,7 +98,7 @@ public class StrongholdPieces {
 
    private static StrongholdPieces.@Nullable StrongholdPiece findAndCreatePieceFactory(
       final Class<? extends StrongholdPieces.StrongholdPiece> pieceClass,
-      final StructurePieceAccessor structurePieceAccessor,
+      final StructurePiecesBuilder builder,
       final RandomSource random,
       final int footX,
       final int footY,
@@ -108,27 +108,27 @@ public class StrongholdPieces {
    ) {
       StrongholdPieces.StrongholdPiece strongholdPiece = null;
       if (pieceClass == StrongholdPieces.Straight.class) {
-         strongholdPiece = StrongholdPieces.Straight.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.Straight.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.PrisonHall.class) {
-         strongholdPiece = StrongholdPieces.PrisonHall.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.PrisonHall.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.LeftTurn.class) {
-         strongholdPiece = StrongholdPieces.LeftTurn.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.LeftTurn.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.RightTurn.class) {
-         strongholdPiece = StrongholdPieces.RightTurn.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.RightTurn.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.RoomCrossing.class) {
-         strongholdPiece = StrongholdPieces.RoomCrossing.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.RoomCrossing.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.StraightStairsDown.class) {
-         strongholdPiece = StrongholdPieces.StraightStairsDown.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.StraightStairsDown.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.StairsDown.class) {
-         strongholdPiece = StrongholdPieces.StairsDown.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.StairsDown.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.FiveCrossing.class) {
-         strongholdPiece = StrongholdPieces.FiveCrossing.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.FiveCrossing.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.ChestCorridor.class) {
-         strongholdPiece = StrongholdPieces.ChestCorridor.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.ChestCorridor.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.Library.class) {
-         strongholdPiece = StrongholdPieces.Library.createPiece(structurePieceAccessor, random, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.Library.createPiece(builder, random, footX, footY, footZ, direction, depth);
       } else if (pieceClass == StrongholdPieces.PortalRoom.class) {
-         strongholdPiece = StrongholdPieces.PortalRoom.createPiece(structurePieceAccessor, footX, footY, footZ, direction, depth);
+         strongholdPiece = StrongholdPieces.PortalRoom.createPiece(builder, footX, footY, footZ, direction, depth);
       }
 
       return strongholdPiece;
@@ -136,7 +136,7 @@ public class StrongholdPieces {
 
    private static StrongholdPieces.@Nullable StrongholdPiece generatePieceFromSmallDoor(
       final StrongholdPieces.StartPiece startPiece,
-      final StructurePieceAccessor structurePieceAccessor,
+      final StructurePiecesBuilder builder,
       final RandomSource random,
       final int footX,
       final int footY,
@@ -149,9 +149,7 @@ public class StrongholdPieces {
       }
 
       if (imposedPiece != null) {
-         StrongholdPieces.StrongholdPiece strongholdPiece = findAndCreatePieceFactory(
-            imposedPiece, structurePieceAccessor, random, footX, footY, footZ, direction, depth
-         );
+         StrongholdPieces.StrongholdPiece strongholdPiece = findAndCreatePieceFactory(imposedPiece, builder, random, footX, footY, footZ, direction, depth);
          imposedPiece = null;
          if (strongholdPiece != null) {
             return strongholdPiece;
@@ -172,7 +170,7 @@ public class StrongholdPieces {
                }
 
                StrongholdPieces.StrongholdPiece strongholdPiece = findAndCreatePieceFactory(
-                  piece.pieceClass, structurePieceAccessor, random, footX, footY, footZ, direction, depth
+                  piece.pieceClass, builder, random, footX, footY, footZ, direction, depth
                );
                if (strongholdPiece != null) {
                   piece.placeCount++;
@@ -187,13 +185,13 @@ public class StrongholdPieces {
          }
       }
 
-      BoundingBox box = StrongholdPieces.FillerCorridor.findPieceBox(structurePieceAccessor, random, footX, footY, footZ, direction);
+      BoundingBox box = StrongholdPieces.FillerCorridor.findPieceBox(builder, random, footX, footY, footZ, direction);
       return box != null && box.minY() > 1 ? new StrongholdPieces.FillerCorridor(depth, box, direction) : null;
    }
 
    private static @Nullable StructurePiece generateAndAddPiece(
       final StrongholdPieces.StartPiece startPiece,
-      final StructurePieceAccessor structurePieceAccessor,
+      final StructurePiecesBuilder builder,
       final RandomSource random,
       final int footX,
       final int footY,
@@ -206,9 +204,9 @@ public class StrongholdPieces {
       }
 
       if (Math.abs(footX - startPiece.getBoundingBox().minX()) <= 112 && Math.abs(footZ - startPiece.getBoundingBox().minZ()) <= 112) {
-         StructurePiece newPiece = generatePieceFromSmallDoor(startPiece, structurePieceAccessor, random, footX, footY, footZ, direction, depth + 1);
+         StructurePiece newPiece = generatePieceFromSmallDoor(startPiece, builder, random, footX, footY, footZ, direction, depth + 1);
          if (newPiece != null) {
-            structurePieceAccessor.addPiece(newPiece);
+            builder.addPiece(newPiece);
             startPiece.pendingChildren.add(newPiece);
          }
 
@@ -242,12 +240,12 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
-         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
+         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
       }
 
       public static StrongholdPieces.@Nullable ChestCorridor createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -256,9 +254,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -1, -1, 0, 5, 5, 7, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null
-            ? new StrongholdPieces.ChestCorridor(genDepth, random, box, direction)
-            : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.ChestCorridor(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -312,16 +308,11 @@ public class StrongholdPieces {
       }
 
       public static @Nullable BoundingBox findPieceBox(
-         final StructurePieceAccessor structurePieceAccessor,
-         final RandomSource random,
-         final int footX,
-         final int footY,
-         final int footZ,
-         final Direction direction
+         final StructurePiecesBuilder builder, final RandomSource random, final int footX, final int footY, final int footZ, final Direction direction
       ) {
          int maxLength = 3;
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -1, -1, 0, 5, 5, 4, direction);
-         StructurePiece collisionPiece = structurePieceAccessor.findCollisionPiece(box);
+         StructurePiece collisionPiece = builder.findCollisionPiece(box);
          if (collisionPiece == null) {
             return null;
          }
@@ -409,7 +400,7 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
          int zOffA = 3;
          int zOffB = 5;
          Direction orientation = this.getOrientation();
@@ -418,26 +409,26 @@ public class StrongholdPieces {
             zOffB = 8 - zOffB;
          }
 
-         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 5, 1);
+         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, builder, random, 5, 1);
          if (this.leftLow) {
-            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, zOffA, 1);
+            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, builder, random, zOffA, 1);
          }
 
          if (this.leftHigh) {
-            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, zOffB, 7);
+            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, builder, random, zOffB, 7);
          }
 
          if (this.rightLow) {
-            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, zOffA, 1);
+            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, builder, random, zOffA, 1);
          }
 
          if (this.rightHigh) {
-            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, zOffB, 7);
+            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, builder, random, zOffB, 7);
          }
       }
 
       public static StrongholdPieces.@Nullable FiveCrossing createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -446,9 +437,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -4, -3, 0, 10, 9, 11, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null
-            ? new StrongholdPieces.FiveCrossing(genDepth, random, box, direction)
-            : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.FiveCrossing(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -521,17 +510,17 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
          Direction orientation = this.getOrientation();
          if (orientation != Direction.NORTH && orientation != Direction.EAST) {
-            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
          } else {
-            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
          }
       }
 
       public static StrongholdPieces.@Nullable LeftTurn createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -540,7 +529,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -1, -1, 0, 5, 5, 5, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null ? new StrongholdPieces.LeftTurn(genDepth, random, box, direction) : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.LeftTurn(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -590,7 +579,7 @@ public class StrongholdPieces {
       }
 
       public static StrongholdPieces.@Nullable Library createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -599,9 +588,9 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -4, -1, 0, 14, 11, 15, direction);
-         if (!isOkBox(box) || structurePieceAccessor.findCollisionPiece(box) != null) {
+         if (!isOkBox(box) || builder.findCollisionPiece(box) != null) {
             box = BoundingBox.orientBox(footX, footY, footZ, -4, -1, 0, 14, 6, 15, direction);
-            if (!isOkBox(box) || structurePieceAccessor.findCollisionPiece(box) != null) {
+            if (!isOkBox(box) || builder.findCollisionPiece(box) != null) {
                return null;
             }
          }
@@ -773,17 +762,17 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
          if (startPiece != null) {
             ((StrongholdPieces.StartPiece)startPiece).portalRoomPiece = this;
          }
       }
 
       public static StrongholdPieces.@Nullable PortalRoom createPiece(
-         final StructurePieceAccessor structurePieceAccessor, final int footX, final int footY, final int footZ, final Direction direction, final int genDepth
+         final StructurePiecesBuilder builder, final int footX, final int footY, final int footZ, final Direction direction, final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -4, -1, 0, 11, 8, 16, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null ? new StrongholdPieces.PortalRoom(genDepth, box, direction) : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.PortalRoom(genDepth, box, direction) : null;
       }
 
       @Override
@@ -898,12 +887,12 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
-         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
+         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
       }
 
       public static StrongholdPieces.@Nullable PrisonHall createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -912,9 +901,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -1, -1, 0, 9, 5, 11, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null
-            ? new StrongholdPieces.PrisonHall(genDepth, random, box, direction)
-            : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.PrisonHall(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -978,17 +965,17 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
          Direction orientation = this.getOrientation();
          if (orientation != Direction.NORTH && orientation != Direction.EAST) {
-            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
          } else {
-            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
          }
       }
 
       public static StrongholdPieces.@Nullable RightTurn createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -997,9 +984,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -1, -1, 0, 5, 5, 5, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null
-            ? new StrongholdPieces.RightTurn(genDepth, random, box, direction)
-            : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.RightTurn(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -1048,14 +1033,14 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
-         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 4, 1);
-         this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 4);
-         this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 4);
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
+         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, builder, random, 4, 1);
+         this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 4);
+         this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 4);
       }
 
       public static StrongholdPieces.@Nullable RoomCrossing createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -1064,9 +1049,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -4, -1, 0, 11, 7, 11, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null
-            ? new StrongholdPieces.RoomCrossing(genDepth, random, box, direction)
-            : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.RoomCrossing(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -1222,16 +1205,16 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
          if (this.isSource) {
             StrongholdPieces.imposedPiece = StrongholdPieces.FiveCrossing.class;
          }
 
-         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
       }
 
       public static StrongholdPieces.@Nullable StairsDown createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -1240,9 +1223,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -1, -7, 0, 5, 11, 5, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null
-            ? new StrongholdPieces.StairsDown(genDepth, random, box, direction)
-            : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.StairsDown(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -1281,7 +1262,7 @@ public class StrongholdPieces {
    public static class StartPiece extends StrongholdPieces.StairsDown {
       public StrongholdPieces.@Nullable PieceWeight previousPiece;
       public StrongholdPieces.@Nullable PortalRoom portalRoomPiece;
-      public final List<StructurePiece> pendingChildren = Lists.newArrayList();
+      public final List<StructurePiece> pendingChildren = new ArrayList<>();
 
       public StartPiece(final RandomSource random, final int west, final int north) {
          super(StructurePieceType.STRONGHOLD_START, 0, west, north, getRandomHorizontalDirection(random));
@@ -1326,19 +1307,19 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
-         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
+         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
          if (this.leftChild) {
-            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 2);
+            this.generateSmallDoorChildLeft((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 2);
          }
 
          if (this.rightChild) {
-            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 2);
+            this.generateSmallDoorChildRight((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 2);
          }
       }
 
       public static StrongholdPieces.@Nullable Straight createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -1347,7 +1328,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -1, -1, 0, 5, 5, 7, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null ? new StrongholdPieces.Straight(genDepth, random, box, direction) : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.Straight(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -1395,12 +1376,12 @@ public class StrongholdPieces {
       }
 
       @Override
-      public void addChildren(final StructurePiece startPiece, final StructurePieceAccessor structurePieceAccessor, final RandomSource random) {
-         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, structurePieceAccessor, random, 1, 1);
+      public void addChildren(final StructurePiece startPiece, final StructurePiecesBuilder builder, final RandomSource random) {
+         this.generateSmallDoorChildForward((StrongholdPieces.StartPiece)startPiece, builder, random, 1, 1);
       }
 
       public static StrongholdPieces.@Nullable StraightStairsDown createPiece(
-         final StructurePieceAccessor structurePieceAccessor,
+         final StructurePiecesBuilder builder,
          final RandomSource random,
          final int footX,
          final int footY,
@@ -1409,9 +1390,7 @@ public class StrongholdPieces {
          final int genDepth
       ) {
          BoundingBox box = BoundingBox.orientBox(footX, footY, footZ, -1, -7, 0, 5, 11, 8, direction);
-         return isOkBox(box) && structurePieceAccessor.findCollisionPiece(box) == null
-            ? new StrongholdPieces.StraightStairsDown(genDepth, random, box, direction)
-            : null;
+         return isOkBox(box) && builder.findCollisionPiece(box) == null ? new StrongholdPieces.StraightStairsDown(genDepth, random, box, direction) : null;
       }
 
       @Override
@@ -1554,11 +1533,7 @@ public class StrongholdPieces {
       }
 
       protected @Nullable StructurePiece generateSmallDoorChildForward(
-         final StrongholdPieces.StartPiece startPiece,
-         final StructurePieceAccessor structurePieceAccessor,
-         final RandomSource random,
-         final int xOff,
-         final int yOff
+         final StrongholdPieces.StartPiece startPiece, final StructurePiecesBuilder builder, final RandomSource random, final int xOff, final int yOff
       ) {
          Direction orientation = this.getOrientation();
          if (orientation != null) {
@@ -1566,7 +1541,7 @@ public class StrongholdPieces {
                case NORTH:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() + xOff,
                      this.boundingBox.minY() + yOff,
@@ -1577,7 +1552,7 @@ public class StrongholdPieces {
                case SOUTH:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() + xOff,
                      this.boundingBox.minY() + yOff,
@@ -1588,7 +1563,7 @@ public class StrongholdPieces {
                case WEST:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() - 1,
                      this.boundingBox.minY() + yOff,
@@ -1599,7 +1574,7 @@ public class StrongholdPieces {
                case EAST:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.maxX() + 1,
                      this.boundingBox.minY() + yOff,
@@ -1614,11 +1589,7 @@ public class StrongholdPieces {
       }
 
       protected @Nullable StructurePiece generateSmallDoorChildLeft(
-         final StrongholdPieces.StartPiece startPiece,
-         final StructurePieceAccessor structurePieceAccessor,
-         final RandomSource random,
-         final int yOff,
-         final int zOff
+         final StrongholdPieces.StartPiece startPiece, final StructurePiecesBuilder builder, final RandomSource random, final int yOff, final int zOff
       ) {
          Direction orientation = this.getOrientation();
          if (orientation != null) {
@@ -1626,7 +1597,7 @@ public class StrongholdPieces {
                case NORTH:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() - 1,
                      this.boundingBox.minY() + yOff,
@@ -1637,7 +1608,7 @@ public class StrongholdPieces {
                case SOUTH:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() - 1,
                      this.boundingBox.minY() + yOff,
@@ -1648,7 +1619,7 @@ public class StrongholdPieces {
                case WEST:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() + zOff,
                      this.boundingBox.minY() + yOff,
@@ -1659,7 +1630,7 @@ public class StrongholdPieces {
                case EAST:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() + zOff,
                      this.boundingBox.minY() + yOff,
@@ -1674,11 +1645,7 @@ public class StrongholdPieces {
       }
 
       protected @Nullable StructurePiece generateSmallDoorChildRight(
-         final StrongholdPieces.StartPiece startPiece,
-         final StructurePieceAccessor structurePieceAccessor,
-         final RandomSource random,
-         final int yOff,
-         final int zOff
+         final StrongholdPieces.StartPiece startPiece, final StructurePiecesBuilder builder, final RandomSource random, final int yOff, final int zOff
       ) {
          Direction orientation = this.getOrientation();
          if (orientation != null) {
@@ -1686,7 +1653,7 @@ public class StrongholdPieces {
                case NORTH:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.maxX() + 1,
                      this.boundingBox.minY() + yOff,
@@ -1697,7 +1664,7 @@ public class StrongholdPieces {
                case SOUTH:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.maxX() + 1,
                      this.boundingBox.minY() + yOff,
@@ -1708,7 +1675,7 @@ public class StrongholdPieces {
                case WEST:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() + zOff,
                      this.boundingBox.minY() + yOff,
@@ -1719,7 +1686,7 @@ public class StrongholdPieces {
                case EAST:
                   return StrongholdPieces.generateAndAddPiece(
                      startPiece,
-                     structurePieceAccessor,
+                     builder,
                      random,
                      this.boundingBox.minX() + zOff,
                      this.boundingBox.minY() + yOff,

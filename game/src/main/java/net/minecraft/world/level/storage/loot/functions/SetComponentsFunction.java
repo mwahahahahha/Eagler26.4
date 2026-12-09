@@ -2,11 +2,13 @@ package net.minecraft.world.level.storage.loot.functions;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.List;
+import java.util.Optional;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public class SetComponentsFunction extends LootItemConditionalFunction {
@@ -15,14 +17,18 @@ public class SetComponentsFunction extends LootItemConditionalFunction {
    );
    private final DataComponentPatch components;
 
-   private SetComponentsFunction(final List<LootItemCondition> predicates, final DataComponentPatch components) {
-      super(predicates);
+   private SetComponentsFunction(final Optional<Holder<LootItemCondition>> condition, final DataComponentPatch components) {
+      super(condition);
       this.components = components;
    }
 
    @Override
    public MapCodec<SetComponentsFunction> codec() {
       return MAP_CODEC;
+   }
+
+   @Override
+   protected void validateCustom(final ValidationContext context) {
    }
 
    @Override

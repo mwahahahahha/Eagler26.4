@@ -1,6 +1,5 @@
 package net.minecraft.client.gui.screens;
 
-import com.google.common.collect.Lists;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -10,17 +9,18 @@ import it.unimi.dsi.fastutil.ints.IntSet;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.GameNarrator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.LogoRenderer;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.blockentity.AbstractEndPortalRenderer;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -92,9 +92,9 @@ public class WinScreen extends Screen {
    public boolean keyPressed(final KeyEvent event) {
       if (event.isUp()) {
          this.direction = -1;
-      } else if (event.key() == 341 || event.key() == 345) {
-         this.speedupModifiers.add(event.key());
-      } else if (event.key() == 32) {
+      } else if (event.shortcutKey() == 1073742048 || event.shortcutKey() == 1073742052) {
+         this.speedupModifiers.add(event.shortcutKey());
+      } else if (event.shortcutKey() == 32) {
          this.speedupActive = true;
       }
 
@@ -108,10 +108,10 @@ public class WinScreen extends Screen {
          this.direction = 1;
       }
 
-      if (event.key() == 32) {
+      if (event.shortcutKey() == 32) {
          this.speedupActive = false;
-      } else if (event.key() == 341 || event.key() == 345) {
-         this.speedupModifiers.remove(event.key());
+      } else if (event.shortcutKey() == 1073742048 || event.shortcutKey() == 1073742052) {
+         this.speedupModifiers.remove(event.shortcutKey());
       }
 
       this.scrollSpeed = this.calculateScrollSpeed();
@@ -130,8 +130,8 @@ public class WinScreen extends Screen {
    @Override
    protected void init() {
       if (this.lines == null) {
-         this.lines = Lists.newArrayList();
-         this.narratorComponents = Lists.newArrayList();
+         this.lines = new ArrayList<>();
+         this.narratorComponents = new ArrayList<>();
          this.centeredLines = new IntOpenHashSet();
          if (this.poem) {
             this.wrapCreditsIO(END_POEM_LOCATION, this::addPoemFile);
@@ -228,7 +228,7 @@ public class WinScreen extends Screen {
    private void addPoemLines(final String line) {
       Component component = Component.literal(line);
       this.lines.addAll(this.minecraft.font.split(component, 256));
-      this.narratorComponents.add(component);
+      this.narratorComponents.add(Component.literal(ChatFormatting.stripFormatting(line)));
    }
 
    private void addCreditsLine(final Component line, final boolean centered, final boolean narrated) {
@@ -243,10 +243,10 @@ public class WinScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       this.extractVignette(graphics);
-      this.scroll = Math.max(0.0F, this.scroll + a * this.scrollSpeed);
+      this.scroll = Math.max(0.0F, this.scroll + graphics.partialTicks() * this.scrollSpeed);
       int logoX = this.width / 2 - 128;
       int logoY = this.height + 50;
       float yOffs = -this.scroll;
@@ -280,21 +280,21 @@ public class WinScreen extends Screen {
    }
 
    private void extractVignette(final GuiGraphicsExtractor graphics) {
-      graphics.blit(RenderPipelines.VIGNETTE, VIGNETTE_LOCATION, 0, 0, 0.0F, 0.0F, this.width, this.height, this.width, this.height);
+      graphics.blit(GuiPipeline.VIGNETTE, VIGNETTE_LOCATION, 0, 0, 0.0F, 0.0F, this.width, this.height, this.width, this.height);
    }
 
    @Override
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
       if (this.poem) {
          TextureManager textureManager = Minecraft.getInstance().getTextureManager();
-         AbstractTexture skyTexture = textureManager.getTexture(AbstractEndPortalRenderer.END_SKY_LOCATION);
-         AbstractTexture portalTexture = textureManager.getTexture(AbstractEndPortalRenderer.END_PORTAL_LOCATION);
+         TextureHandle skyTexture = textureManager.getTexture(AbstractEndPortalRenderer.END_SKY_LOCATION);
+         TextureHandle portalTexture = textureManager.getTexture(AbstractEndPortalRenderer.END_PORTAL_LOCATION);
          TextureSetup textureSetup = TextureSetup.doubleTexture(
-            skyTexture.getTextureView(), skyTexture.getSampler(), portalTexture.getTextureView(), portalTexture.getSampler()
+            skyTexture.textureView(), skyTexture.sampler(), portalTexture.textureView(), portalTexture.sampler()
          );
-         graphics.fill(RenderPipelines.END_PORTAL, textureSetup, 0, 0, this.width, this.height);
+         graphics.fill(GuiPipeline.END_PORTAL, textureSetup, 0, 0, this.width, this.height);
       } else {
-         super.extractBackground(graphics, mouseX, mouseY, a);
+         super.extractBackground(graphics);
       }
    }
 

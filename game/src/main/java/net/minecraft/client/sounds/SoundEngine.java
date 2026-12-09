@@ -1,10 +1,7 @@
 package net.minecraft.client.sounds;
 
 import com.google.common.collect.HashMultimap;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
-import com.google.common.collect.Sets;
 import com.mojang.blaze3d.audio.Channel;
 import com.mojang.blaze3d.audio.DeviceList;
 import com.mojang.blaze3d.audio.DeviceTracker;
@@ -14,6 +11,9 @@ import com.mojang.blaze3d.audio.ListenerTransform;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.objects.Object2FloatMap;
 import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -21,19 +21,17 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Map.Entry;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.debug.DebugFact;
 import net.minecraft.client.resources.sounds.Sound;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.resources.sounds.TickableSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceProvider;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Util;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -49,22 +47,13 @@ public class SoundEngine {
    private static final float VOLUME_MIN = 0.0F;
    private static final float VOLUME_MAX = 1.0F;
    private static final int MIN_SOURCE_LIFETIME = 20;
-   private static final Set<Identifier> ONLY_WARN_ONCE = Sets.newHashSet();
-   // Eagler 26.2 (web): audio isn't wired yet (Phase 2b = WebAudio) and no sounds.json/
-   // .ogg is bundled, and the browser has no OpenAL device. So on web: (1) skip the
-   // per-event "Missing sound" check that would emit hundreds of synchronous log lines
-   // during the loading screen (a real stall), and (2) skip the OpenAL init that always
-   // throws -> "Error starting SoundSystem". Sounds are simply off (loaded=false) with a
-   // clean log until Phase 2b. Desktop is unaffected.
-   private static final boolean IS_WEB =
-      net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-         != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP;
-   public static final String MISSING_SOUND = "FOR THE DEBUG!";
+   public static final int LOOPING_SOUND_SUBTITLE_INTERVAL_TICKS = 10;
    public static final String OPEN_AL_SOFT_PREFIX = "OpenAL Soft on ";
    public static final int OPEN_AL_SOFT_PREFIX_LENGTH = "OpenAL Soft on ".length();
    private final SoundManager soundManager;
    private final Options options;
    private boolean loaded;
+   private final Set<Identifier> alreadyHadWarning = new HashSet<>();
    private final Library library = new Library();
    private final Listener listener = this.library.getListener();
    private final SoundBufferLibrary soundBuffers;
@@ -73,15 +62,15 @@ public class SoundEngine {
    private int tickCount;
    private DeviceList lastSeenDevices;
    private final DeviceTracker deviceTracker = Library.createDeviceTracker();
-   private final Map<SoundInstance, ChannelAccess.ChannelHandle> instanceToChannel = Maps.newHashMap();
+   private final Map<SoundInstance, ChannelAccess.ChannelHandle> instanceToChannel = new HashMap<>();
    private final Multimap<SoundSource, SoundInstance> instanceBySource = HashMultimap.create();
    private final Object2FloatMap<SoundSource> gainBySource = Util.make(new Object2FloatOpenHashMap(), map -> map.defaultReturnValue(1.0F));
-   private final List<TickableSoundInstance> tickingSounds = Lists.newArrayList();
-   private final Map<SoundInstance, Integer> queuedSounds = Maps.newHashMap();
-   private final Map<SoundInstance, Integer> soundDeleteTime = Maps.newHashMap();
-   private final List<SoundEventListener> listeners = Lists.newArrayList();
-   private final List<TickableSoundInstance> queuedTickableSounds = Lists.newArrayList();
-   private final List<Sound> preloadQueue = Lists.newArrayList();
+   private final List<TickableSoundInstance> tickingSounds = new ArrayList<>();
+   private final Map<SoundInstance, Integer> queuedSounds = new HashMap<>();
+   private final Map<SoundInstance, Integer> soundDeleteTime = new HashMap<>();
+   private final List<SoundEventListener> listeners = new ArrayList<>();
+   private final List<TickableSoundInstance> queuedTickableSounds = new ArrayList<>();
+   private final List<Sound> preloadQueue = new ArrayList<>();
 
    public SoundEngine(final SoundManager soundManager, final Options options, final ResourceProvider resourceProvider) {
       this.soundManager = soundManager;
@@ -91,29 +80,20 @@ public class SoundEngine {
    }
 
    public void reload() {
-      ONLY_WARN_ONCE.clear();
-
-      if (!IS_WEB) {
-         for (SoundEvent sound : BuiltInRegistries.SOUND_EVENT) {
-            if (sound != SoundEvents.EMPTY) {
-               Identifier location = sound.location();
-               if (this.soundManager.getSoundEvent(location) == null) {
-                  LOGGER.warn("Missing sound for event: {}", BuiltInRegistries.SOUND_EVENT.getKey(sound));
-                  ONLY_WARN_ONCE.add(location);
-               }
-            }
+      this.alreadyHadWarning.clear();
+      BuiltInRegistries.SOUND_EVENT.listElements().forEach(sound -> {
+         Identifier soundResource = sound.value().location();
+         if (this.soundManager.getSoundEvent(soundResource) == null) {
+            LOGGER.warn("Missing sound for event: {}", sound.key().identifier());
+            this.alreadyHadWarning.add(soundResource);
          }
-      }
-
+      });
       this.destroy();
       this.loadLibrary();
    }
 
    private synchronized void loadLibrary() {
       if (!this.loaded) {
-         // Phase 2b done: the browser OpenAL device is the WebAudio engine
-         // (org.lwjgl.openal.WebAudioAL). library.init() drives it through the same
-         // ALC/AL surface as desktop, so the web path no longer short-circuits here.
          try {
             String soundDevice = this.options.soundDevice().get();
             DeviceList currentDevices = this.deviceTracker.currentDevices();
@@ -164,7 +144,7 @@ public class SoundEngine {
    }
 
    public void updateCategoryVolume(final SoundSource source, final float gain) {
-      this.gainBySource.put(source, Mth.clamp(gain, 0.0F, 1.0F));
+      this.gainBySource.put(source, Math.clamp(gain, 0.0F, 1.0F));
       this.refreshCategoryVolume(source);
    }
 
@@ -204,7 +184,7 @@ public class SoundEngine {
       if (!currentDevices.equals(this.lastSeenDevices)) {
          String currentDeviceName = this.library.currentDeviceName();
          if (!currentDevices.allDevices().contains(currentDeviceName)) {
-            LOGGER.info("Current audio device has disapeared!");
+            LOGGER.info("Current audio device has disappeared!");
             shouldChangeDevice = true;
          }
 
@@ -264,6 +244,10 @@ public class SoundEngine {
                   channel.setPitch(pitch);
                   channel.setSelfPosition(position);
                });
+               if (instance.isLooping() && this.tickCount % 10 == 0 && volume > 0.0F && !this.listeners.isEmpty()) {
+                  float attenuationDistance = instance.getSound().getAttenuationDistance(instance.getVolume());
+                  this.notifyListeners(instance, instance.getSoundEvent(), attenuationDistance);
+               }
             }
          }
       }
@@ -287,7 +271,7 @@ public class SoundEngine {
 
                try {
                   this.instanceBySource.remove(instance.getSource(), instance);
-               } catch (RuntimeException var7) {
+               } catch (RuntimeException var8) {
                }
 
                if (instance instanceof TickableSoundInstance) {
@@ -311,6 +295,18 @@ public class SoundEngine {
             queueIterator.remove();
          }
       }
+   }
+
+   private void notifyListeners(final SoundInstance instance, final WeighedSoundEvents soundEvent, final float attenuationDistance) {
+      float range = getRange(instance.isRelative(), instance.getAttenuation(), attenuationDistance);
+
+      for (SoundEventListener listener : this.listeners) {
+         listener.onPlaySound(instance, soundEvent, range, this.loaded);
+      }
+   }
+
+   private static float getRange(final boolean isRelative, final SoundInstance.Attenuation instance, final float attenuationDistance) {
+      return !isRelative && instance != SoundInstance.Attenuation.NONE ? attenuationDistance : Float.POSITIVE_INFINITY;
    }
 
    private void tickMusicWhenPaused() {
@@ -352,55 +348,32 @@ public class SoundEngine {
    }
 
    public SoundEngine.PlayResult play(final SoundInstance instance) {
-      if (!this.loaded) {
-         return SoundEngine.PlayResult.NOT_STARTED;
-      }
-
       if (!instance.canPlaySound()) {
          return SoundEngine.PlayResult.NOT_STARTED;
       }
 
-      WeighedSoundEvents soundEvent = instance.resolve(this.soundManager);
       Identifier eventLocation = instance.getIdentifier();
-      if (soundEvent == null) {
-         if (ONLY_WARN_ONCE.add(eventLocation)) {
-            LOGGER.warn(MARKER, "Unable to play unknown soundEvent: {}", eventLocation);
-         }
-
-         if (!SharedConstants.DEBUG_SUBTITLES) {
-            return SoundEngine.PlayResult.NOT_STARTED;
-         }
-
-         soundEvent = new WeighedSoundEvents(eventLocation, "FOR THE DEBUG!");
-      }
-
-      Sound sound = instance.getSound();
-      if (sound == SoundManager.INTENTIONALLY_EMPTY_SOUND) {
-         return SoundEngine.PlayResult.NOT_STARTED;
-      }
-
-      if (sound == SoundManager.EMPTY_SOUND) {
-         if (ONLY_WARN_ONCE.add(eventLocation)) {
-            LOGGER.warn(MARKER, "Unable to play empty soundEvent: {}", eventLocation);
+      if (!instance.resolveAndSelectSound(this.soundManager)) {
+         if (this.alreadyHadWarning.add(eventLocation)) {
+            LOGGER.warn(MARKER, "Unable to play unknown or empty soundEvent: {}", eventLocation);
          }
 
          return SoundEngine.PlayResult.NOT_STARTED;
       } else {
+         WeighedSoundEvents soundEvent = instance.getSoundEvent();
+         Sound sound = instance.getSound();
          float instanceVolume = instance.getVolume();
-         float attenuationDistance = Math.max(instanceVolume, 1.0F) * sound.getAttenuationDistance();
-         SoundSource soundSource = instance.getSource();
-         float volume = this.calculateVolume(instanceVolume, soundSource);
-         float pitch = this.calculatePitch(instance);
-         SoundInstance.Attenuation attenuation = instance.getAttenuation();
-         boolean isRelative = instance.isRelative();
+         float attenuationDistance = sound.getAttenuationDistance(instanceVolume);
          if (!this.listeners.isEmpty()) {
-            float range = !isRelative && attenuation != SoundInstance.Attenuation.NONE ? attenuationDistance : Float.POSITIVE_INFINITY;
-
-            for (SoundEventListener listener : this.listeners) {
-               listener.onPlaySound(instance, soundEvent, range);
-            }
+            this.notifyListeners(instance, soundEvent, attenuationDistance);
          }
 
+         if (!this.loaded) {
+            return SoundEngine.PlayResult.NOT_STARTED;
+         }
+
+         SoundSource soundSource = instance.getSource();
+         float volume = this.calculateVolume(instanceVolume, soundSource);
          boolean startedSilently = false;
          if (volume == 0.0F) {
             if (!instance.canStartSilent() && soundSource != SoundSource.MUSIC) {
@@ -418,7 +391,7 @@ public class SoundEngine {
             .createHandle(sound.shouldStream() ? Library.Pool.STREAMING : Library.Pool.STATIC);
          ChannelAccess.ChannelHandle handle = handleFuture.join();
          if (handle == null) {
-            if (SharedConstants.IS_RUNNING_IN_IDE) {
+            if (DevUtil.IS_RUNNING_IN_IDE) {
                LOGGER.warn("Failed to create new sound handle");
             }
 
@@ -428,10 +401,11 @@ public class SoundEngine {
             this.soundDeleteTime.put(instance, this.tickCount + 20);
             this.instanceToChannel.put(instance, handle);
             this.instanceBySource.put(soundSource, instance);
+            float pitch = this.calculatePitch(instance);
             handle.execute(channel -> {
                channel.setPitch(pitch);
                channel.setVolume(volume);
-               if (attenuation == SoundInstance.Attenuation.LINEAR) {
+               if (instance.getAttenuation() == SoundInstance.Attenuation.LINEAR) {
                   channel.linearAttenuation(attenuationDistance);
                } else {
                   channel.disableAttenuation();
@@ -439,7 +413,7 @@ public class SoundEngine {
 
                channel.setLooping(isLooping && !isStreaming);
                channel.setSelfPosition(position);
-               channel.setRelative(isRelative);
+               channel.setRelative(instance.isRelative());
             });
             if (!isStreaming) {
                this.soundBuffers.getCompleteBuffer(sound.getPath()).thenAccept(soundBuffer -> handle.execute(channel -> {
@@ -471,7 +445,7 @@ public class SoundEngine {
    }
 
    private float calculatePitch(final SoundInstance instance) {
-      return Mth.clamp(instance.getPitch(), 0.5F, 2.0F);
+      return Math.clamp(instance.getPitch(), 0.5F, 2.0F);
    }
 
    private float calculateVolume(final SoundInstance instance) {
@@ -479,7 +453,7 @@ public class SoundEngine {
    }
 
    private float calculateVolume(final float volume, final SoundSource source) {
-      return Mth.clamp(volume, 0.0F, 1.0F) * Mth.clamp(this.options.getFinalSoundSourceVolume(source), 0.0F, 1.0F) * this.gainBySource.getFloat(source);
+      return Math.clamp(volume, 0.0F, 1.0F) * Math.clamp(this.options.getFinalSoundSourceVolume(source), 0.0F, 1.0F) * this.gainBySource.getFloat(source);
    }
 
    public void pauseAllExcept(final SoundSource... ignoredSources) {
@@ -503,9 +477,14 @@ public class SoundEngine {
    }
 
    public void updateSource(final Camera camera) {
-      if (this.loaded && camera.isInitialized()) {
+      if (camera.isInitialized()) {
          ListenerTransform transform = new ListenerTransform(camera.position(), new Vec3(camera.forwardVector()), new Vec3(camera.upVector()));
-         this.executor.execute(() -> this.listener.setTransform(transform));
+         this.executor.execute(() -> {
+            this.listener.setTransform(transform);
+            if (this.loaded) {
+               this.listener.update();
+            }
+         });
       }
    }
 
@@ -527,8 +506,8 @@ public class SoundEngine {
       }
    }
 
-   public String getChannelDebugString() {
-      return this.library.getChannelDebugString();
+   public void getChannelDebugString(final DebugFact fact) {
+      this.library.getChannelDebugString(fact);
    }
 
    public void getSoundCacheDebugStats(final SoundBufferLibrary.DebugOutput output) {

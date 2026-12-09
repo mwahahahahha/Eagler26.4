@@ -47,10 +47,10 @@ public class SalmonRenderer extends MobRenderer<Salmon, SalmonRenderState, Salmo
       }
 
       float bodyZRot = amplitudeMultiplier * 4.3F * Mth.sin(angleMultiplier * 0.6F * state.ageInTicks);
-      poseStack.mulPose(Axis.YP.rotationDegrees(bodyZRot));
+      poseStack.rotateDegrees(Axis.YP, bodyZRot);
       if (!state.isInWater) {
          poseStack.translate(0.2F, 0.1F, 0.0F);
-         poseStack.mulPose(Axis.ZP.rotationDegrees(90.0F));
+         poseStack.rotateDegrees(Axis.ZP, 90.0F);
       }
    }
 

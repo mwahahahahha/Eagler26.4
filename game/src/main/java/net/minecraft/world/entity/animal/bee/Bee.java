@@ -1,7 +1,7 @@
 package net.minecraft.world.entity.animal.bee;
 
-import com.google.common.collect.Lists;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -20,7 +21,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.PoiTypeTags;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.TimeUtil;
 import net.minecraft.util.VisibleForDebug;
@@ -48,7 +48,7 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.FlyingMoveControl;
-import net.minecraft.world.entity.ai.control.LookControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.goal.BreedGoal;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.FollowParentGoal;
@@ -74,6 +74,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
@@ -154,7 +155,7 @@ public class Bee extends Animal implements NeutralMob {
       this.setPathfindingMalus(PathType.FIRE, -1.0F);
       this.setPathfindingMalus(PathType.WATER, -1.0F);
       this.setPathfindingMalus(PathType.WATER_BORDER, 16.0F);
-      this.setPathfindingMalus(PathType.COCOA, -1.0F);
+      this.setPathfindingMalus(PathType.AVOID_IN_AIR, -1.0F);
       this.setPathfindingMalus(PathType.FENCE, -1.0F);
    }
 
@@ -242,7 +243,7 @@ public class Bee extends Animal implements NeutralMob {
 
          this.setHasStung(true);
          this.stopBeingAngry();
-         this.playSound(SoundEvents.BEE_STING, 1.0F, 1.0F);
+         this.playSound(SoundEvents.BEE_STING);
       }
 
       return wasHurt;
@@ -373,7 +374,7 @@ public class Bee extends Animal implements NeutralMob {
 
       if (hasStung) {
          this.timeSinceSting++;
-         if (this.timeSinceSting % 5 == 0 && this.random.nextInt(Mth.clamp(1200 - this.timeSinceSting, 1, 1200)) == 0) {
+         if (this.timeSinceSting % 5 == 0 && this.random.nextInt(Math.clamp(1200 - this.timeSinceSting, 1, 1200)) == 0) {
             this.hurtServer(level, this.damageSources().generic(), this.getHealth());
          }
       }
@@ -606,7 +607,7 @@ public class Bee extends Animal implements NeutralMob {
    }
 
    @Override
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
    }
 
    @Override
@@ -639,8 +640,8 @@ public class Bee extends Animal implements NeutralMob {
    }
 
    @Override
-   protected void jumpInLiquid(final TagKey<Fluid> type) {
-      this.setDeltaMovement(this.getDeltaMovement().add(0.0, 0.01, 0.0));
+   protected void jumpInLiquid(final List<Holder<Fluid>> fluidTypes) {
+      this.addDeltaMovement(0.0, 0.01, 0.0);
    }
 
    @Override
@@ -774,7 +775,7 @@ public class Bee extends Animal implements NeutralMob {
       public static final int MAX_TRAVELLING_TICKS = 2400;
       private int travellingTicks;
       private static final int MAX_BLACKLISTED_TARGETS = 3;
-      private final List<BlockPos> blacklistedTargets = Lists.newArrayList();
+      private final List<BlockPos> blacklistedTargets = new ArrayList<>();
       private @Nullable Path lastPath;
       private static final int TICKS_BEFORE_HIVE_DROP = 60;
       private int ticksStuck;
@@ -979,8 +980,8 @@ public class Bee extends Animal implements NeutralMob {
                      }
                   } else if (belowState.is(Blocks.CAVE_VINES) || belowState.is(Blocks.CAVE_VINES_PLANT)) {
                      BonemealableBlock bonemealableBlock = (BonemealableBlock)belowState.getBlock();
-                     if (bonemealableBlock.isValidBonemealTarget(Bee.this.level(), belowPos, belowState)) {
-                        bonemealableBlock.performBonemeal((ServerLevel)Bee.this.level(), Bee.this.random, belowPos, belowState);
+                     if (bonemealableBlock.isValidBonemealTarget(Bee.this.level(), belowPos, belowState, BonemealSource.MOB)) {
+                        bonemealableBlock.performBonemeal((ServerLevel)Bee.this.level(), Bee.this.random, belowPos, belowState, BonemealSource.MOB);
                         growState = Bee.this.level().getBlockState(belowPos);
                      }
                   }
@@ -1053,7 +1054,7 @@ public class Bee extends Animal implements NeutralMob {
       }
    }
 
-   private class BeeLookControl extends LookControl {
+   private class BeeLookControl extends StandardLookControl {
       public BeeLookControl(final Mob mob) {
          super(mob);
       }
@@ -1205,7 +1206,7 @@ public class Bee extends Animal implements NeutralMob {
                      this.successfulPollinatingTicks++;
                      if (Bee.this.random.nextFloat() < 0.05F && this.successfulPollinatingTicks > this.lastSoundPlayedTick + 60) {
                         this.lastSoundPlayedTick = this.successfulPollinatingTicks;
-                        Bee.this.playSound(SoundEvents.BEE_POLLINATE, 1.0F, 1.0F);
+                        Bee.this.playSound(SoundEvents.BEE_POLLINATE);
                      }
                   }
                }
@@ -1222,25 +1223,27 @@ public class Bee extends Animal implements NeutralMob {
       }
 
       private Optional<BlockPos> findNearbyFlower() {
-         Iterable<BlockPos> closestNearbyFlowers = BlockPos.withinManhattan(Bee.this.blockPosition(), 5, 5, 5);
          Long2LongOpenHashMap tempCache = new Long2LongOpenHashMap();
+         Optional<BlockPos> result = Bee.this.level()
+            .findBlocksInBoxByManhattanDistance(Bee.this.blockPosition(), 5)
+            .filterState(Bee::attractsBees)
+            .findFirst((pos, var3) -> {
+               long unreachableUntilTime = this.unreachableFlowerCache.getOrDefault(pos.asLong(), Long.MIN_VALUE);
+               if (Bee.this.level().getGameTime() < unreachableUntilTime) {
+                  tempCache.put(pos.asLong(), unreachableUntilTime);
+                  return false;
+               }
 
-         for (BlockPos pos : closestNearbyFlowers) {
-            long unreachableUntilTime = this.unreachableFlowerCache.getOrDefault(pos.asLong(), Long.MIN_VALUE);
-            if (Bee.this.level().getGameTime() < unreachableUntilTime) {
-               tempCache.put(pos.asLong(), unreachableUntilTime);
-            } else if (Bee.attractsBees(Bee.this.level().getBlockState(pos))) {
                Path path = Bee.this.navigation.createPath(pos, 1);
                if (path != null && path.canReach()) {
-                  return Optional.of(pos);
+                  return true;
                }
 
                tempCache.put(pos.asLong(), Bee.this.level().getGameTime() + 600L);
-            }
-         }
-
+               return false;
+            });
          this.unreachableFlowerCache = tempCache;
-         return Optional.empty();
+         return result;
       }
    }
 

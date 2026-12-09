@@ -10,7 +10,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
-import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -29,7 +28,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
-public enum Direction implements StringRepresentable {
+public enum Direction implements Directional, StringRepresentable {
    DOWN(0, 1, -1, "down", Direction.AxisDirection.NEGATIVE, Direction.Axis.Y, new Vec3i(0, -1, 0)),
    UP(1, 0, -1, "up", Direction.AxisDirection.POSITIVE, Direction.Axis.Y, new Vec3i(0, 1, 0)),
    NORTH(2, 3, 2, "north", Direction.AxisDirection.NEGATIVE, Direction.Axis.Z, new Vec3i(0, 0, -1)),
@@ -39,8 +38,9 @@ public enum Direction implements StringRepresentable {
 
    public static final StringRepresentable.EnumCodec<Direction> CODEC = StringRepresentable.fromEnum(Direction::values);
    public static final Codec<Direction> VERTICAL_CODEC = CODEC.validate(Direction::verifyVertical);
-   public static final IntFunction<Direction> BY_ID = ByIdMap.continuous(Direction::get3DDataValue, values(), ByIdMap.OutOfBoundsStrategy.WRAP);
-   public static final StreamCodec<ByteBuf, Direction> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, Direction::get3DDataValue);
+   public static final StreamCodec<ByteBuf, Direction> STREAM_CODEC = ByteBufCodecs.enumCodec(
+      Direction.class, Direction::get3DDataValue, ByIdMap.OutOfBoundsStrategy.WRAP
+   );
    @Deprecated
    public static final Codec<Direction> LEGACY_ID_CODEC = Codec.BYTE.xmap(Direction::from3DDataValue, d -> (byte)d.get3DDataValue());
    @Deprecated
@@ -252,16 +252,24 @@ public enum Direction implements StringRepresentable {
       };
    }
 
+   @Override
    public int getStepX() {
       return this.normal.getX();
    }
 
+   @Override
    public int getStepY() {
       return this.normal.getY();
    }
 
+   @Override
    public int getStepZ() {
       return this.normal.getZ();
+   }
+
+   @Override
+   public Vec3i getStep() {
+      return this.getUnitVec3i();
    }
 
    public Vector3f step() {
@@ -314,7 +322,7 @@ public enum Direction implements StringRepresentable {
 
    public static Direction getApproximateNearest(final float dx, final float dy, final float dz) {
       Direction result = NORTH;
-      float highestDot = Float.MIN_VALUE;
+      float highestDot = Float.NEGATIVE_INFINITY;
 
       for (Direction direction : VALUES) {
          float dot = dx * direction.normal.getX() + dy * direction.normal.getY() + dz * direction.normal.getZ();
@@ -400,84 +408,9 @@ public enum Direction implements StringRepresentable {
    }
 
    public enum Axis implements Predicate<Direction>, StringRepresentable {
-      X("x") {
-         @Override
-         public int choose(final int x, final int y, final int z) {
-            return x;
-         }
-
-         @Override
-         public boolean choose(final boolean x, final boolean y, final boolean z) {
-            return x;
-         }
-
-         @Override
-         public double choose(final double x, final double y, final double z) {
-            return x;
-         }
-
-         @Override
-         public Direction getPositive() {
-            return Direction.EAST;
-         }
-
-         @Override
-         public Direction getNegative() {
-            return Direction.WEST;
-         }
-      },
-      Y("y") {
-         @Override
-         public int choose(final int x, final int y, final int z) {
-            return y;
-         }
-
-         @Override
-         public double choose(final double x, final double y, final double z) {
-            return y;
-         }
-
-         @Override
-         public boolean choose(final boolean x, final boolean y, final boolean z) {
-            return y;
-         }
-
-         @Override
-         public Direction getPositive() {
-            return Direction.UP;
-         }
-
-         @Override
-         public Direction getNegative() {
-            return Direction.DOWN;
-         }
-      },
-      Z("z") {
-         @Override
-         public int choose(final int x, final int y, final int z) {
-            return z;
-         }
-
-         @Override
-         public double choose(final double x, final double y, final double z) {
-            return z;
-         }
-
-         @Override
-         public boolean choose(final boolean x, final boolean y, final boolean z) {
-            return z;
-         }
-
-         @Override
-         public Direction getPositive() {
-            return Direction.SOUTH;
-         }
-
-         @Override
-         public Direction getNegative() {
-            return Direction.NORTH;
-         }
-      };
+      X("x"),
+      Y("y"),
+      Z("z");
 
       public static final Direction.Axis[] VALUES = values();
       public static final StringRepresentable.EnumCodec<Direction.Axis> CODEC = StringRepresentable.fromEnum(Direction.Axis::values);
@@ -503,9 +436,21 @@ public enum Direction implements StringRepresentable {
          return this == X || this == Z;
       }
 
-      public abstract Direction getPositive();
+      public Direction getPositive() {
+         return switch (this) {
+            case X -> Direction.EAST;
+            case Y -> Direction.UP;
+            case Z -> Direction.SOUTH;
+         };
+      }
 
-      public abstract Direction getNegative();
+      public Direction getNegative() {
+         return switch (this) {
+            case X -> Direction.WEST;
+            case Y -> Direction.DOWN;
+            case Z -> Direction.NORTH;
+         };
+      }
 
       public Direction[] getDirections() {
          return new Direction[]{this.getPositive(), this.getNegative()};
@@ -536,11 +481,29 @@ public enum Direction implements StringRepresentable {
          return this.name;
       }
 
-      public abstract int choose(final int x, final int y, final int z);
+      public int choose(final int x, final int y, final int z) {
+         return switch (this) {
+            case X -> x;
+            case Y -> y;
+            case Z -> z;
+         };
+      }
 
-      public abstract double choose(final double x, final double y, final double z);
+      public double choose(final double x, final double y, final double z) {
+         return switch (this) {
+            case X -> x;
+            case Y -> y;
+            case Z -> z;
+         };
+      }
 
-      public abstract boolean choose(final boolean x, final boolean y, final boolean z);
+      public boolean choose(final boolean x, final boolean y, final boolean z) {
+         return switch (this) {
+            case X -> x;
+            case Y -> y;
+            case Z -> z;
+         };
+      }
    }
 
    public enum AxisDirection {

@@ -28,14 +28,13 @@ public record RunFunction(Identifier function) implements EnchantmentEntityEffec
       ServerFunctionManager functions = server.getFunctions();
       Optional<CommandFunction<CommandSourceStack>> function = functions.get(this.function);
       if (function.isPresent()) {
-         CommandSourceStack source = server.createCommandSourceStack()
+         CommandSourceStack source = server.createCommandSourceStack(serverLevel)
             .withPermission(LevelBasedPermissionSet.GAMEMASTER)
             .withSuppressedOutput()
             .withEntity(entity)
-            .withLevel(serverLevel)
             .withPosition(position)
             .withRotation(entity.getRotationVector());
-         functions.execute(function.get(), source);
+         ServerFunctionManager.execute(function.get(), source);
       } else {
          LOGGER.error("Enchantment run_function effect failed for non-existent function {}", this.function);
       }

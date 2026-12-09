@@ -1,6 +1,5 @@
 package net.minecraft.network;
 
-import com.google.common.collect.Queues;
 import com.mojang.logging.LogUtils;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.Channel;
@@ -9,6 +8,7 @@ import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelId;
 import io.netty.channel.ChannelInboundHandler;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
@@ -24,10 +24,9 @@ import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.TimeoutException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
-import java.nio.channels.ClosedChannelException;
 import java.util.Objects;
 import java.util.Queue;
-import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import javax.crypto.Cipher;
@@ -44,10 +43,6 @@ import net.minecraft.network.protocol.handshake.ServerHandshakePacketListener;
 import net.minecraft.network.protocol.login.ClientLoginPacketListener;
 import net.minecraft.network.protocol.login.ClientboundLoginDisconnectPacket;
 import net.minecraft.network.protocol.login.LoginProtocols;
-import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
-import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
-import net.minecraft.network.protocol.game.ServerboundAttackPacket;
-import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.status.ClientStatusPacketListener;
 import net.minecraft.network.protocol.status.StatusProtocols;
 import net.minecraft.server.RunningOnDifferentThreadException;
@@ -68,9 +63,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    public static final Marker PACKET_RECEIVED_MARKER = Util.make(MarkerFactory.getMarker("PACKET_RECEIVED"), m -> m.add(PACKET_MARKER));
    public static final Marker PACKET_SENT_MARKER = Util.make(MarkerFactory.getMarker("PACKET_SENT"), m -> m.add(PACKET_MARKER));
    private static final ProtocolInfo<ServerHandshakePacketListener> INITIAL_PROTOCOL = HandshakeProtocols.SERVERBOUND;
+   public static final Component PACKET_HANDLER_ERROR_DISCONNECT_REASON = Component.translatable("disconnect.packetError");
    private final PacketFlow receiving;
-   private volatile boolean sendLoginDisconnect = true;
-   private final Queue<Consumer<Connection>> pendingActions = Queues.newConcurrentLinkedQueue();
+   private volatile Connection.ClientboundDisconnectPacketType disconnectPacketType = Connection.ClientboundDisconnectPacketType.NONE;
+   private final Queue<Consumer<Connection>> pendingActions = new ConcurrentLinkedQueue<>();
    private Channel channel;
    private SocketAddress address;
    private volatile @Nullable PacketListener disconnectListener;
@@ -85,88 +81,13 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    private boolean handlingFault;
    private volatile @Nullable DisconnectionDetails delayedDisconnect;
    private @Nullable BandwidthDebugMonitor bandwidthDebugMonitor;
-   private @Nullable UUID intendedProfileId;
-   private @Nullable Runnable eaglerTransportPump;
-   private @Nullable Runnable eaglerTransportClose;
-   private @Nullable Runnable eaglerTransportFlush;
-   private int eaglerHandshakeVersion;
-   private @Nullable Consumer<byte[]> eaglerMessageSender;
-   private @Nullable Consumer<byte[]> eaglerMessageReceiver;
-   private boolean relayedLANConnection;
-   // Eagler serverWorker (Phase 3.4 seam c): the worker packet bridge runs the vanilla
-   // pipeline inside an EmbeddedChannel (not a LocalChannel), so isMemoryConnection() would
-   // read false and the 15s keep-alive timeout would fire (gap #15). This flag lets the
-   // WorkerPacketBridge mark the bridged Connection as a memory/local connection so the
-   // no-timeout semantics survive across the worker boundary. Default false = byte-identical
-   // behaviour for every non-bridged (real socket / real LocalChannel) connection.
-   private boolean forcedMemoryConnection;
 
    public Connection(final PacketFlow receiving) {
       this.receiving = receiving;
    }
 
-   /** Eagler serverWorker: mark this Connection as an in-memory (LAN/integrated) connection
-    *  even though its channel is an {@code EmbeddedChannel} rather than a netty
-    *  {@code LocalChannel} (see {@link net.lax1dude.eaglercraft.v1_8.sp.server.WorkerPacketBridge}).
-    *  Preserves the gap #15 no-keep-alive-timeout behaviour for the bridged local server. */
-   public void setForcedMemoryConnection(final boolean forced) {
-      this.forcedMemoryConnection = forced;
-   }
-
-   public void setRelayedLANConnection(final boolean relayed) {
-      this.relayedLANConnection = relayed;
-   }
-
-   public boolean isRelayedLANConnection() {
-      return this.relayedLANConnection;
-   }
-
-   public void setEaglerTransport(final Runnable pump, final Runnable close) {
-      this.setEaglerTransport(pump, close, null);
-   }
-
-   /**
-    * Installs a browser transport and, when supplied, a callback which forwards
-    * data that Netty has just flushed. Direct Eagler WebSockets use this to retain
-    * the 1.8 transport's immediate packet-send semantics; relays and direct TCP
-    * deliberately keep their existing tick-coalesced byte-stream behavior.
-    */
-   public void setEaglerTransport(final Runnable pump, final Runnable close, final @Nullable Runnable flush) {
-      this.eaglerTransportPump = pump;
-      this.eaglerTransportClose = close;
-      this.eaglerTransportFlush = flush;
-   }
-
-   /**
-    * Installs the out-of-band Eagler game-message path used by handshake v5.
-    * These messages are WebSocket frames prefixed with {@code 0xEE}; they are
-    * deliberately separate from the Minecraft packet codec.
-    */
-   public void setEaglerMessageTransport(final int handshakeVersion, final Consumer<byte[]> sender) {
-      this.eaglerHandshakeVersion = handshakeVersion;
-      this.eaglerMessageSender = sender;
-   }
-
-   public int getEaglerHandshakeVersion() {
-      return this.eaglerHandshakeVersion;
-   }
-
-   public void setEaglerMessageReceiver(final @Nullable Consumer<byte[]> receiver) {
-      this.eaglerMessageReceiver = receiver;
-   }
-
-   public void sendEaglerMessage(final byte[] payload) {
-      Consumer<byte[]> sender = this.eaglerMessageSender;
-      if (sender != null) {
-         sender.accept(payload);
-      }
-   }
-
-   public void receiveEaglerMessage(final byte[] payload) {
-      Consumer<byte[]> receiver = this.eaglerMessageReceiver;
-      if (receiver != null) {
-         receiver.accept(payload);
-      }
+   public ChannelId channelId() {
+      return this.channel.id();
    }
 
    public void channelActive(final ChannelHandlerContext ctx) throws Exception {
@@ -186,21 +107,6 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       if (cause instanceof SkipPacketException) {
          LOGGER.debug("Skipping packet due to errors", cause.getCause());
       } else {
-         StringBuilder causeChain = new StringBuilder();
-         int causeDepth = 0;
-         for (Throwable detail = cause; detail != null && causeDepth < 12; detail = detail.getCause(), ++causeDepth) {
-            if (causeDepth != 0) {
-               causeChain.append(" <- ");
-            }
-            causeChain.append(detail.getClass().getName());
-            if (detail.getMessage() != null) {
-               causeChain.append(": ").append(detail.getMessage());
-            }
-            if (detail.getCause() == detail) {
-               break;
-            }
-         }
-         LOGGER.warn("Connection pipeline failure: {}", causeChain);
          boolean isFirstFault = !this.handlingFault;
          this.handlingFault = true;
          if (this.channel.isOpen()) {
@@ -208,9 +114,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                LOGGER.debug("Timeout", cause);
                this.disconnect(Component.translatable("disconnect.timeout"));
             } else {
-               String displayedCause = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.isEnabled()
-                  ? causeChain.toString() : cause.toString();
-               Component reason = Component.translatable("disconnect.genericReason", "Internal Exception: " + displayedCause);
+               Component reason = Component.translatable("disconnect.genericReason", "Internal Exception: " + cause);
                PacketListener listener = this.packetListener;
                DisconnectionDetails details;
                if (listener != null) {
@@ -221,9 +125,17 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
 
                if (isFirstFault) {
                   LOGGER.debug("Failed to sent packet", cause);
+                  Packet<?> disconnectPacket = null;
                   if (this.getSending() == PacketFlow.CLIENTBOUND) {
-                     Packet<?> packet = this.sendLoginDisconnect ? new ClientboundLoginDisconnectPacket(reason) : new ClientboundDisconnectPacket(reason);
-                     this.send(packet, PacketSendListener.thenRun(() -> this.disconnect(details)));
+                     disconnectPacket = switch (this.disconnectPacketType) {
+                        case NONE -> null;
+                        case LOGIN -> new ClientboundLoginDisconnectPacket(reason);
+                        case STRICT -> new ClientboundDisconnectPacket(reason);
+                     };
+                  }
+
+                  if (disconnectPacket != null) {
+                     this.send(disconnectPacket, PacketSendListener.thenRun(() -> this.disconnect(details)));
                   } else {
                      this.disconnect(details);
                   }
@@ -238,14 +150,6 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       }
    }
 
-   // Eagler: explicit type check — TeaVM can't resolve the SimpleChannelInboundHandler<Packet<?>>
-   // generic (TypeParameterMatcher), so the compat matcher accepts everything; without this, non-
-   // Packet pipeline messages would wrongly reach channelRead0.
-   @Override
-   public boolean acceptInboundMessage(final Object msg) {
-      return msg instanceof Packet;
-   }
-
    protected void channelRead0(final ChannelHandlerContext ctx, final Packet<?> packet) {
       if (this.channel.isOpen()) {
          PacketListener packetListener = this.packetListener;
@@ -254,7 +158,6 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
 
          if (packetListener.shouldHandleMessage(packet)) {
-            traceActionTransportReceipt(packet);
             try {
                genericsFtw(packet, packetListener);
             } catch (RunningOnDifferentThreadException var5) {
@@ -262,35 +165,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                this.disconnect(Component.translatable("multiplayer.disconnect.server_shutdown"));
             } catch (ClassCastException exception) {
                LOGGER.error("Received {} that couldn't be processed", packet.getClass(), exception);
-               this.disconnect(Component.translatable("multiplayer.disconnect.invalid_packet"));
+               this.disconnect(PACKET_HANDLER_ERROR_DISCONNECT_REASON);
             }
 
             this.receivedPackets++;
          }
-      }
-   }
-
-   private static void traceActionTransportReceipt(final Packet<?> packet) {
-      if (packet instanceof ServerboundUseItemOnPacket usePacket) {
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.actionTrace(
-            "use_block", usePacket.getSequence(), "transport_receipt", -1,
-            "pos=" + usePacket.getHitResult().getBlockPos().getX() + ","
-               + usePacket.getHitResult().getBlockPos().getY() + ","
-               + usePacket.getHitResult().getBlockPos().getZ()
-         );
-      } else if (packet instanceof ServerboundAttackPacket attackPacket) {
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.actionTrace(
-            "attack", attackPacket.entityId(), "transport_receipt", -1,
-            "target=" + attackPacket.entityId()
-         );
-      } else if (packet instanceof ClientboundOpenScreenPacket openPacket) {
-         net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.openScreenPacketStage(
-            "transport_receipt", openPacket.getContainerId(), 0L
-         );
-      } else if (packet instanceof ClientboundDamageEventPacket damagePacket) {
-         net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.attackPacketStage(
-            "transport_receipt", damagePacket.entityId(), 0L, "damage_event"
-         );
       }
    }
 
@@ -311,64 +190,6 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       }
    }
 
-   private static void syncAfterConfigurationChange(final ChannelFuture future) {
-      // Eagler: netty's syncUninterruptibly() rethrows a failed protocol-change future through
-      // Throwable.getSuppressed(), which crashes on TeaVM (null suppressed array) and masks the
-      // real cause. Await + inspect directly. This is THE choke point for every protocol
-      // transition (handshake->login->config->play, in + outbound).
-      future.awaitUninterruptibly();
-      if (future.isSuccess()) {
-         return;
-      }
-      Throwable cause = future.cause();
-      if (cause instanceof ClosedChannelException) {
-         LOGGER.info("Connection closed during protocol change");
-         return;
-      }
-      throw new RuntimeException("Protocol change failed: " + describeCauseSafely(cause));
-   }
-
-   // Eagler: format a netty future's cause WITHOUT touching getSuppressed (which crashes on TeaVM).
-   // Walks the FULL cause chain (class + message + any stack) so the root of a wrapped
-   // EncoderException/etc. is legible even though TeaVM emits empty Java stacks.
-   static String describeCauseSafely(final Throwable cause) {
-      if (cause == null) {
-         return "(no cause reported)";
-      }
-      StringBuilder sb = new StringBuilder();
-      Throwable c = cause;
-      int depth = 0;
-      while (c != null && depth < 12) {
-         if (depth > 0) {
-            sb.append("\n  Caused by: ");
-         }
-         sb.append(c.getClass().getName());
-         String msg = c.getMessage();
-         if (msg != null) {
-            sb.append(": ").append(msg);
-         }
-         try {
-            StackTraceElement[] st = c.getStackTrace();
-            for (int i = 0; i < st.length && i < 6; i++) {
-               sb.append("\n      at ").append(st[i]);
-            }
-         } catch (Throwable ignored) {
-         }
-         Throwable next;
-         try {
-            next = c.getCause();
-         } catch (Throwable ignored) {
-            break;
-         }
-         if (next == c) {
-            break;
-         }
-         c = next;
-         depth++;
-      }
-      return sb.toString();
-   }
-
    public <T extends PacketListener> void setupInboundProtocol(final ProtocolInfo<T> protocol, final T packetListener) {
       this.validateListener(protocol, packetListener);
       if (protocol.flow() != this.getReceiving()) {
@@ -384,7 +205,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          configMessage = configMessage.andThen(ctx -> ctx.pipeline().addAfter("decoder", "bundler", newBundler));
       }
 
-      syncAfterConfigurationChange(this.channel.writeAndFlush(configMessage));
+      this.channel.writeAndFlush(configMessage);
    }
 
    public void setupOutboundProtocol(final ProtocolInfo<?> protocol) {
@@ -398,32 +219,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          PacketBundleUnpacker newUnbundler = new PacketBundleUnpacker(bundlerInfo);
          configMessage = configMessage.andThen(ctx -> ctx.pipeline().addAfter("encoder", "unbundler", newUnbundler));
       }
-
-      boolean isLoginProtocol = protocol.id() == ConnectionProtocol.LOGIN;
-      syncAfterConfigurationChange(this.channel.writeAndFlush(configMessage.andThen(ctx -> this.sendLoginDisconnect = isLoginProtocol)));
-   }
-
-   /**
-    * Installs an outbound protocol after EaglerXServer has completed the login
-    * handshake outside Minecraft's packet pipeline. The normal path swaps the
-    * initial handshake encoder when a terminal login packet is encoded; there is
-    * no such packet on the Eagler v5 handshake path.
-    */
-   public void setupOutboundProtocolAfterEaglerHandshake(final ProtocolInfo<?> protocol) {
-      if (protocol.flow() != this.getSending()) {
-         throw new IllegalStateException("Invalid outbound protocol: " + protocol.id());
-      }
-
-      ChannelPipeline pipeline = this.channel.pipeline();
-      if (pipeline.get("unbundler") != null) {
-         pipeline.remove("unbundler");
-      }
-      pipeline.replace("encoder", "encoder", new PacketEncoder<>(protocol));
-      BundlerInfo bundlerInfo = protocol.bundlerInfo();
-      if (bundlerInfo != null) {
-         pipeline.addAfter("encoder", "unbundler", new PacketBundleUnpacker(bundlerInfo));
-      }
-      this.sendLoginDisconnect = protocol.id() == ConnectionProtocol.LOGIN;
+      Connection.ClientboundDisconnectPacketType pendingDisconnectPacketType = switch (protocol.id()) {
+         case HANDSHAKING, STATUS -> Connection.ClientboundDisconnectPacketType.NONE;
+         case LOGIN -> Connection.ClientboundDisconnectPacketType.LOGIN;
+         case PLAY, CONFIGURATION -> Connection.ClientboundDisconnectPacketType.STRICT;
+      };
+      this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType));
    }
 
    public void setListenerForServerboundHandshake(final PacketListener packetListener) {
@@ -438,33 +239,39 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       }
    }
 
-   public void initiateServerboundStatusConnection(final String hostName, final int port, final ClientStatusPacketListener listener) {
-      this.initiateServerboundConnection(hostName, port, StatusProtocols.SERVERBOUND, StatusProtocols.CLIENTBOUND, listener, ClientIntent.STATUS);
+   public void initiateServerboundStatusConnection(final ServerConnectionDetails hostInfo, final ClientStatusPacketListener listener) {
+      this.initiateServerboundConnection(hostInfo, StatusProtocols.SERVERBOUND, StatusProtocols.CLIENTBOUND, listener, ClientIntent.STATUS);
    }
 
-   public void initiateServerboundPlayConnection(final String hostName, final int port, final ClientLoginPacketListener listener) {
-      this.initiateServerboundConnection(hostName, port, LoginProtocols.SERVERBOUND, LoginProtocols.CLIENTBOUND, listener, ClientIntent.LOGIN);
+   public void initiateServerboundPlayConnection(final ServerConnectionDetails hostInfo, final ClientLoginPacketListener listener) {
+      this.initiateServerboundConnection(hostInfo, LoginProtocols.SERVERBOUND, LoginProtocols.CLIENTBOUND, listener, ClientIntent.LOGIN);
    }
 
    public <S extends ServerboundPacketListener, C extends ClientboundPacketListener> void initiateServerboundPlayConnection(
-      final String hostName, final int port, final ProtocolInfo<S> outbound, final ProtocolInfo<C> inbound, final C listener, final boolean transfer
+      final ServerConnectionDetails hostInfo, final ProtocolInfo<S> outbound, final ProtocolInfo<C> inbound, final C listener, final boolean transfer
    ) {
-      this.initiateServerboundConnection(hostName, port, outbound, inbound, listener, transfer ? ClientIntent.TRANSFER : ClientIntent.LOGIN);
+      this.initiateServerboundConnection(hostInfo, outbound, inbound, listener, transfer ? ClientIntent.TRANSFER : ClientIntent.LOGIN);
    }
 
    private <S extends ServerboundPacketListener, C extends ClientboundPacketListener> void initiateServerboundConnection(
-      final String hostName, final int port, final ProtocolInfo<S> outbound, final ProtocolInfo<C> inbound, final C listener, final ClientIntent intent
+      final ServerConnectionDetails hostInfo, final ProtocolInfo<S> outbound, final ProtocolInfo<C> inbound, final C listener, final ClientIntent intent
    ) {
       if (outbound.id() != inbound.id()) {
          throw new IllegalStateException("Mismatched initial protocols");
       }
 
       this.disconnectListener = listener;
-      this.runOnceConnected(connection -> {
-         this.setupInboundProtocol(inbound, listener);
-         connection.sendPacket(new ClientIntentionPacket(SharedConstants.getCurrentVersion().protocolVersion(), hostName, port, intent), null, true);
-         this.setupOutboundProtocol(outbound);
-      });
+      this.runOnceConnected(
+         connection -> {
+            this.setupInboundProtocol(inbound, listener);
+            connection.sendPacket(
+               new ClientIntentionPacket(SharedConstants.getCurrentVersion().protocolVersion(), hostInfo.hostForIntentPacket(), hostInfo.port(), intent),
+               null,
+               true
+            );
+            this.setupOutboundProtocol(outbound);
+         }
+      );
    }
 
    public void send(final Packet<?> packet) {
@@ -511,9 +318,6 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       } else {
          this.channel.write(packet, this.channel.voidPromise());
       }
-      if (flush && this.eaglerTransportFlush != null) {
-         this.eaglerTransportFlush.run();
-      }
    }
 
    public void flushChannel() {
@@ -527,16 +331,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    private void flush() {
       if (this.channel.eventLoop().inEventLoop()) {
          this.channel.flush();
-         if (this.eaglerTransportFlush != null) {
-            this.eaglerTransportFlush.run();
-         }
       } else {
-         this.channel.eventLoop().execute(() -> {
-            this.channel.flush();
-            if (this.eaglerTransportFlush != null) {
-               this.eaglerTransportFlush.run();
-            }
-         });
+         this.channel.eventLoop().execute(() -> this.channel.flush());
       }
    }
 
@@ -552,22 +348,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    }
 
    public void tick() {
-	  boolean eaglerPerfEnabled = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled();
-	  long eaglerPhaseStarted = eaglerPerfEnabled
-		 ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
-      if (this.eaglerTransportPump != null) {
-         this.eaglerTransportPump.run();
-      }
-	  long eaglerTransportFinished = eaglerPerfEnabled
-		 ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
       this.flushQueue();
-	  long eaglerQueueFinished = eaglerPerfEnabled
-		 ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
       if (this.packetListener instanceof TickablePacketListener tickable) {
          tickable.tick();
       }
-	  long eaglerListenerFinished = eaglerPerfEnabled
-		 ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
 
       if (!this.isConnected() && !this.disconnectionHandled) {
          this.handleDisconnection();
@@ -584,16 +368,6 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       if (this.bandwidthDebugMonitor != null) {
          this.bandwidthDebugMonitor.tick();
       }
-	  if (eaglerPerfEnabled) {
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("connection.transport",
-			 eaglerTransportFinished - eaglerPhaseStarted);
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("connection.queue",
-			 eaglerQueueFinished - eaglerTransportFinished);
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("connection.listener",
-			 eaglerListenerFinished - eaglerQueueFinished);
-		 net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("connection.tail",
-			 net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - eaglerListenerFinished);
-	  }
    }
 
    protected void tickSecond() {
@@ -628,47 +402,20 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          this.channel.close().awaitUninterruptibly();
          this.disconnectionDetails = details;
       }
-      if (this.eaglerTransportClose != null) {
-         Runnable close = this.eaglerTransportClose;
-         this.eaglerTransportClose = null;
-         this.eaglerTransportPump = null;
-         this.eaglerTransportFlush = null;
-         close.run();
+   }
+
+   public void disconnectNonBlocking(final DisconnectionDetails details) {
+      if (this.channel == null) {
+         this.delayedDisconnect = details;
+      }
+
+      if (this.isConnected()) {
+         this.channel.close();
+         this.disconnectionDetails = details;
       }
    }
 
-   /**
-    * Drop the closed connection's references to the retired client world. This is
-    * called by Minecraft only after its disconnect/transfer UI has consumed the
-    * listener and reason.
-    */
-   public void releaseAfterDisconnect() {
-      this.packetListener = null;
-      this.disconnectListener = null;
-      this.pendingActions.clear();
-      this.delayedDisconnect = null;
-      this.eaglerTransportPump = null;
-      this.eaglerTransportClose = null;
-      this.eaglerTransportFlush = null;
-      this.eaglerMessageSender = null;
-      this.eaglerMessageReceiver = null;
-      this.eaglerHandshakeVersion = 0;
-      this.bandwidthDebugMonitor = null;
-      this.disconnectionDetails = null;
-      this.channel = null;
-      this.address = null;
-   }
-
    public boolean isMemoryConnection() {
-      return this.forcedMemoryConnection || this.channel instanceof LocalChannel || this.channel instanceof LocalServerChannel;
-   }
-
-   /**
-    * Returns whether the peer uses the same in-JVM registry holder objects.
-    * Forced memory mode is a transport/timeout compatibility flag for the
-    * cross-worker EmbeddedChannel and does not imply object sharing.
-    */
-   public boolean sharesRegistryObjectsWithServer() {
       return this.channel instanceof LocalChannel || this.channel instanceof LocalServerChannel;
    }
 
@@ -763,13 +510,13 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
 
    public static Connection connectToLocalServer(final SocketAddress address) {
       final Connection connection = new Connection(PacketFlow.CLIENTBOUND);
-      awaitOrThrow(((Bootstrap)((Bootstrap)((Bootstrap)new Bootstrap().group(EventLoopGroupHolder.local().eventLoopGroup())).handler(new ChannelInitializer<Channel>() {
+      ((Bootstrap)((Bootstrap)((Bootstrap)new Bootstrap().group(EventLoopGroupHolder.local().eventLoopGroup())).handler(new ChannelInitializer<Channel>() {
          protected void initChannel(final Channel channel) {
             ChannelPipeline pipeline = channel.pipeline();
             Connection.configureInMemoryPipeline(pipeline, PacketFlow.CLIENTBOUND);
             connection.configurePacketHandler(pipeline);
          }
-      })).channelFactory((io.netty.channel.ChannelFactory<LocalChannel>) LocalChannel::new)).connect(address), "Local server connect");
+      })).channel(EventLoopGroupHolder.local().channelCls())).connect(address).syncUninterruptibly();
       return connection;
    }
 
@@ -782,40 +529,20 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       ChannelPipeline pipeline = channel.pipeline().addLast("timeout", new ReadTimeoutHandler(30));
       configureSerialization(pipeline, flow, false, connection.bandwidthDebugMonitor);
       connection.configurePacketHandler(pipeline);
-      awaitOrThrow(EventLoopGroupHolder.local().eventLoopGroup().register(channel), "Local channel register");
+      EventLoopGroupHolder.local().eventLoopGroup().register(channel).syncUninterruptibly();
       return connection;
    }
 
-   // Eagler: netty's ChannelFuture.syncUninterruptibly() rethrows a failed connect/register via
-   // Throwable.getSuppressed(), which crashes on TeaVM for runtime/JS-wrapped exceptions whose
-   // `suppressed` field bypassed the ctor init -> masks the real cause. Await + report safely.
-   private static io.netty.channel.ChannelFuture awaitOrThrow(final io.netty.channel.ChannelFuture future, final String what) {
-      future.awaitUninterruptibly();
-      if (!future.isSuccess()) {
-         Throwable cause = future.cause();
-         StringBuilder sb = new StringBuilder(what).append(" failed: ");
-         if (cause == null) {
-            sb.append("(no cause reported)");
-         } else {
-            sb.append(cause.getClass().getName());
-            String msg = cause.getMessage();
-            if (msg != null) {
-               sb.append(": ").append(msg);
-            }
-            try {
-               for (StackTraceElement el : cause.getStackTrace()) {
-                  sb.append("\n    at ").append(el);
-               }
-            } catch (Throwable ignored) {
-            }
-         }
-         throw new RuntimeException(sb.toString());
-      }
-      return future;
+   public void setEncryptionKey(final Cipher decryptCipher, final Cipher encryptCipher) {
+      this.setInboundEncryptionKey(decryptCipher);
+      this.setOutboundEncryptionKey(encryptCipher);
    }
 
-   public void setEncryptionKey(final Cipher decryptCipher, final Cipher encryptCipher) {
+   public void setInboundEncryptionKey(final Cipher decryptCipher) {
       this.channel.pipeline().addBefore("splitter", "decrypt", new CipherDecoder(decryptCipher));
+   }
+
+   public void setOutboundEncryptionKey(final Cipher encryptCipher) {
       this.channel.pipeline().addBefore("prepender", "encrypt", new CipherEncoder(encryptCipher));
    }
 
@@ -843,17 +570,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
 
    public void setupCompression(final int threshold, final boolean validateDecompressed) {
       if (threshold >= 0) {
-         if (this.channel.pipeline().get("decompress") instanceof CompressionDecoder compressionDecoder) {
-            compressionDecoder.setThreshold(threshold, validateDecompressed);
-         } else {
-            this.channel.pipeline().addAfter("splitter", "decompress", new CompressionDecoder(threshold, validateDecompressed));
-         }
-
-         if (this.channel.pipeline().get("compress") instanceof CompressionEncoder compressionEncoder) {
-            compressionEncoder.setThreshold(threshold);
-         } else {
-            this.channel.pipeline().addAfter("prepender", "compress", new CompressionEncoder(threshold));
-         }
+         this.setupInboundCompression(threshold, validateDecompressed);
+         this.setupOutboundCompression(threshold);
       } else {
          if (this.channel.pipeline().get("decompress") instanceof CompressionDecoder) {
             this.channel.pipeline().remove("decompress");
@@ -865,10 +583,34 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       }
    }
 
+   public void setupInboundCompression(final int threshold, final boolean validateDecompressed) {
+      if (this.channel.pipeline().get("decompress") instanceof CompressionDecoder compressionDecoder) {
+         compressionDecoder.setThreshold(threshold, validateDecompressed);
+      } else {
+         this.channel.pipeline().addAfter("splitter", "decompress", new CompressionDecoder(threshold, validateDecompressed));
+      }
+   }
+
+   public void setupOutboundCompression(final int threshold) {
+      if (this.channel.pipeline().get("compress") instanceof CompressionEncoder compressionEncoder) {
+         compressionEncoder.setThreshold(threshold);
+      } else {
+         this.channel.pipeline().addAfter("prepender", "compress", new CompressionEncoder(threshold));
+      }
+   }
+
    public void handleDisconnection() {
-      if (this.channel != null && !this.channel.isOpen()) {
+      this.handleDisconnection(true);
+   }
+
+   public void handleDisconnectionOnShutdown() {
+      this.handleDisconnection(false);
+   }
+
+   private void handleDisconnection(final boolean returnIfChannelIsOpen) {
+      if (this.channel != null && (!returnIfChannelIsOpen || !this.channel.isOpen())) {
          if (this.disconnectionHandled) {
-            return;
+            LOGGER.warn("handleDisconnection() called twice");
          } else {
             this.disconnectionHandled = true;
             PacketListener packetListener = this.getPacketListener();
@@ -895,11 +637,9 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       this.bandwidthDebugMonitor = new BandwidthDebugMonitor(bandwidthLogger);
    }
 
-   public void setIntendedProfileId(final UUID profileId) {
-      this.intendedProfileId = profileId;
-   }
-
-   public @Nullable UUID getIntendedProfileId() {
-      return this.intendedProfileId;
+   public enum ClientboundDisconnectPacketType {
+      NONE,
+      LOGIN,
+      STRICT;
    }
 }

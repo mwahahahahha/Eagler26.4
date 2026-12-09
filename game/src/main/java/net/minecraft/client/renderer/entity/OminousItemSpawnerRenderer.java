@@ -43,7 +43,7 @@ public class OminousItemSpawnerRenderer extends EntityRenderer<OminousItemSpawne
          }
 
          float currentSpin = Mth.wrapDegrees(state.ageInTicks * 40.0F);
-         poseStack.mulPose(Axis.YP.rotationDegrees(currentSpin));
+         poseStack.rotateDegrees(Axis.YP, currentSpin);
          ItemEntityRenderer.submitMultipleFromCount(poseStack, submitNodeCollector, 15728880, state, this.random);
          poseStack.popPose();
       }

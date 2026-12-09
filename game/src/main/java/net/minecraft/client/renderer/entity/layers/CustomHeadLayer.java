@@ -20,7 +20,7 @@ import net.minecraft.world.level.block.SkullBlock;
 
 public class CustomHeadLayer<S extends LivingEntityRenderState, M extends EntityModel<S> & HeadedModel> extends RenderLayer<S, M> {
    private static final float ITEM_SCALE = 0.625F;
-   private static final float SKULL_SCALE = 1.1875F;
+   public static final float SKULL_SCALE = 1.1875F;
    private final CustomHeadLayer.Transforms transforms;
    private final Function<SkullBlock.Type, SkullModelBase> skullModels;
    private final PlayerSkinRenderCache playerSkinRenderCache;
@@ -46,10 +46,12 @@ public class CustomHeadLayer<S extends LivingEntityRenderState, M extends Entity
    ) {
       if (!state.headItem.isEmpty() || state.wornHeadType != null) {
          poseStack.pushPose();
-         poseStack.scale(this.transforms.horizontalScale(), 1.0F, this.transforms.horizontalScale());
+         poseStack.scale(this.transforms.horizontalScale(), this.transforms.verticalScale(), this.transforms.horizontalScale());
          M parentModel = this.getParentModel();
          parentModel.root().translateAndRotate(poseStack);
          parentModel.translateToHead(poseStack);
+         float customHeadLayerScale = parentModel.getCustomHeadLayerScale();
+         poseStack.scale(customHeadLayerScale, customHeadLayerScale, customHeadLayerScale);
          if (state.wornHeadType != null) {
             poseStack.translate(0.0F, this.transforms.skullYOffset(), 0.0F);
             poseStack.scale(1.1875F, 1.1875F, 1.1875F);
@@ -72,7 +74,7 @@ public class CustomHeadLayer<S extends LivingEntityRenderState, M extends Entity
       if (type == SkullBlock.Types.PLAYER) {
          ResolvableProfile profile = state.wornHeadProfile;
          if (profile != null) {
-            return this.playerSkinRenderCache.getOrDefault(profile).renderType();
+            return this.transforms.playerSkinRenderTypeResolver().apply(this.playerSkinRenderCache.getOrDefault(profile));
          }
       }
 
@@ -81,11 +83,29 @@ public class CustomHeadLayer<S extends LivingEntityRenderState, M extends Entity
 
    public static void translateToHead(final PoseStack poseStack, final CustomHeadLayer.Transforms transforms) {
       poseStack.translate(0.0F, -0.25F + transforms.yOffset(), 0.0F);
-      poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+      poseStack.rotateDegrees(Axis.YP, 180.0F);
       poseStack.scale(0.625F, -0.625F, -0.625F);
    }
 
-   public record Transforms(float yOffset, float skullYOffset, float horizontalScale) {
-      public static final CustomHeadLayer.Transforms DEFAULT = new CustomHeadLayer.Transforms(0.0F, 0.0F, 1.0F);
+   public record Transforms(
+      float yOffset,
+      float skullYOffset,
+      float horizontalScale,
+      float verticalScale,
+      Function<PlayerSkinRenderCache.RenderInfo, RenderType> playerSkinRenderTypeResolver
+   ) {
+      public static final Function<PlayerSkinRenderCache.RenderInfo, RenderType> TRANSLUCENT_PLAYER_SKIN_RESOLVER = PlayerSkinRenderCache.RenderInfo::renderType;
+      public static final Function<PlayerSkinRenderCache.RenderInfo, RenderType> CUTOUT_PLAYER_SKIN_RESOLVER = renderInfo -> SkullBlockRenderer.getPlayerSkinRenderTypeCutout(
+         renderInfo.playerSkin().body().texturePath()
+      );
+      public static final CustomHeadLayer.Transforms DEFAULT = new CustomHeadLayer.Transforms(0.0F, 0.0F, 1.0F, 1.0F);
+
+      public Transforms(final float yOffset, final float skullYOffset, final float horizontalScale, final float verticalScale) {
+         this(yOffset, skullYOffset, horizontalScale, verticalScale, TRANSLUCENT_PLAYER_SKIN_RESOLVER);
+      }
+
+      public Transforms(final float yOffset, final float skullYOffset, final float horizontalScale) {
+         this(yOffset, skullYOffset, horizontalScale, 1.0F);
+      }
    }
 }

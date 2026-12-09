@@ -22,11 +22,11 @@ public class FireworkEntityRenderer extends EntityRenderer<FireworkRocketEntity,
       final FireworkRocketRenderState state, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final CameraRenderState camera
    ) {
       poseStack.pushPose();
-      poseStack.mulPose(camera.orientation);
+      poseStack.rotate(camera.orientation);
       if (state.isShotAtAngle) {
-         poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F));
-         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-         poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+         poseStack.rotateDegrees(Axis.ZP, 180.0F);
+         poseStack.rotateDegrees(Axis.YP, 180.0F);
+         poseStack.rotateDegrees(Axis.XP, 90.0F);
       }
 
       state.item.submit(poseStack, submitNodeCollector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);

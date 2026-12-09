@@ -1,9 +1,8 @@
 package net.minecraft.world.level.block;
 
-import com.google.common.collect.Maps;
-import com.mojang.serialization.MapCodec;
 import it.unimi.dsi.fastutil.objects.Object2IntArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
@@ -43,7 +42,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class BigDripleafBlock extends HorizontalDirectionalBlock implements SimpleWaterloggedBlock, BonemealableBlock {
-   public static final MapCodec<BigDripleafBlock> CODEC = simpleCodec(BigDripleafBlock::new);
    private static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
    private static final EnumProperty<Tilt> TILT = BlockStateProperties.TILT;
    private static final int NO_TICK = -1;
@@ -56,7 +54,7 @@ public class BigDripleafBlock extends HorizontalDirectionalBlock implements Simp
    private static final int MAX_GEN_HEIGHT = 5;
    private static final int ENTITY_DETECTION_MIN_Y = 11;
    private static final int LOWEST_LEAF_TOP = 13;
-   private static final Map<Tilt, VoxelShape> SHAPE_LEAF = Maps.newEnumMap(
+   private static final Map<Tilt, VoxelShape> SHAPE_LEAF = new EnumMap<>(
       Map.of(
          Tilt.NONE,
          Block.column(16.0, 11.0, 15.0),
@@ -69,11 +67,6 @@ public class BigDripleafBlock extends HorizontalDirectionalBlock implements Simp
       )
    );
    private final Function<BlockState, VoxelShape> shapes;
-
-   @Override
-   public MapCodec<BigDripleafBlock> codec() {
-      return CODEC;
-   }
 
    protected BigDripleafBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -122,7 +115,7 @@ public class BigDripleafBlock extends HorizontalDirectionalBlock implements Simp
 
    protected static boolean place(final LevelAccessor level, final BlockPos pos, final FluidState fluidState, final Direction facing) {
       BlockState newState = Blocks.BIG_DRIPLEAF.defaultBlockState().setValue(WATERLOGGED, fluidState.isSourceOfType(Fluids.WATER)).setValue(FACING, facing);
-      return level.setBlock(pos, newState, 3);
+      return level.setBlockAndUpdate(pos, newState);
    }
 
    @Override
@@ -132,7 +125,7 @@ public class BigDripleafBlock extends HorizontalDirectionalBlock implements Simp
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override
@@ -167,17 +160,17 @@ public class BigDripleafBlock extends HorizontalDirectionalBlock implements Simp
    }
 
    @Override
-   public boolean isValidBonemealTarget(final LevelReader level, final BlockPos pos, final BlockState state) {
+   public boolean isValidBonemealTarget(final LevelReader level, final BlockPos pos, final BlockState state, final BonemealSource source) {
       return canGrowInto(level, pos.above());
    }
 
    @Override
-   public boolean isBonemealSuccess(final Level level, final RandomSource random, final BlockPos pos, final BlockState state) {
+   public boolean isBonemealSuccess(final Level level, final RandomSource random, final BlockPos pos, final BlockState state, final BonemealSource source) {
       return true;
    }
 
    @Override
-   public void performBonemeal(final ServerLevel level, final RandomSource random, final BlockPos pos, final BlockState state) {
+   public void performBonemeal(final ServerLevel level, final RandomSource random, final BlockPos pos, final BlockState state, final BonemealSource source) {
       BlockPos abovePos = pos.above();
       if (canPlaceAt(level, abovePos)) {
          Direction facing = state.getValue(FACING);
@@ -271,7 +264,7 @@ public class BigDripleafBlock extends HorizontalDirectionalBlock implements Simp
    @Override
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
       BlockState belowState = context.getLevel().getBlockState(context.getClickedPos().below());
-      FluidState fluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState fluidState = context.getClickedFluidState();
       boolean belowIsDripleafPart = belowState.is(Blocks.BIG_DRIPLEAF) || belowState.is(Blocks.BIG_DRIPLEAF_STEM);
       return this.defaultBlockState()
          .setValue(WATERLOGGED, fluidState.isSourceOfType(Fluids.WATER))

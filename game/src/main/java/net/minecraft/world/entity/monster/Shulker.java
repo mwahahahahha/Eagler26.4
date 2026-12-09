@@ -17,7 +17,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.BlockUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.DifficultyInstance;
@@ -38,7 +40,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.BodyRotationControl;
-import net.minecraft.world.entity.ai.control.LookControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
@@ -71,7 +73,7 @@ public class Shulker extends AbstractGolem implements Enemy {
    private static final int TELEPORT_STEPS = 6;
    private static final byte NO_COLOR = 16;
    private static final byte DEFAULT_COLOR = 16;
-   private static final int MAX_TELEPORT_DISTANCE = 8;
+   public static final int MAX_TELEPORT_DISTANCE = 8;
    private static final int OTHER_SHULKER_SCAN_RADIUS = 8;
    private static final int OTHER_SHULKER_LIMIT = 5;
    private static final float PEEK_PER_TICK = 0.05F;
@@ -185,6 +187,14 @@ public class Shulker extends AbstractGolem implements Enemy {
             this.clientOldAttachPosition = null;
          }
       }
+
+      if (!this.level().isClientSide() && this.getAttachFace() == Direction.DOWN) {
+         BlockPos pos = this.blockPosition().below();
+         BlockState state = this.level().getBlockState(pos);
+         if (state.is(Blocks.BRITTLE_ICE)) {
+            state.getBlock().stepOn(this.level(), pos, state, this);
+         }
+      }
    }
 
    private void findNewAttachment() {
@@ -225,12 +235,7 @@ public class Shulker extends AbstractGolem implements Enemy {
          return false;
       }
 
-      if (this.currentPeekAmount > targetPeekAmount) {
-         this.currentPeekAmount = Mth.clamp(this.currentPeekAmount - 0.05F, targetPeekAmount, 1.0F);
-      } else {
-         this.currentPeekAmount = Mth.clamp(this.currentPeekAmount + 0.05F, 0.0F, targetPeekAmount);
-      }
-
+      this.currentPeekAmount = Mth.approach(this.currentPeekAmount, targetPeekAmount, 0.05F);
       return true;
    }
 
@@ -385,23 +390,26 @@ public class Shulker extends AbstractGolem implements Enemy {
 
    protected boolean teleportSomewhere() {
       if (!this.isNoAi() && this.isAlive()) {
-         BlockPos current = this.blockPosition();
+         BlockPos oldPos = this.blockPosition();
+         Level level = this.level();
 
          for (int attempt = 0; attempt < 5; attempt++) {
-            BlockPos target = current.offset(
+            BlockPos target = oldPos.offset(
                Mth.randomBetweenInclusive(this.random, -8, 8), Mth.randomBetweenInclusive(this.random, -8, 8), Mth.randomBetweenInclusive(this.random, -8, 8)
             );
-            if (target.getY() > this.level().getMinY()
-               && this.level().isEmptyBlock(target)
-               && this.level().getWorldBorder().isWithinBounds(target)
-               && this.level().noCollision(this, new AABB(target).deflate(1.0E-6))) {
+            if (target.getY() > level.getMinY()
+               && level.isEmptyBlock(target)
+               && level.getWorldBorder().isWithinBounds(target)
+               && level.noCollision(this, new AABB(target).deflate(1.0E-6))) {
                Direction attachmentDirection = this.findAttachableSurface(target);
-               if (attachmentDirection != null) {
+               if (attachmentDirection != null && !this.level().getBlockState(target.relative(attachmentDirection)).is(BlockTags.SHULKER_DOES_NOT_TELEPORT_TO)) {
                   this.unRide();
                   this.setAttachFace(attachmentDirection);
-                  this.playSound(SoundEvents.SHULKER_TELEPORT, 1.0F, 1.0F);
+                  this.playSound(SoundEvents.SHULKER_TELEPORT);
                   this.setPos(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
-                  this.level().gameEvent(GameEvent.TELEPORT, current, GameEvent.Context.of(this));
+                  level.gameEvent(GameEvent.TELEPORT, oldPos, GameEvent.Context.of(this));
+                  int packedDiff = BlockUtil.packDifferenceInPosition(oldPos, this.blockPosition(), 8, 8, 8);
+                  level.levelEvent(2016, oldPos, packedDiff);
                   this.entityData.set(DATA_PEEK_ID, (byte)0);
                   this.setTarget(null);
                   return true;
@@ -416,8 +424,8 @@ public class Shulker extends AbstractGolem implements Enemy {
    }
 
    @Override
-   public InterpolationHandler getInterpolation() {
-      return null;
+   protected InterpolationHandler createInterpolationHandler() {
+      return InterpolationHandler.NO_OP;
    }
 
    @Override
@@ -497,10 +505,10 @@ public class Shulker extends AbstractGolem implements Enemy {
          this.getAttribute(Attributes.ARMOR).removeModifier(COVERED_ARMOR_MODIFIER_ID);
          if (amount == 0) {
             this.getAttribute(Attributes.ARMOR).addPermanentModifier(COVERED_ARMOR_MODIFIER);
-            this.playSound(SoundEvents.SHULKER_CLOSE, 1.0F, 1.0F);
+            this.playSound(SoundEvents.SHULKER_CLOSE);
             this.gameEvent(GameEvent.CONTAINER_CLOSE);
          } else {
-            this.playSound(SoundEvents.SHULKER_OPEN, 1.0F, 1.0F);
+            this.playSound(SoundEvents.SHULKER_OPEN);
             this.gameEvent(GameEvent.CONTAINER_OPEN);
          }
       }
@@ -673,7 +681,7 @@ public class Shulker extends AbstractGolem implements Enemy {
       }
    }
 
-   private class ShulkerLookControl extends LookControl {
+   private class ShulkerLookControl extends StandardLookControl {
       public ShulkerLookControl(final Mob mob) {
          super(mob);
       }

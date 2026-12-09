@@ -2,6 +2,7 @@ package net.minecraft.world.inventory;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.ClientSideMerchant;
@@ -30,6 +31,7 @@ public class MerchantMenu extends AbstractContainerMenu {
    private int merchantLevel;
    private boolean showProgressBar;
    private boolean canRestock;
+   private Runnable onTradesChanged = () -> {};
 
    public MerchantMenu(final int containerId, final Inventory inventory) {
       this(containerId, inventory, new ClientSideMerchant(inventory.player));
@@ -39,8 +41,8 @@ public class MerchantMenu extends AbstractContainerMenu {
       super(MenuType.MERCHANT, containerId);
       this.trader = merchant;
       this.tradeContainer = new MerchantContainer(merchant);
-      this.addSlot(new Slot(this.tradeContainer, 0, 136, 37));
-      this.addSlot(new Slot(this.tradeContainer, 1, 162, 37));
+      this.addSlot(new Slot(this.tradeContainer, 0, 136, 37, Slot.Section.INPUT));
+      this.addSlot(new Slot(this.tradeContainer, 1, 162, 37, Slot.Section.INPUT));
       this.addSlot(new MerchantResultSlot(inventory.player, merchant, this.tradeContainer, 2, 220, 37));
       this.addStandardInventorySlots(inventory, 108, 84);
    }
@@ -53,6 +55,10 @@ public class MerchantMenu extends AbstractContainerMenu {
    public void slotsChanged(final Container container) {
       this.tradeContainer.updateSellItem();
       super.slotsChanged(container);
+   }
+
+   public void updateSellItem() {
+      this.tradeContainer.updateSellItem();
    }
 
    public void setSelectionHint(final int hint) {
@@ -154,16 +160,16 @@ public class MerchantMenu extends AbstractContainerMenu {
          if (!player.isAlive() || player instanceof ServerPlayer serverPlayer && serverPlayer.hasDisconnected()) {
             ItemStack itemStack = this.tradeContainer.removeItemNoUpdate(0);
             if (!itemStack.isEmpty()) {
-               player.drop(itemStack, false);
+               player.drop(itemStack, false, Prediction.SERVER_ONLY);
             }
 
             itemStack = this.tradeContainer.removeItemNoUpdate(1);
             if (!itemStack.isEmpty()) {
-               player.drop(itemStack, false);
+               player.drop(itemStack, false, Prediction.SERVER_ONLY);
             }
          } else if (player instanceof ServerPlayer) {
-            player.getInventory().placeItemBackInInventory(this.tradeContainer.removeItemNoUpdate(0));
-            player.getInventory().placeItemBackInInventory(this.tradeContainer.removeItemNoUpdate(1));
+            player.getInventory().placeItemBackInInventory(this.tradeContainer.removeItemNoUpdate(0), Prediction.SERVER_ONLY);
+            player.getInventory().placeItemBackInInventory(this.tradeContainer.removeItemNoUpdate(1), Prediction.SERVER_ONLY);
          }
       }
    }
@@ -217,6 +223,7 @@ public class MerchantMenu extends AbstractContainerMenu {
 
    public void setOffers(final MerchantOffers offers) {
       this.trader.overrideOffers(offers);
+      this.onTradesChanged.run();
    }
 
    public MerchantOffers getOffers() {
@@ -225,5 +232,9 @@ public class MerchantMenu extends AbstractContainerMenu {
 
    public boolean showProgressBar() {
       return this.showProgressBar;
+   }
+
+   public void registerUpdateListener(final Runnable onTradesChanged) {
+      this.onTradesChanged = onTradesChanged;
    }
 }

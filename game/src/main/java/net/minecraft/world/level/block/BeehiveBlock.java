@@ -1,6 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.List;
 import java.util.function.BiConsumer;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
@@ -16,6 +15,7 @@ import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Prediction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.Util;
 import net.minecraft.world.Containers;
@@ -62,15 +62,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 public class BeehiveBlock extends BaseEntityBlock {
-   public static final MapCodec<BeehiveBlock> CODEC = simpleCodec(BeehiveBlock::new);
    public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
    public static final IntegerProperty HONEY_LEVEL = BlockStateProperties.LEVEL_HONEY;
    public static final int MAX_HONEY_LEVELS = 5;
-
-   @Override
-   public MapCodec<BeehiveBlock> codec() {
-      return CODEC;
-   }
 
    public BeehiveBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -89,22 +83,22 @@ public class BeehiveBlock extends BaseEntityBlock {
 
    @Override
    public void playerDestroy(
-      final Level level,
-      final Player player,
+      final ServerLevel level,
+      final ServerPlayer player,
       final BlockPos pos,
       final BlockState state,
       final @Nullable BlockEntity blockEntity,
       final ItemStack destroyedWith
    ) {
       super.playerDestroy(level, player, pos, state, blockEntity, destroyedWith);
-      if (!level.isClientSide() && blockEntity instanceof BeehiveBlockEntity beehiveBlockEntity) {
+      if (blockEntity instanceof BeehiveBlockEntity beehiveBlockEntity) {
          if (!EnchantmentHelper.hasTag(destroyedWith, EnchantmentTags.PREVENTS_BEE_SPAWNS_WHEN_MINING)) {
             beehiveBlockEntity.emptyAllLivingFromHive(player, state, BeehiveBlockEntity.BeeReleaseStatus.EMERGENCY);
             Containers.updateNeighboursAfterDestroy(state, level, pos);
             this.angerNearbyBees(level, pos);
          }
 
-         CriteriaTriggers.BEE_NEST_DESTROYED.trigger((ServerPlayer)player, state, destroyedWith, beehiveBlockEntity.getOccupantCount());
+         CriteriaTriggers.BEE_NEST_DESTROYED.trigger(player, state, destroyedWith, beehiveBlockEntity.getOccupantCount());
       }
    }
 
@@ -143,7 +137,7 @@ public class BeehiveBlock extends BaseEntityBlock {
       final BlockPos pos
    ) {
       dropFromBlockInteractLootTable(
-         level, BuiltInLootTables.HARVEST_BEEHIVE, blockState, blockEntity, tool, entity, (serverLevel, stack) -> popResource(serverLevel, pos, stack)
+         level, BuiltInLootTables.HARVEST_BEEHIVE, pos, blockState, blockEntity, tool, entity, (serverLevel, stack) -> popResource(serverLevel, pos, stack)
       );
    }
 
@@ -163,17 +157,17 @@ public class BeehiveBlock extends BaseEntityBlock {
          Item item = itemStack.getItem();
          if (level instanceof ServerLevel serverLevel && itemStack.is(Items.SHEARS)) {
             dropHoneycomb(serverLevel, itemStack, state, level.getBlockEntity(pos), player, pos);
-            level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BEEHIVE_SHEAR, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BEEHIVE_SHEAR, SoundSource.BLOCKS);
             itemStack.hurtAndBreak(1, player, hand.asEquipmentSlot());
             hiveEmptied = true;
             level.gameEvent(player, GameEvent.SHEAR, pos);
          } else if (itemStack.is(Items.GLASS_BOTTLE)) {
             itemStack.shrink(1);
-            level.playSound(player, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound(player, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS);
             if (itemStack.isEmpty()) {
                player.setItemInHand(hand, new ItemStack(Items.HONEY_BOTTLE));
             } else if (!player.getInventory().add(new ItemStack(Items.HONEY_BOTTLE))) {
-               player.drop(new ItemStack(Items.HONEY_BOTTLE), false);
+               player.drop(new ItemStack(Items.HONEY_BOTTLE), false, Prediction.PREDICTED);
             }
 
             hiveEmptied = true;
@@ -216,7 +210,7 @@ public class BeehiveBlock extends BaseEntityBlock {
    }
 
    public void resetHoneyLevel(final Level level, final BlockState state, final BlockPos pos) {
-      level.setBlock(pos, state.setValue(HONEY_LEVEL, 0), 3);
+      level.setBlockAndUpdate(pos, state.setValue(HONEY_LEVEL, 0));
    }
 
    @Override

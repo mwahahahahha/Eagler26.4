@@ -1,21 +1,19 @@
 package net.minecraft.client.gui.screens.advancements;
 
-import com.google.common.collect.Maps;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementNode;
 import net.minecraft.advancements.DisplayInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.core.ClientAsset;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import org.jspecify.annotations.Nullable;
 
 public class AdvancementTab {
@@ -23,12 +21,11 @@ public class AdvancementTab {
    private final AdvancementsScreen screen;
    private final AdvancementTabType type;
    private final int index;
-   private final AdvancementNode rootNode;
-   private final DisplayInfo display;
+   private final Identifier background;
    private final ItemStack icon;
    private final Component title;
    private final AdvancementWidget root;
-   private final Map<AdvancementHolder, AdvancementWidget> widgets = Maps.newLinkedHashMap();
+   private final Map<AdvancementHolder, AdvancementWidget> widgets = new LinkedHashMap<>();
    private double scrollX;
    private double scrollY;
    private int minX = Integer.MAX_VALUE;
@@ -44,19 +41,30 @@ public class AdvancementTab {
       final AdvancementsScreen screen,
       final AdvancementTabType type,
       final int index,
-      final AdvancementNode rootNode,
-      final DisplayInfo display
+      final AdvancementWidget root,
+      final ItemStackTemplate icon,
+      final Component title,
+      final Identifier background
    ) {
       this.minecraft = minecraft;
       this.screen = screen;
       this.type = type;
       this.index = index;
-      this.rootNode = rootNode;
-      this.display = display;
-      this.icon = display.getIcon().create();
-      this.title = display.getTitle();
-      this.root = new AdvancementWidget(this, minecraft, rootNode, display);
-      this.addWidget(this.root, rootNode.holder());
+      this.background = background;
+      this.icon = icon.create();
+      this.title = title;
+      this.root = root;
+      this.addWidget(root);
+   }
+
+   public void copyPosition(final AdvancementTab source) {
+      this.scrollX = source.scrollX;
+      this.scrollY = source.scrollY;
+      this.minX = source.minX;
+      this.minY = source.minY;
+      this.maxX = source.maxX;
+      this.maxY = source.maxY;
+      this.centered = source.centered;
    }
 
    public AdvancementTabType getType() {
@@ -67,16 +75,12 @@ public class AdvancementTab {
       return this.index;
    }
 
-   public AdvancementNode getRootNode() {
-      return this.rootNode;
+   public AdvancementHolder getRootAdvancement() {
+      return this.root.getAdvancement();
    }
 
    public Component getTitle() {
       return this.title;
-   }
-
-   public DisplayInfo getDisplay() {
-      return this.display;
    }
 
    public void tick(final int relativeMouseX, final int relativeMouseY) {
@@ -95,20 +99,24 @@ public class AdvancementTab {
       }
 
       if (hovering) {
-         this.fade = Mth.clamp(this.fade + 0.06F, 0.0F, 0.3F);
+         this.fade = Math.clamp(this.fade + 0.06F, 0.0F, 0.3F);
       } else {
-         this.fade = Mth.clamp(this.fade - 0.12F, 0.0F, 1.0F);
+         this.fade = Math.clamp(this.fade - 0.12F, 0.0F, 1.0F);
          if (this.hovered != null) {
             this.hovered = null;
          }
       }
    }
 
-   public void extractTab(final GuiGraphicsExtractor graphics, final int xo, final int yo, final int mouseX, final int mouseY, final boolean selected) {
+   public void extractTab(final GuiGraphicsExtractor graphics, final int xo, final int yo, final boolean selected) {
       int tabX = xo + this.type.getX(this.index);
       int tabY = yo + this.type.getY(this.index);
       this.type.extractRenderState(graphics, tabX, tabY, selected, this.index);
-      if (!selected && mouseX > tabX && mouseY > tabY && mouseX < tabX + this.type.getWidth() && mouseY < tabY + this.type.getHeight()) {
+      if (!selected
+         && graphics.mouseX() > tabX
+         && graphics.mouseY() > tabY
+         && graphics.mouseX() < tabX + this.type.getWidth()
+         && graphics.mouseY() < tabY + this.type.getHeight()) {
          graphics.requestCursor(CursorTypes.POINTING_HAND);
       }
    }
@@ -117,17 +125,18 @@ public class AdvancementTab {
       this.type.extractIcon(graphics, xo, yo, this.index, this.icon);
    }
 
-   public void extractContents(final GuiGraphicsExtractor graphics, final int windowLeft, final int windowTop) {
+   public void centerIfNeeded() {
       if (!this.centered) {
          this.scrollX = 117 - (this.maxX + this.minX) / 2;
          this.scrollY = 56 - (this.maxY + this.minY) / 2;
          this.centered = true;
       }
+   }
 
+   public void extractContents(final GuiGraphicsExtractor graphics, final int windowLeft, final int windowTop) {
       graphics.enableScissor(windowLeft, windowTop, windowLeft + 234, windowTop + 113);
       graphics.pose().pushMatrix();
       graphics.pose().translate(windowLeft, windowTop);
-      Identifier background = this.display.getBackground().map(ClientAsset.ResourceTexture::texturePath).orElse(TextureManager.INTENTIONAL_MISSING_TEXTURE);
       int intScrollX = Mth.floor(this.scrollX);
       int intScrollY = Mth.floor(this.scrollY);
       int left = intScrollX % 16;
@@ -135,7 +144,7 @@ public class AdvancementTab {
 
       for (int x = -1; x <= 15; x++) {
          for (int y = -1; y <= 8; y++) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, background, left + 16 * x, top + 16 * y, 0.0F, 0.0F, 16, 16, 16, 16);
+            graphics.blit(GuiPipeline.TEXTURED, this.background, left + 16 * x, top + 16 * y, 0.0F, 0.0F, 16, 16, 16, 16);
          }
       }
 
@@ -151,7 +160,7 @@ public class AdvancementTab {
       if (this.hovered != null) {
          int intScrollX = Mth.floor(this.scrollX);
          int intScrollY = Mth.floor(this.scrollY);
-         this.hovered.extractHover(graphics, intScrollX, intScrollY, this.fade, xo, yo);
+         this.hovered.extractHover(graphics, intScrollX, intScrollY, this.fade, xo, yo, this.screen.width);
       }
    }
 
@@ -160,14 +169,21 @@ public class AdvancementTab {
    }
 
    public static @Nullable AdvancementTab create(final Minecraft minecraft, final AdvancementsScreen screen, int index, final AdvancementNode root) {
-      Optional<DisplayInfo> display = root.advancement().display();
-      if (display.isEmpty()) {
+      AdvancementWidget rootWidget = AdvancementWidget.createWidget(minecraft, root);
+      if (rootWidget == null) {
          return null;
       }
 
+      DisplayInfo rootDisplay = rootWidget.getDisplay();
+      if (rootDisplay.background().isEmpty()) {
+         return null;
+      }
+
+      Identifier background = rootDisplay.background().get().texturePath();
+
       for (AdvancementTabType type : AdvancementTabType.values()) {
          if (index < type.getMax()) {
-            return new AdvancementTab(minecraft, screen, type, index, root, display.get());
+            return new AdvancementTab(minecraft, screen, type, index, rootWidget, rootDisplay.icon(), rootDisplay.title(), background);
          }
 
          index -= type.getMax();
@@ -178,11 +194,11 @@ public class AdvancementTab {
 
    public void scroll(final double x, final double y) {
       if (this.canScrollHorizontally()) {
-         this.scrollX = Mth.clamp(this.scrollX + x, -(this.maxX - 234), 0.0);
+         this.scrollX = Math.clamp(this.scrollX + x, -(this.maxX - 234), 0.0);
       }
 
       if (this.canScrollVertically()) {
-         this.scrollY = Mth.clamp(this.scrollY + y, -(this.maxY - 113), 0.0);
+         this.scrollY = Math.clamp(this.scrollY + y, -(this.maxY - 113), 0.0);
       }
    }
 
@@ -195,15 +211,14 @@ public class AdvancementTab {
    }
 
    public void addAdvancement(final AdvancementNode node) {
-      Optional<DisplayInfo> display = node.advancement().display();
-      if (!display.isEmpty()) {
-         AdvancementWidget widget = new AdvancementWidget(this, this.minecraft, node, display.get());
-         this.addWidget(widget, node.holder());
+      AdvancementWidget widget = AdvancementWidget.createWidget(this.minecraft, node);
+      if (widget != null) {
+         this.addWidget(widget);
       }
    }
 
-   private void addWidget(final AdvancementWidget widget, final AdvancementHolder advancement) {
-      this.widgets.put(advancement, widget);
+   private void addWidget(final AdvancementWidget widget) {
+      this.widgets.put(widget.getAdvancement(), widget);
       int x0 = widget.getX();
       int x1 = x0 + 28;
       int y0 = widget.getY();
@@ -214,7 +229,7 @@ public class AdvancementTab {
       this.maxY = Math.max(this.maxY, y1);
 
       for (AdvancementWidget other : this.widgets.values()) {
-         other.attachToParent();
+         other.attachToParent(this);
       }
    }
 

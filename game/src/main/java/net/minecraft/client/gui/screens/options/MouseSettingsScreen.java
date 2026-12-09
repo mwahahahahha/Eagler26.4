@@ -1,8 +1,5 @@
 package net.minecraft.client.gui.screens.options;
 
-import com.mojang.blaze3d.platform.InputConstants;
-import java.util.Arrays;
-import java.util.stream.Stream;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.Screen;
@@ -28,10 +25,6 @@ public class MouseSettingsScreen extends OptionsSubScreen {
 
    @Override
    protected void addOptions() {
-      if (InputConstants.isRawMouseInputSupported()) {
-         this.list.addSmall(Stream.concat(Arrays.stream(options(this.options)), Stream.of(this.options.rawMouseInput())).toArray(OptionInstance[]::new));
-      } else {
-         this.list.addSmall(options(this.options));
-      }
+      this.list.addSmall(options(this.options));
    }
 }

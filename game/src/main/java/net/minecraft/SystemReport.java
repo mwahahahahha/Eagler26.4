@@ -17,7 +17,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
-import oshi.SystemInfo;
 import oshi.hardware.CentralProcessor;
 import oshi.hardware.GlobalMemory;
 import oshi.hardware.GraphicsCard;
@@ -27,11 +26,16 @@ import oshi.hardware.VirtualMemory;
 import oshi.hardware.CentralProcessor.ProcessorIdentifier;
 import oshi.software.os.OSProcess;
 import oshi.software.os.OperatingSystem;
+import oshi.spi.SystemInfoFactory;
+import oshi.spi.SystemInfoProvider;
 
 public class SystemReport {
    public static final long BYTES_PER_MEBIBYTE = 1048576L;
    private static final long ONE_GIGA = 1000000000L;
    private static final Logger LOGGER = LogUtils.getLogger();
+   private static String versionName = "Unknown";
+   private static String versionId = "Unknown";
+   private static String debugFlagPrefix = "MC_DEBUG_";
    private static final String OPERATING_SYSTEM = System.getProperty("os.name")
       + " ("
       + System.getProperty("os.arch")
@@ -45,9 +49,15 @@ public class SystemReport {
       + System.getProperty("java.vm.vendor");
    private final List<CrashReportCategory.Entry> entries = new ArrayList<>();
 
+   public static void setVersionDetails(final String name, final String id, final String debugPrefix) {
+      versionName = name;
+      versionId = id;
+      debugFlagPrefix = debugPrefix;
+   }
+
    public SystemReport() {
-      this.setDetail("Minecraft Version", () -> SharedConstants.getCurrentVersion().name());
-      this.setDetail("Minecraft Version ID", () -> SharedConstants.getCurrentVersion().id());
+      this.setDetail("Minecraft Version", versionName);
+      this.setDetail("Minecraft Version ID", versionId);
       this.setDetail("Operating System", OPERATING_SYSTEM);
       this.setDetail("Java Version", JAVA_VERSION);
       this.setDetail("Java VM Version", JAVA_VM_VERSION);
@@ -62,21 +72,12 @@ public class SystemReport {
          return free + " bytes (" + freeMb + " MiB) / " + total + " bytes (" + totalMb + " MiB) up to " + max + " bytes (" + maxMb + " MiB)";
       });
       this.setDetail("Memory (heap)", () -> printMemoryUsage(ManagementFactory.getMemoryMXBean().getHeapMemoryUsage()));
-      this.setDetail("Memory (non-head)", () -> printMemoryUsage(ManagementFactory.getMemoryMXBean().getNonHeapMemoryUsage()));
+      this.setDetail("Memory (non-heap)", () -> printMemoryUsage(ManagementFactory.getMemoryMXBean().getNonHeapMemoryUsage()));
       this.setDetail("CPUs", () -> String.valueOf(Runtime.getRuntime().availableProcessors()));
-      // Eagler 26.2 (web): oshi's SystemInfo drives JNI/native probes for CPU,
-      // GPU, memory and OS process details that don't exist in the browser. On
-      // TeaVM those stubs return null, so each gather threw inside ignoreErrors and
-      // spammed "Failed retrieving info for group ..." + a null $nativeString/
-      // $ordinal0 stack at every CrashReport.preload(). The browser can't introspect
-      // hardware like oshi, so skip these two groups off-desktop (faithful removal);
-      // the Runtime/ManagementFactory details above still populate the report.
-      if (!net.lax1dude.eaglercraft.v1_8.EagRuntime.isTeaVM()) {
-         this.ignoreErrors("hardware", () -> this.putHardware(new SystemInfo()));
-         this.ignoreErrors("software", () -> this.putSoftware(new SystemInfo()));
-      }
+      this.ignoreErrors("hardware", () -> this.putHardware(SystemInfoFactory.create()));
+      this.ignoreErrors("software", () -> this.putSoftware(SystemInfoFactory.create()));
       this.setDetail("JVM Flags", () -> printJvmFlags(arg -> arg.startsWith("-X")));
-      this.setDetail("Debug Flags", () -> printJvmFlags(arg -> arg.startsWith("-DMC_DEBUG_")));
+      this.setDetail("Debug Flags", () -> printJvmFlags(arg -> arg.startsWith("-D" + debugFlagPrefix)));
    }
 
    private static String printMemoryUsage(final MemoryUsage memoryUsage) {
@@ -109,7 +110,7 @@ public class SystemReport {
       }
    }
 
-   private void putHardware(final SystemInfo systemInfo) {
+   private void putHardware(final SystemInfoProvider systemInfo) {
       HardwareAbstractionLayer hardware = systemInfo.getHardware();
       this.ignoreErrors("processor", () -> this.putProcessor(hardware.getProcessor()));
       this.ignoreErrors("graphics", () -> this.putGraphics(hardware.getGraphicsCards()));
@@ -117,7 +118,7 @@ public class SystemReport {
       this.ignoreErrors("storage", this::putStorage);
    }
 
-   private void putSoftware(final SystemInfo systemInfo) {
+   private void putSoftware(final SystemInfoProvider systemInfo) {
       OperatingSystem os = systemInfo.getOperatingSystem();
       this.setDetail("Operating System Version", os::toString);
       this.setDetail("Process Elevated", os::isElevated);
@@ -215,7 +216,8 @@ public class SystemReport {
          }
       );
       this.setDetail("Process Virtual Size (MiB)", () -> String.format(Locale.ROOT, "%.2f", sizeInMiB(process.getVirtualSize())));
-      this.setDetail("Process Resident Size (MiB)", () -> String.format(Locale.ROOT, "%.2f", sizeInMiB(process.getResidentSetSize())));
+      this.setDetail("Process Resident Size (MiB)", () -> String.format(Locale.ROOT, "%.2f", sizeInMiB(process.getResidentMemory())));
+      this.setDetail("Process Resident Private Size (MiB)", () -> String.format(Locale.ROOT, "%.2f", sizeInMiB(process.getPrivateResidentMemory())));
    }
 
    private void putSpaceForProperty(final String env) {

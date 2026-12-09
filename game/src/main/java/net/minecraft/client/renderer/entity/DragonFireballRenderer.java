@@ -28,7 +28,7 @@ public class DragonFireballRenderer extends EntityRenderer<DragonFireball, Entit
    public void submit(final EntityRenderState state, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final CameraRenderState camera) {
       poseStack.pushPose();
       poseStack.scale(2.0F, 2.0F, 2.0F);
-      poseStack.mulPose(camera.orientation);
+      poseStack.rotate(camera.orientation);
       submitNodeCollector.submitCustomGeometry(poseStack, RENDER_TYPE, (pose, buffer) -> buildQuad(state, pose, buffer, -1));
       if (state.outlineColor != 0 && RENDER_TYPE.outline().isPresent()) {
          submitNodeCollector.submitCustomGeometry(poseStack, RENDER_TYPE.outline().get(), (pose, buffer) -> buildQuad(state, pose, buffer, state.outlineColor));

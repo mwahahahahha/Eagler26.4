@@ -1,6 +1,6 @@
 package net.minecraft.server.notifications;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,7 +12,7 @@ import net.minecraft.world.level.gamerules.GameRule;
 import org.jspecify.annotations.Nullable;
 
 public class NotificationManager implements NotificationService {
-   private final List<NotificationService> notificationServices = Lists.newArrayList();
+   private final List<NotificationService> notificationServices = new ArrayList<>();
    private @Nullable DedicatedServer server;
 
    public void registerService(final NotificationService notificationService) {
@@ -64,6 +64,26 @@ public class NotificationManager implements NotificationService {
    @Override
    public void serverActivityOccured() {
       this.notificationServices.forEach(NotificationService::serverActivityOccured);
+   }
+
+   @Override
+   public void worldUpgradeStarted() {
+      this.notificationServices.forEach(notificationService -> notificationService.worldUpgradeStarted());
+   }
+
+   @Override
+   public void worldUpgradeProgress(final float progressPercentage) {
+      this.notificationServices.forEach(notificationService -> notificationService.worldUpgradeProgress(progressPercentage));
+   }
+
+   @Override
+   public void worldUpgradeFinished() {
+      this.notificationServices.forEach(notificationService -> notificationService.worldUpgradeFinished());
+   }
+
+   @Override
+   public void worldUpgradeFailed(final String reason) {
+      this.notificationServices.forEach(notificationService -> notificationService.worldUpgradeFailed(reason));
    }
 
    @Override

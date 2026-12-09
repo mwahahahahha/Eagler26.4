@@ -1,15 +1,14 @@
 package net.minecraft.server.level;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Queues;
 import com.google.common.collect.Sets;
 import com.google.common.collect.ImmutableList.Builder;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.Long2ByteLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ByteMap;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
@@ -36,6 +35,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -44,14 +44,13 @@ import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.ReportedException;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -64,6 +63,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.util.CsvOutput;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.util.StaticCache2D;
 import net.minecraft.util.TriState;
@@ -75,6 +75,7 @@ import net.minecraft.util.thread.BlockableEventLoop;
 import net.minecraft.util.thread.ConsecutiveExecutor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.UpdateInterval;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.level.ChunkPos;
@@ -97,13 +98,9 @@ import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
 import net.minecraft.world.level.entity.ChunkStatusUpdateListener;
 import net.minecraft.world.level.gamerules.GameRules;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.storage.LevelStorageSource;
-import net.minecraft.world.level.storage.SavedDataStorage;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.jspecify.annotations.Nullable;
@@ -122,11 +119,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    private static final int CHUNK_SAVED_EAGERLY_PER_TICK = 20;
    private static final int EAGER_CHUNK_SAVE_COOLDOWN_IN_MILLIS = 10000;
    private static final int MAX_ACTIVE_CHUNK_WRITES = 128;
-   private static final int EAGLER_WEB_UNLOAD_BACKLOG_TARGET = 128;
-   private static final int EAGLER_WEB_UNLOAD_MAX_PER_TICK = 4;
-   private static final int EAGLER_WEB_EAGER_SAVE_SCAN_MAX_PER_TICK = 64;
-   private static final long EAGLER_WEB_UNLOAD_SLICE_NANOS = 4_000_000L;
-   private static final int EAGLER_CHUNK_TYPE_CACHE_LIMIT = 16384;
    public static final int MIN_VIEW_DISTANCE = 2;
    public static final int MAX_VIEW_DISTANCE = 32;
    public static final int FORCED_TICKET_LEVEL = ChunkLevel.byStatus(FullChunkStatus.ENTITY_TICKING);
@@ -137,7 +129,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    private final ServerLevel level;
    private final ThreadedLevelLightEngine lightEngine;
    private final BlockableEventLoop<Runnable> mainThreadExecutor;
-   private final Executor worldgenContinuationExecutor;
    private final RandomState randomState;
    private final ChunkGeneratorStructureState chunkGeneratorState;
    private final TicketStorage ticketStorage;
@@ -148,15 +139,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    private final ChunkTaskDispatcher lightTaskDispatcher;
    private final ChunkStatusUpdateListener chunkStatusListener;
    private final ChunkMap.DistanceManager distanceManager;
-   private final String storageName;
    private final PlayerMap playerMap = new PlayerMap();
    private final Int2ObjectMap<ChunkMap.TrackedEntity> entityMap = new Int2ObjectOpenHashMap();
-   private final Long2ByteLinkedOpenHashMap chunkTypeCache = new Long2ByteLinkedOpenHashMap();
+   private final Long2ByteMap chunkTypeCache = new Long2ByteOpenHashMap();
    private final Long2LongMap nextChunkSaveTime = new Long2LongOpenHashMap();
    private final LongSet chunksToEagerlySave = new LongLinkedOpenHashSet();
-   private final Queue<Runnable> unloadQueue = Queues.newConcurrentLinkedQueue();
+   private final Queue<Runnable> unloadQueue = new ConcurrentLinkedQueue<>();
    private final AtomicInteger activeChunkWrites = new AtomicInteger();
-   private boolean eaglerSparseLoadLogged;
    private int serverViewDistance;
    private final WorldGenContext worldGenContext;
 
@@ -170,7 +159,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
       final LightChunkGetter chunkGetter,
       final ChunkGenerator generator,
       final ChunkStatusUpdateListener chunkStatusListener,
-      final Supplier<SavedDataStorage> overworldDataStorage,
       final TicketStorage ticketStorage,
       final int serverViewDistance,
       final boolean syncWrites
@@ -183,57 +171,22 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          DataFixTypes.CHUNK
       );
       Path storageFolder = levelStorage.getDimensionPath(level.dimension());
-      this.storageName = storageFolder.getFileName().toString();
       this.level = level;
-      RegistryAccess registryAccess = level.registryAccess();
+      HolderLookup.Provider registryAccess = level.registryAccess();
       long levelSeed = level.getSeed();
-      if (generator instanceof NoiseBasedChunkGenerator noiseGenerator) {
-         this.randomState = RandomState.create(noiseGenerator.generatorSettings().value(), registryAccess.lookupOrThrow(Registries.NOISE), levelSeed);
-      } else {
-         this.randomState = RandomState.create(NoiseGeneratorSettings.dummy(), registryAccess.lookupOrThrow(Registries.NOISE), levelSeed);
-      }
-
+      this.randomState = RandomState.createForGenerator(registryAccess.lookupOrThrow(Registries.NOISE), levelSeed, generator, level);
       this.chunkGeneratorState = generator.createState(registryAccess.lookupOrThrow(Registries.STRUCTURE_SET), this.randomState, levelSeed);
       this.mainThreadExecutor = mainThreadExecutor;
-	      Executor worldgenExecutor = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-	            && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-	               != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP
-	         ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerWorldgenExecutor.INSTANCE
-	         : executor;
-	      this.worldgenContinuationExecutor = worldgenExecutor;
-	      Executor lightingExecutor = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-	            && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-	               != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP
-	         ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerWorldgenExecutor.INSTANCE.lightingExecutor()
-	         : executor;
-	      ConsecutiveExecutor worldgen = new ConsecutiveExecutor(worldgenExecutor, "worldgen");
+      ConsecutiveExecutor worldgen = new ConsecutiveExecutor(executor, "worldgen");
       this.chunkStatusListener = chunkStatusListener;
-	      // TeaVM threads are cooperative coroutines inside one Web Worker. Put lighting on the
-	      // same serialized, yielding executor as worldgen so a large light flood cannot run in a
-	      // second coroutine and starve the integrated-server tick loop for several seconds.
-	      ConsecutiveExecutor light = new ConsecutiveExecutor(lightingExecutor, "light");
-      // In the browser, the server executor may execute callbacks inline. Feeding
-      // dispatcher continuations back through it recursively grows the Wasm call
-      // stack while chunks are generated. The selected worldgen executor is a real
-      // FIFO trampoline on TeaVM and is identical to executor on desktop.
-	      Executor worldgenCancellationExecutor = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-	            && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-	               != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP
-	         ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerWorldgenExecutor.INSTANCE.cancellationExecutor()
-	         : worldgenExecutor;
-	      this.worldgenTaskDispatcher = new ChunkTaskDispatcher(worldgen, worldgenExecutor, worldgenCancellationExecutor);
-	      this.lightTaskDispatcher = new ChunkTaskDispatcher(light, lightingExecutor);
+      ConsecutiveExecutor light = new ConsecutiveExecutor(executor, "light");
+      this.worldgenTaskDispatcher = new ChunkTaskDispatcher(worldgen, executor);
+      this.lightTaskDispatcher = new ChunkTaskDispatcher(light, executor);
       this.lightEngine = new ThreadedLevelLightEngine(chunkGetter, this, this.level.dimensionType().hasSkyLight(), light, this.lightTaskDispatcher);
       this.distanceManager = new ChunkMap.DistanceManager(ticketStorage, executor, mainThreadExecutor);
       this.ticketStorage = ticketStorage;
       this.poiManager = new PoiManager(
-         new RegionStorageInfo(levelStorage.getLevelId(), level.dimension(), "poi"),
-         storageFolder.resolve("poi"),
-         dataFixer,
-         syncWrites,
-         registryAccess,
-         level.getServer(),
-         level
+         new RegionStorageInfo(levelStorage.getLevelId(), level.dimension(), "poi"), storageFolder.resolve("poi"), dataFixer, syncWrites, registryAccess, level
       );
       this.setServerViewDistance(serverViewDistance);
       this.worldGenContext = new WorldGenContext(level, generator, structureManager, this.lightEngine, mainThreadExecutor, this::setChunkUnsaved);
@@ -427,14 +380,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    }
 
    private void onLevelChange(final ChunkPos pos, final IntSupplier oldLevel, final int newLevel, final IntConsumer setQueueLevel) {
-      int previousLevel = oldLevel.getAsInt();
-      // Publish the latest desired level once, before either asynchronous dispatcher.
-      // A delayed callback from the other queue must not overwrite it with an older
-      // level and misprioritize newly submitted work. Each queue tracks its own bucket.
-      setQueueLevel.accept(newLevel);
-      IntSupplier previousLevelSupplier = () -> previousLevel;
-      this.worldgenTaskDispatcher.onLevelChange(pos, previousLevelSupplier, newLevel, ignored -> {});
-      this.lightTaskDispatcher.onLevelChange(pos, previousLevelSupplier, newLevel, ignored -> {});
+      this.worldgenTaskDispatcher.onLevelChange(pos, oldLevel, newLevel, setQueueLevel);
+      this.lightTaskDispatcher.onLevelChange(pos, oldLevel, newLevel, setQueueLevel);
    }
 
    @Override
@@ -471,7 +418,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          } while (didWork.isTrue());
 
          this.poiManager.flushAll();
-         this.processUnloads(() -> true, true);
+         this.processUnloads(() -> true);
          this.synchronize(true).join();
       } else {
          this.nextChunkSaveTime.clear();
@@ -491,7 +438,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
       this.poiManager.tick(haveTime);
       profiler.popPush("chunk_unload");
       if (!this.level.noSave()) {
-         this.processUnloads(haveTime, false);
+         this.processUnloads(haveTime);
       }
 
       profiler.pop();
@@ -509,7 +456,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          || this.distanceManager.hasTickets();
    }
 
-   private void processUnloads(final BooleanSupplier haveTime, final boolean forceAll) {
+   private void processUnloads(final BooleanSupplier haveTime) {
       for (LongIterator iterator = this.toDrop.iterator(); iterator.hasNext(); iterator.remove()) {
          long pos = iterator.nextLong();
          ChunkHolder chunkHolder = (ChunkHolder)this.updatingChunkMap.get(pos);
@@ -521,116 +468,32 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          }
       }
 
-      int unloadQueueSize = this.unloadQueue.size();
-      boolean hostedWeb = isHostedWeb();
-      int minimalNumberOfChunksToProcess;
-      if (hostedWeb) {
-         // Vanilla permits 2,000 completed unloads to remain queued and only runs
-         // them when the tick has spare time. World generation commonly consumes
-         // that entire budget in a browser, retaining old LevelChunks while new
-         // ones are allocated. Always retire one, and drain a growing backlog in
-         // small bounded batches so reclamation cannot become a frame-sized spike.
-         int backlog = Math.max(0, unloadQueueSize - EAGLER_WEB_UNLOAD_BACKLOG_TARGET);
-         minimalNumberOfChunksToProcess = unloadQueueSize == 0
-            ? 0
-            : Math.min(EAGLER_WEB_UNLOAD_MAX_PER_TICK, 1 + backlog / 64);
-      } else {
-         minimalNumberOfChunksToProcess = Math.max(0, unloadQueueSize - 2000);
-      }
+      int minimalNumberOfChunksToProcess = Math.max(0, this.unloadQueue.size() - 2000);
 
-      int processedUnloads = 0;
-      long unloadSliceStarted = hostedWeb && !forceAll ? Util.getNanos() : 0L;
       Runnable unloadTask;
-      while ((minimalNumberOfChunksToProcess > 0 || haveTime.getAsBoolean())
-            && (forceAll || !hostedWeb || processedUnloads < EAGLER_WEB_UNLOAD_MAX_PER_TICK)
-            && (unloadTask = this.unloadQueue.poll()) != null) {
+      while ((minimalNumberOfChunksToProcess > 0 || haveTime.getAsBoolean()) && (unloadTask = this.unloadQueue.poll()) != null) {
          minimalNumberOfChunksToProcess--;
-         long unloadTaskStarted = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()
-            ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis()
-            : 0L;
          unloadTask.run();
-         processedUnloads++;
-         if (unloadTaskStarted != 0L) {
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkUnload.task",
-               net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - unloadTaskStarted);
-         }
-         // Minecraft's haveTime supplier reports true while the current server task is
-         // running, so it cannot bound expensive Wasm chunk snapshots by itself. Stop
-         // after the first costly callback; fast machines may still retire up to four.
-         if (hostedWeb && !forceAll && Util.getNanos() - unloadSliceStarted >= EAGLER_WEB_UNLOAD_SLICE_NANOS) {
-            break;
-         }
       }
 
-      if (net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()) {
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.chunkResidency(
-            this.updatingChunkMap.size(), this.pendingUnloads.size(), this.unloadQueue.size(),
-            this.poiManager.eaglerLoadedChunkCount(), this.poiManager.eaglerLoadedSectionCount(),
-            this.level.eaglerStructureChunkCacheCount(), this.level.eaglerStructureFeatureCheckCount());
-      }
-      // An unload callback may itself snapshot an unsaved chunk. Do not immediately
-      // follow it with the separate eager-save batch on the same cooperative server
-      // tick. Forced save/close still drains everything exactly as before.
-      if (forceAll || !hostedWeb || processedUnloads == 0) {
-         this.saveChunksEagerly(haveTime, forceAll);
-      }
+      this.saveChunksEagerly(haveTime);
    }
 
-   private void saveChunksEagerly(final BooleanSupplier haveTime, final boolean forceAll) {
+   private void saveChunksEagerly(final BooleanSupplier haveTime) {
       long now = Util.getMillis();
       int eagerlySavedCount = 0;
-      int eagerlyScannedCount = 0;
-      boolean hostedWeb = isHostedWeb();
-      // Optional periodic saves must not compete with the work that makes the
-      // player's requested terrain usable. TeaVM's background and I/O executors
-      // are cooperative coroutines in this same server Web Worker, so submitting
-      // a save can synchronously run NBT encoding/storage work before this server
-      // tick resumes. Required unload saves are handled by unloadQueue above and
-      // forced save/close still drains every dirty chunk exactly as before.
-      if (hostedWeb && !forceAll
-            && (this.worldgenTaskDispatcher.hasWork() || this.lightTaskDispatcher.hasWork()
-               || !this.pendingGenerationTasks.isEmpty())) {
-         return;
-      }
-      int maximumSaves = hostedWeb && !forceAll ? EAGLER_WEB_UNLOAD_MAX_PER_TICK : CHUNK_SAVED_EAGERLY_PER_TICK;
-      long saveSliceStarted = hostedWeb && !forceAll ? Util.getNanos() : 0L;
-      long perfBatchStarted = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()
-         ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis()
-         : 0L;
       LongIterator iterator = this.chunksToEagerlySave.iterator();
 
-      while (eagerlySavedCount < maximumSaves && this.activeChunkWrites.get() < MAX_ACTIVE_CHUNK_WRITES
-            && (forceAll || !hostedWeb || eagerlyScannedCount < EAGLER_WEB_EAGER_SAVE_SCAN_MAX_PER_TICK)
-            && haveTime.getAsBoolean() && iterator.hasNext()) {
+      while (eagerlySavedCount < 20 && this.activeChunkWrites.get() < 128 && haveTime.getAsBoolean() && iterator.hasNext()) {
          long chunkPos = iterator.nextLong();
-         eagerlyScannedCount++;
          ChunkHolder chunkHolder = (ChunkHolder)this.visibleChunkMap.get(chunkPos);
          ChunkAccess latestChunk = chunkHolder != null ? chunkHolder.getLatestChunk() : null;
          if (latestChunk == null || !latestChunk.isUnsaved()) {
             iterator.remove();
-         } else {
-            long eagerSaveStarted = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()
-               ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis()
-               : 0L;
-            if (this.saveChunkIfNeeded(chunkHolder, now)) {
-               eagerlySavedCount++;
-               iterator.remove();
-            }
-            if (eagerSaveStarted != 0L) {
-               net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkSave.eager",
-                  net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - eagerSaveStarted);
-            }
+         } else if (this.saveChunkIfNeeded(chunkHolder, now)) {
+            eagerlySavedCount++;
+            iterator.remove();
          }
-         // Not-ready/cooldown entries do not increment eagerlySavedCount. Check the
-         // real slice after every candidate so a large worldgen set cannot turn one
-         // browser tick into a multi-second linear scan.
-         if (hostedWeb && !forceAll && Util.getNanos() - saveSliceStarted >= EAGLER_WEB_UNLOAD_SLICE_NANOS) {
-            break;
-         }
-      }
-      if (perfBatchStarted != 0L) {
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkSave.eagerBatch",
-            net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - perfBatchStarted);
       }
    }
 
@@ -650,10 +513,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                this.save(chunk);
                if (chunk instanceof LevelChunk levelChunk) {
                   this.level.unload(levelChunk);
-               }
-               if (isHostedWeb()) {
-                  this.poiManager.eaglerUnload(chunk.getPos());
-                  this.level.eaglerUnloadChunkCaches(chunk.getPos());
                }
 
                this.lightEngine.updateChunkStatus(chunk.getPos());
@@ -687,7 +546,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
 
          return parsedData;
       }), Util.backgroundExecutor().forName("parseChunk"));
-      CompletableFuture<?> poiFuture = this.poiManager.prefetch(pos);
+      CompletableFuture<?> poiFuture = this.poiManager.prefetch(pos.x(), pos.z());
+      if (poiFuture == null) {
+         poiFuture = CompletableFuture.completedFuture(null);
+      }
+
       return chunkDataFuture.<Object, Optional<SerializableChunkData>>thenCombine(
             (CompletionStage<? extends Object>)poiFuture, (chunkData, ignored) -> chunkData
          )
@@ -730,65 +593,23 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    }
 
    private void markPositionReplaceable(final ChunkPos pos) {
-      this.cacheChunkType(pos.pack(), (byte)-1);
+      this.chunkTypeCache.put(pos.pack(), (byte)-1);
    }
 
-   private byte markPosition(final ChunkPos pos, final ChunkType type) {
-      return this.cacheChunkType(pos.pack(), (byte)(type == ChunkType.PROTOCHUNK ? -1 : 1));
-   }
-
-   private byte cacheChunkType(final long pos, final byte type) {
-      byte previous = this.chunkTypeCache.putAndMoveToLast(pos, type);
-      if (isHostedWeb() && this.chunkTypeCache.size() > EAGLER_CHUNK_TYPE_CACHE_LIMIT) {
-         this.chunkTypeCache.removeFirstByte();
-      }
-      return previous;
-   }
-
-   private static boolean isHostedWeb() {
-      return net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-         && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-            != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP;
+   private void markPosition(final ChunkPos pos, final ChunkType type) {
+      this.chunkTypeCache.put(pos.pack(), (byte)(type == ChunkType.PROTOCHUNK ? -1 : 1));
    }
 
    @Override
    public GenerationChunkHolder acquireGeneration(final long chunkNode) {
       ChunkHolder chunkHolder = (ChunkHolder)this.updatingChunkMap.get(chunkNode);
       chunkHolder.increaseGenerationRefCount();
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.generationClaimAcquired();
       return chunkHolder;
    }
 
    @Override
    public void releaseGeneration(final GenerationChunkHolder chunkHolder) {
       chunkHolder.decreaseGenerationRefCount();
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.generationClaimReleased();
-   }
-
-   @Override
-   public boolean useEaglerSparseStoredChunkLoading(final ChunkPos pos, final ChunkStatus targetStatus) {
-      if (net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-               == net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP) {
-         return false;
-      }
-
-      boolean sparse = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerState.isSparseStoredChunk(this.level.dimension(), pos);
-      if (sparse && !this.eaglerSparseLoadLogged) {
-         this.eaglerSparseLoadLogged = true;
-         LOGGER.info("Using sparse stored chunk loading for {} through {}", pos, targetStatus);
-      }
-      return sparse;
-   }
-
-   @Override
-   public int eaglerGenerationLayerBatchSize() {
-      // TeaVM workers share one browser thread. Keep the measured 2-entry window on
-      // constrained systems, and allow the worker-side tick/backlog controller to use
-      // the measured 4-entry window only while gameplay has sustained headroom.
-      if (!isHostedWeb()) {
-         return Integer.MAX_VALUE;
-      }
-      return net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerState.getWorldgenLayerBatchSize();
    }
 
    @Override
@@ -801,7 +622,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
       }
 
       try {
-         GenerationChunkHolder holder = cache.get(pos.x(), pos.z());
+         GenerationChunkHolder holder = cache.get(pos);
          ChunkAccess centerChunk = holder.getChunkIfPresentUnchecked(step.targetStatus().getParent());
          if (centerChunk == null) {
             throw new IllegalStateException("Parent chunk missing");
@@ -824,39 +645,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    public ChunkGenerationTask scheduleGenerationTask(final ChunkStatus targetStatus, final ChunkPos pos) {
       ChunkGenerationTask task = ChunkGenerationTask.create(this, targetStatus, pos);
       this.pendingGenerationTasks.add(task);
-      net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.generationTaskCreated();
       return task;
    }
 
    private void runGenerationTask(final ChunkGenerationTask task) {
       GenerationChunkHolder chunk = task.getCenter();
-      Runnable runner = () -> {
+      this.worldgenTaskDispatcher.submit(() -> {
          CompletableFuture<?> future = task.runUntilWait();
          if (future != null) {
-            attachGenerationContinuation(future, () -> this.runGenerationTask(task), this.worldgenContinuationExecutor);
+            future.thenRun(() -> this.runGenerationTask(task));
          }
-      };
-      if (isHostedWeb() && task.isMarkedForCancellation()) {
-         this.worldgenTaskDispatcher.eaglerSubmitCancellation(runner, chunk.getPos().pack());
-      } else {
-         this.worldgenTaskDispatcher.submit(runner, chunk.getPos().pack(), chunk::getQueueLevel);
-      }
-   }
-
-   static void attachGenerationContinuation(final CompletableFuture<?> future, final Runnable continuation,
-      final Executor executor) {
-      // CompletableFuture.thenRun executes inline when the future already completed.
-      // Browser generation steps commonly complete synchronously; the bounded layer
-      // sentinel therefore needs an executor boundary here or it immediately recurses
-      // through every remaining layer without returning to EaglerWorldgenExecutor's
-      // timer-aware FIFO loop.
-      future.thenRunAsync(continuation, executor);
-   }
-
-   void eaglerPromoteGenerationCancellation(final ChunkGenerationTask task) {
-      if (isHostedWeb()) {
-         this.worldgenTaskDispatcher.eaglerPromoteCancellation(task.getCenter().getPos().pack());
-      }
+      }, chunk.getPos().pack(), chunk::getQueueLevel);
    }
 
    @Override
@@ -896,35 +695,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    }
 
    public CompletableFuture<ChunkResult<LevelChunk>> prepareAccessibleChunk(final ChunkHolder chunk) {
-      CompletableFuture<ChunkResult<LevelChunk>> future;
-      if (this.useEaglerSparseStoredChunkLoading(chunk.getPos(), ChunkStatus.FULL)) {
-         future = this.getChunkRangeFuture(chunk, 0, distance -> ChunkStatus.FULL)
-            .thenApply(chunkResult -> chunkResult.map(list -> (LevelChunk)list.get(0)));
-      } else {
-         future = this.getChunkRangeFuture(chunk, 1, ChunkLevel::getStatusAroundFullChunk)
-            .thenApply(chunkResult -> chunkResult.map(list -> (LevelChunk)list.get(list.size() / 2)));
-      }
-
-      return future.thenApplyAsync(result -> {
-         result.ifSuccess(levelChunk -> {
-            CompletableFuture<?> sendSyncFuture = chunk.getSendSyncFuture();
-            if (sendSyncFuture.isDone()) {
-               this.onAccessibleChunkReadyToSend(levelChunk);
-            } else {
-               sendSyncFuture.thenRunAsync(() -> this.onAccessibleChunkReadyToSend(levelChunk), this.mainThreadExecutor);
-            }
-         });
-         return result;
-      }, this.mainThreadExecutor);
-   }
-
-   private void onAccessibleChunkReadyToSend(final LevelChunk chunk) {
-      ChunkPos chunkPos = chunk.getPos();
-      for (ServerPlayer player : this.playerMap.getAllPlayers()) {
-         if (player.getChunkTrackingView().contains(chunkPos)) {
-            markChunkPendingToSend(player, chunk);
-         }
-      }
+      return this.getChunkRangeFuture(chunk, 1, ChunkLevel::getStatusAroundFullChunk)
+         .thenApply(chunkResult -> chunkResult.map(list -> (LevelChunk)list.get(list.size() / 2)));
    }
 
    Stream<ChunkHolder> allChunksWithAtLeastStatus(final ChunkStatus status) {
@@ -962,15 +734,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    }
 
    private boolean save(final ChunkAccess chunk) {
-      boolean eaglerPerf = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled();
-      long saveStarted = eaglerPerf ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
-      long phaseStarted = saveStarted;
       this.poiManager.flush(chunk.getPos());
-      if (eaglerPerf) {
-         long now = net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis();
-         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkSave.poi", now - phaseStarted);
-         phaseStarted = now;
-      }
       if (!chunk.tryMarkSaved()) {
          return false;
       }
@@ -984,13 +748,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                return false;
             }
 
-            if (eaglerPerf) {
-               long now = net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis();
-               net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkSave.typeCheck", now - phaseStarted);
-               phaseStarted = now;
-            }
-
-            if (status == ChunkStatus.EMPTY && chunk.getAllStarts().values().stream().noneMatch(StructureStart::isValid)) {
+            if (status == ChunkStatus.EMPTY && chunk.getAllStarts().isEmpty()) {
                return false;
             }
          }
@@ -998,23 +756,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          Profiler.get().incrementCounter("chunkSave");
          this.activeChunkWrites.incrementAndGet();
          SerializableChunkData data = SerializableChunkData.copyOf(this.level, chunk);
-         if (eaglerPerf) {
-            long now = net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis();
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkSave.snapshot", now - phaseStarted);
-            phaseStarted = now;
-         }
-         CompletableFuture<CompoundTag> encodedData = CompletableFuture.supplyAsync(() -> {
-            long encodeStarted = eaglerPerf
-               ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
-            CompoundTag result = data.write();
-            if (encodeStarted != 0L) {
-               net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkSave.encode",
-                  net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - encodeStarted);
-            }
-            return result;
-         }, Util.backgroundExecutor());
-         long enqueueStarted = eaglerPerf
-            ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
+         CompletableFuture<CompoundTag> encodedData = CompletableFuture.supplyAsync(data::write, Util.backgroundExecutor());
          this.write(pos, encodedData::join).handle((ignored, throwable) -> {
             if (throwable != null) {
                this.level.getServer().reportChunkSaveFailure(throwable, this.storageInfo(), pos);
@@ -1023,15 +765,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
             this.activeChunkWrites.decrementAndGet();
             return null;
          });
-         if (enqueueStarted != 0L) {
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkSave.enqueue",
-               net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - enqueueStarted);
-         }
          this.markPosition(pos, status.getChunkType());
-         if (eaglerPerf) {
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("chunkSave.total",
-               net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - saveStarted);
-         }
          return true;
       } catch (Exception e) {
          this.level.getServer().reportChunkSaveFailure(e, this.storageInfo(), pos);
@@ -1040,7 +774,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    }
 
    private boolean isExistingChunkFull(final ChunkPos pos) {
-      byte cachedChunkType = this.chunkTypeCache.getAndMoveToLast(pos.pack());
+      byte cachedChunkType = this.chunkTypeCache.get(pos.pack());
       if (cachedChunkType != 0) {
          return cachedChunkType == 1;
       }
@@ -1053,25 +787,18 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
             return false;
          }
       } catch (Exception e) {
-         if (net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
-               != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP) {
-            // A web IndexedDB/coroutine failure is not proof that the stored chunk is absent.
-            // Be conservative: skip this proto-chunk save so it cannot overwrite a user's
-            // previously-full chunk. A genuine miss completes normally as Optional.empty().
-            LOGGER.warn("Could not verify existing chunk {} on web; preserving the stored position", pos, e);
-            return true;
-         }
          LOGGER.error("Failed to read chunk {}", pos, e);
          this.markPositionReplaceable(pos);
          return false;
       }
 
       ChunkType chunkType = SerializableChunkData.getChunkStatusFromTag(currentTag).getChunkType();
-      return this.markPosition(pos, chunkType) == 1;
+      this.markPosition(pos, chunkType);
+      return chunkType == ChunkType.LEVELCHUNK;
    }
 
    protected void setServerViewDistance(final int newViewDistance) {
-      int actualNewDistance = Mth.clamp(newViewDistance, 2, 32);
+      int actualNewDistance = Math.clamp(newViewDistance, 2, 32);
       if (actualNewDistance != this.serverViewDistance) {
          this.serverViewDistance = actualNewDistance;
          this.distanceManager.updatePlayerTickets(this.serverViewDistance);
@@ -1083,11 +810,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    }
 
    private int getPlayerViewDistance(final ServerPlayer player) {
-      return Mth.clamp(player.requestedViewDistance(), 2, this.serverViewDistance);
+      return Math.clamp(player.requestedViewDistance(), 2, this.serverViewDistance);
    }
 
    private void markChunkPendingToSend(final ServerPlayer player, final ChunkPos pos) {
-      LevelChunk chunk = this.getFullChunkToSend(pos.pack());
+      LevelChunk chunk = this.getChunkToSend(pos.pack());
       if (chunk != null) {
          markChunkPendingToSend(player, chunk);
       }
@@ -1104,11 +831,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
    public @Nullable LevelChunk getChunkToSend(final long key) {
       ChunkHolder chunkHolder = this.getVisibleChunkIfPresent(key);
       return chunkHolder == null ? null : chunkHolder.getChunkToSend();
-   }
-
-   public @Nullable LevelChunk getFullChunkToSend(final long key) {
-      ChunkHolder chunkHolder = this.getVisibleChunkIfPresent(key);
-      return chunkHolder == null ? null : chunkHolder.getFullChunkToSend();
    }
 
    public int size() {
@@ -1419,11 +1141,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          EntityType<?> type = entity.getType();
          int range = type.clientTrackingRange() * 16;
          if (range != 0) {
-            int updateInterval = type.updateInterval();
             if (this.entityMap.containsKey(entity.getId())) {
-               throw (IllegalStateException)Util.pauseInIde(new IllegalStateException("Entity is already tracked!"));
+               throw (IllegalStateException)DevUtil.pauseInIde(new IllegalStateException("Entity is already tracked!"));
             }
 
+            UpdateInterval updateInterval = type.hasUpdateInterval() ? UpdateInterval.periodic(type.updateInterval()) : UpdateInterval.NEVER;
             ChunkMap.TrackedEntity trackedEntity = new ChunkMap.TrackedEntity(entity, range, updateInterval, type.trackDeltas());
             this.entityMap.put(entity.getId(), trackedEntity);
             trackedEntity.updatePlayers(this.level.players());
@@ -1464,7 +1186,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          this.updateChunkTracking(player);
       }
 
-      List<ServerPlayer> movedPlayers = Lists.newArrayList();
+      List<ServerPlayer> movedPlayers = new ArrayList<>();
       List<ServerPlayer> players = this.level.players();
       ObjectIterator var3 = this.entityMap.values().iterator();
 
@@ -1480,10 +1202,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
             }
 
             trackedEntity.lastSectionPos = newPos;
-         }
-
-         if (sectionPosChanged || trackedEntity.entity.needsSync || this.distanceManager.inEntityTickingRange(newPos.chunk().pack())) {
-            trackedEntity.serverEntity.sendChanges();
+            trackedEntity.sectionPosChanged = true;
          }
       }
 
@@ -1494,6 +1213,15 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
             ChunkMap.TrackedEntity trackedEntity = (ChunkMap.TrackedEntity)var3.next();
             trackedEntity.updatePlayers(movedPlayers);
          }
+      }
+   }
+
+   protected void sendEntityChanges() {
+      ObjectIterator var1 = this.entityMap.values().iterator();
+
+      while (var1.hasNext()) {
+         ChunkMap.TrackedEntity trackedEntity = (ChunkMap.TrackedEntity)var1.next();
+         trackedEntity.sendChanges();
       }
    }
 
@@ -1560,10 +1288,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
       return this.poiManager;
    }
 
-   public String getStorageName() {
-      return this.storageName;
-   }
-
    void onFullChunkStatusChange(final ChunkPos pos, final FullChunkStatus status) {
       this.chunkStatusListener.onChunkStatusChange(pos, status);
    }
@@ -1616,9 +1340,10 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
       private final Entity entity;
       private final int range;
       private SectionPos lastSectionPos;
+      private boolean sectionPosChanged;
       private final Set<ServerPlayerConnection> seenBy = Sets.newIdentityHashSet();
 
-      public TrackedEntity(final Entity entity, final int range, final int updateInterval, final boolean trackDelta) {
+      public TrackedEntity(final Entity entity, final int range, final UpdateInterval updateInterval, final boolean trackDelta) {
          this.serverEntity = new ServerEntity(ChunkMap.this.level, entity, updateInterval, trackDelta, this);
          this.entity = entity;
          this.range = range;
@@ -1719,6 +1444,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
       public void updatePlayers(final List<ServerPlayer> players) {
          for (ServerPlayer player : players) {
             this.updatePlayer(player);
+         }
+      }
+
+      public void sendChanges() {
+         if (this.sectionPosChanged || this.entity.needsSync || ChunkMap.this.distanceManager.inEntityTickingRange(this.lastSectionPos.chunk().pack())) {
+            this.serverEntity.sendChanges();
+            this.sectionPosChanged = false;
          }
       }
    }

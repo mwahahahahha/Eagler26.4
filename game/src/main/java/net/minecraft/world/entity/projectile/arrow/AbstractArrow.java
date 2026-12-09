@@ -1,6 +1,5 @@
 package net.minecraft.world.entity.projectile.arrow;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.util.ArrayList;
@@ -27,7 +26,6 @@ import net.minecraft.util.Unit;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.OminousItemSpawner;
@@ -37,7 +35,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileDeflection;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
@@ -282,7 +279,7 @@ public abstract class AbstractArrow extends Projectile {
          Vec3 initialPosition = this.position();
          ArrayList<EntityHitResult> entitiesHit = new ArrayList<>(this.findHitEntities(initialPosition, blockHitResult.getLocation()));
          entitiesHit.sort(Comparator.comparingDouble(c -> initialPosition.distanceToSqr(c.getEntity().position())));
-         EntityHitResult firstEntityHit = entitiesHit.isEmpty() ? null : (EntityHitResult)entitiesHit.getFirst();
+         EntityHitResult firstEntityHit = entitiesHit.isEmpty() ? null : entitiesHit.getFirst();
          Vec3 nextLocation = Objects.requireNonNullElse(firstEntityHit, blockHitResult).getLocation();
          this.setPos(nextLocation);
          this.applyEffectsFromBlocks(initialPosition, nextLocation);
@@ -321,24 +318,6 @@ public abstract class AbstractArrow extends Projectile {
    private void applyInertia(final float inertia) {
       Vec3 movement = this.getDeltaMovement();
       this.setDeltaMovement(movement.scale(inertia));
-   }
-
-   private void addBubbleParticles(final Vec3 position) {
-      Vec3 movement = this.getDeltaMovement();
-
-      for (int i = 0; i < 4; i++) {
-         float s = 0.25F;
-         this.level()
-            .addParticle(
-               ParticleTypes.BUBBLE,
-               position.x - movement.x * 0.25,
-               position.y - movement.y * 0.25,
-               position.z - movement.z * 0.25,
-               movement.x,
-               movement.y,
-               movement.z
-            );
-      }
    }
 
    @Override
@@ -396,7 +375,7 @@ public abstract class AbstractArrow extends Projectile {
    }
 
    @Override
-   public void onItemBreak(final Item item) {
+   public void onItemBreak(final ItemStack item) {
       this.firedFromWeapon = null;
    }
 
@@ -433,14 +412,14 @@ public abstract class AbstractArrow extends Projectile {
          arrowDamage = EnchantmentHelper.modifyDamage(serverLevel, this.getWeaponItem(), entity, damageSource, (float)arrowDamage);
       }
 
-      int damage = Mth.ceil(Mth.clamp(pow * arrowDamage, 0.0, 2.147483647E9));
+      int damage = Mth.ceil(Math.clamp(pow * arrowDamage, 0.0, 2.147483647E9));
       if (this.getPierceLevel() > 0) {
          if (this.piercingIgnoreEntityIds == null) {
             this.piercingIgnoreEntityIds = new IntOpenHashSet(5);
          }
 
          if (this.piercedAndKilledEntities == null) {
-            this.piercedAndKilledEntities = Lists.newArrayListWithCapacity(5);
+            this.piercedAndKilledEntities = new ArrayList<>(5);
          }
 
          if (this.piercingIgnoreEntityIds.size() >= this.getPierceLevel() + 1) {
@@ -460,17 +439,12 @@ public abstract class AbstractArrow extends Projectile {
          livingOwner.setLastHurtMob(entity);
       }
 
-      boolean isEnderman = entity.is(EntityTypes.ENDERMAN);
       int remainingFireTicks = entity.getRemainingFireTicks();
-      if (this.isOnFire() && !isEnderman) {
+      if (this.isOnFire()) {
          entity.igniteForSeconds(5.0F);
       }
 
       if (entity.hurtOrSimulate(damageSource, damage)) {
-         if (isEnderman) {
-            return;
-         }
-
          if (entity instanceof LivingEntity mob) {
             if (!this.level().isClientSide() && this.getPierceLevel() <= 0) {
                mob.setArrowCount(mob.getArrowCount() + 1);
@@ -503,10 +477,9 @@ public abstract class AbstractArrow extends Projectile {
          if (this.getPierceLevel() <= 0) {
             this.discard();
          }
-      } else {
+      } else if (entity.projectileReceivesSideEffectsOnHit(false)) {
          entity.setRemainingFireTicks(remainingFireTicks);
-         this.deflect(ProjectileDeflection.REVERSE, entity, this.owner, false);
-         this.setDeltaMovement(this.getDeltaMovement().scale(0.2));
+         this.deflect(ProjectileDeflection.REVERSE, entity, this.owner, false, 0.2);
          if (this.level() instanceof ServerLevel level && this.getDeltaMovement().lengthSqr() < 1.0E-7) {
             if (this.pickup == AbstractArrow.Pickup.ALLOWED) {
                this.spawnAtLocation(level, this.getPickupItem(), 0.1F);
@@ -591,7 +564,7 @@ public abstract class AbstractArrow extends Projectile {
 
    protected Collection<EntityHitResult> findHitEntities(final Vec3 from, final Vec3 to) {
       return ProjectileUtil.getManyEntityHitResult(
-         this.level(), this, from, to, this.getBoundingBox().expandTowards(this.getDeltaMovement()).inflate(1.0), this::canHitEntity, false
+         this.level(), this, from, to, this.getBoundingBox().expandTowards(this.getDeltaMovement()).inflate(1.0), this::canHitEntity, false, false
       );
    }
 

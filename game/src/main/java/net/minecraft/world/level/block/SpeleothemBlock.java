@@ -1,12 +1,13 @@
 package net.minecraft.world.level.block;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.mojang.serialization.MapCodec;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
@@ -28,10 +29,12 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
@@ -51,15 +54,15 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
    private static final VoxelShape SHAPE_FRUSTUM = Block.column(8.0, 0.0, 16.0);
    private static final VoxelShape SHAPE_MIDDLE = Block.column(10.0, 0.0, 16.0);
    private static final VoxelShape SHAPE_BASE = Block.column(12.0, 0.0, 16.0);
+   private static final double STALACTITE_DRIP_START_PIXEL = SHAPE_TIP_DOWN.min(Direction.Axis.Y);
    private static final float MAX_HORIZONTAL_OFFSET = (float)SHAPE_BASE.min(Direction.Axis.X);
    private static final float AVERAGE_DAYS_PER_GROWTH = 5.0F;
    private static final float GROWTH_PROBABILITY_PER_RANDOM_TICK = 0.011377778F;
    private static final int MAX_GROWTH_LENGTH = 7;
    private static final int MAX_STALAGMITE_SEARCH_RANGE_WHEN_GROWING = 10;
+   private static final float STALAGMITE_FALL_DISTANCE_OFFSET = 2.5F;
+   private static final int STALAGMITE_FALL_DAMAGE_MODIFIER = 2;
    protected final BlockState blockToGrowOn;
-
-   @Override
-   public abstract MapCodec<? extends SpeleothemBlock> codec();
 
    public SpeleothemBlock(final BlockState blockToGrowOn, final BlockBehaviour.Properties properties) {
       super(properties);
@@ -133,7 +136,7 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
       return this.defaultBlockState()
          .setValue(TIP_DIRECTION, tipDirection)
          .setValue(THICKNESS, thickness)
-         .setValue(WATERLOGGED, level.getFluidState(pos).is(Fluids.WATER));
+         .setValue(WATERLOGGED, level.getFluidState(pos).isSourceOfType(Fluids.WATER));
    }
 
    private @Nullable Direction calculateTipDirection(final LevelReader level, final BlockPos pos, final Direction defaultTipDirection) {
@@ -180,7 +183,7 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
    }
 
    private static boolean isSpeleothemWithDirection(final BlockState blockState, final Direction tipDirection) {
-      return blockState.is(BlockTags.SPELEOTHEMS) && blockState.getValue(TIP_DIRECTION) == tipDirection;
+      return blockState.is(BlockTags.SPELEOTHEMS) && blockState.getBlock() instanceof SpeleothemBlock && blockState.getValue(TIP_DIRECTION) == tipDirection;
    }
 
    @Override
@@ -189,7 +192,7 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
          BlockPos blockPos = blockHit.getBlockPos();
          if (level instanceof ServerLevel serverLevel
             && projectile.mayInteract(serverLevel, blockPos)
-            && projectile.mayBreak(serverLevel)
+            && projectile.mayBreak(serverLevel, blockPos)
             && projectile instanceof ThrownTrident
             && projectile.getDeltaMovement().length() > 0.6) {
             level.destroyBlock(blockPos, true);
@@ -206,7 +209,7 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
       }
    }
 
-   private static void spawnFallingStalactite(final BlockState state, final ServerLevel level, final BlockPos pos) {
+   protected static void spawnFallingStalactite(final BlockState state, final ServerLevel level, final BlockPos pos) {
       BlockPos.MutableBlockPos fallPos = pos.mutable();
       BlockState fallState = state;
 
@@ -224,7 +227,7 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
       }
    }
 
-   private static boolean isStalagmite(final BlockState state) {
+   protected static boolean isStalagmite(final BlockState state) {
       return isSpeleothemWithDirection(state, Direction.UP);
    }
 
@@ -232,13 +235,13 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
       return isSpeleothemWithDirection(state, Direction.DOWN);
    }
 
-   private static boolean isTip(final BlockState state, final boolean includeMergedTip) {
-      if (!state.is(BlockTags.SPELEOTHEMS)) {
+   protected static boolean isTip(final BlockState state, final boolean includeMergedTip) {
+      if (state.is(BlockTags.SPELEOTHEMS) && state.getBlock() instanceof SpeleothemBlock) {
+         SpeleothemThickness thickness = state.getValue(THICKNESS);
+         return thickness == SpeleothemThickness.TIP || includeMergedTip && thickness == SpeleothemThickness.TIP_MERGE;
+      } else {
          return false;
       }
-
-      SpeleothemThickness thickness = state.getValue(THICKNESS);
-      return thickness == SpeleothemThickness.TIP || includeMergedTip && thickness == SpeleothemThickness.TIP_MERGE;
    }
 
    @Override
@@ -248,7 +251,7 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
       }
    }
 
-   protected abstract int getStalactiteLandingSound();
+   protected abstract @LevelEvent.Value int getStalactiteLandingSound();
 
    @Override
    public DamageSource getFallDamageSource(final Entity entity) {
@@ -257,7 +260,7 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override
@@ -298,6 +301,10 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
       return isStalactite(state) && !level.getBlockState(pos.above()).is(state.getBlock());
    }
 
+   protected static boolean isStalagmiteStartPos(final BlockState state, final LevelReader level, final BlockPos pos) {
+      return isStalagmite(state) && !level.getBlockState(pos.below()).is(state.getBlock());
+   }
+
    @VisibleForTesting
    public void growStalactiteOrStalagmiteIfPossible(
       final BlockState stalactiteStartState, final ServerLevel level, final BlockPos stalactiteStartPos, final RandomSource random
@@ -307,14 +314,22 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
          if (stalactiteTipPos != null) {
             BlockState stalactiteTipState = level.getBlockState(stalactiteTipPos);
             if (isFreeHangingStalactite(stalactiteTipState) && this.canTipGrow(stalactiteTipState, level, stalactiteTipPos)) {
-               if (random.nextBoolean()) {
+               List<Direction> naturalGrowthDirections = this.getNaturalGrowthDirections();
+               Direction growthDirection = naturalGrowthDirections.isEmpty()
+                  ? null
+                  : naturalGrowthDirections.get(random.nextInt(naturalGrowthDirections.size()));
+               if (growthDirection == Direction.DOWN) {
                   this.grow(level, stalactiteTipPos, Direction.DOWN);
-               } else {
+               } else if (growthDirection == Direction.UP) {
                   this.growStalagmiteBelow(level, stalactiteTipPos);
                }
             }
          }
       }
+   }
+
+   protected List<Direction> getNaturalGrowthDirections() {
+      return TIP_DIRECTION.getPossibleValues();
    }
 
    protected boolean canGrow(final LevelReader level, final BlockPos pos) {
@@ -381,19 +396,23 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
    private void grow(final ServerLevel level, final BlockPos growFromPos, final Direction growToDirection) {
       BlockPos targetPos = growFromPos.relative(growToDirection);
       BlockState existingStateAtTargetPos = level.getBlockState(targetPos);
-      if (this.isUnmergedTipWithDirection(existingStateAtTargetPos, growToDirection.getOpposite())) {
+      if (this.isUnmergedTipWithDirection(existingStateAtTargetPos, growToDirection.getOpposite()) && this.shouldMergeTips()) {
          this.createMergedTips(existingStateAtTargetPos, level, targetPos);
       } else if (existingStateAtTargetPos.isAir() || existingStateAtTargetPos.is(Blocks.WATER)) {
          this.createSpeleothem(level, targetPos, growToDirection, SpeleothemThickness.TIP);
       }
    }
 
+   protected boolean shouldMergeTips() {
+      return true;
+   }
+
    private void createSpeleothem(final LevelAccessor level, final BlockPos pos, final Direction direction, final SpeleothemThickness thickness) {
       BlockState state = this.defaultBlockState()
          .setValue(TIP_DIRECTION, direction)
          .setValue(THICKNESS, thickness)
-         .setValue(WATERLOGGED, level.getFluidState(pos).is(Fluids.WATER));
-      level.setBlock(pos, state, 3);
+         .setValue(WATERLOGGED, level.getFluidState(pos).isSourceOfType(Fluids.WATER));
+      level.setBlockAndUpdate(pos, state);
    }
 
    private void createMergedTips(final BlockState tipState, final LevelAccessor level, final BlockPos tipPos) {
@@ -447,5 +466,31 @@ public abstract class SpeleothemBlock extends Block implements SimpleWaterlogged
 
    protected int getMaxGrowthLength() {
       return 7;
+   }
+
+   protected void spawnDripParticle(
+      final Level level, final BlockPos stalactiteTipPos, final BlockState stalactiteTipState, final BlockPos posAbove, final @Nullable Fluid fluidAbove
+   ) {
+      ParticleOptions dripParticle = this.getDripParticle(level, fluidAbove, posAbove);
+      if (dripParticle != null) {
+         Vec3 offset = stalactiteTipState.getOffset(stalactiteTipPos);
+         double PIXEL_SIZE = 0.0625;
+         double x = stalactiteTipPos.getX() + 0.5 + offset.x;
+         double y = stalactiteTipPos.getY() + STALACTITE_DRIP_START_PIXEL - 0.0625;
+         double z = stalactiteTipPos.getZ() + 0.5 + offset.z;
+         level.addParticle(dripParticle, x, y, z, 0.0, 0.0, 0.0);
+      }
+   }
+
+   protected @Nullable ParticleOptions getDripParticle(final Level level, final @Nullable Fluid fluidAbove, final BlockPos posAbove) {
+      return null;
+   }
+
+   protected void fallOnDamage(final Level level, final BlockState state, final BlockPos pos, final Entity entity, final double fallDistance) {
+      if (state.getValue(TIP_DIRECTION) == Direction.UP && state.getValue(THICKNESS) == SpeleothemThickness.TIP) {
+         entity.causeFallDamage(fallDistance + 2.5, 2.0F, level.damageSources().stalagmite());
+      } else {
+         super.fallOn(level, state, pos, entity, fallDistance);
+      }
    }
 }

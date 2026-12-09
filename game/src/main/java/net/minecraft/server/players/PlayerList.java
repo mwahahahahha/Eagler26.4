@@ -1,7 +1,5 @@
 package net.minecraft.server.players;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
@@ -12,7 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,6 +61,7 @@ import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket;
 import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.network.protocol.status.ServerStatus;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerAdvancements;
@@ -112,19 +114,18 @@ public abstract class PlayerList {
    private static final int SEND_PLAYER_INFO_INTERVAL = 600;
    private static final SimpleDateFormat BAN_DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd 'at' HH:mm:ss z", Locale.ROOT);
    private final MinecraftServer server;
-   private final List<ServerPlayer> players = Lists.newArrayList();
-   private final Map<UUID, ServerPlayer> playersByUUID = Maps.newHashMap();
+   private final List<ServerPlayer> players = new ArrayList<>();
+   private final Map<UUID, ServerPlayer> playersByUUID = new HashMap<>();
    private final UserBanList bans;
    private final IpBanList ipBans;
    private final ServerOpList ops;
    private final UserWhiteList whitelist;
-   private final Map<UUID, ServerStatsCounter> stats = Maps.newHashMap();
-   private final Map<UUID, PlayerAdvancements> advancements = Maps.newHashMap();
+   private final Map<UUID, ServerStatsCounter> stats = new HashMap<>();
+   private final Map<UUID, PlayerAdvancements> advancements = new HashMap<>();
    private final PlayerDataStorage playerIo;
    private final LayeredRegistryAccess<RegistryLayer> registries;
    private int viewDistance;
    private int simulationDistance;
-   private boolean allowCommandsForAllPlayers;
    private int sendAllPlayerInfoIn;
 
    public PlayerList(
@@ -215,13 +216,14 @@ public abstract class PlayerList {
       playerConnection.chunkSender.sendInitialChunks(player);
       this.server.getCustomBossEvents().onPlayerConnect(player);
       this.sendActivePlayerEffects(player);
+      player.sendPostEffects();
       player.initInventoryMenu();
       this.server.notificationManager().playerJoined(player);
       playerConnection.resumeFlushing();
    }
 
    protected void updateEntireScoreboard(final ServerScoreboard scoreboard, final ServerPlayer player) {
-      Set<Objective> objectives = Sets.newHashSet();
+      Set<Objective> objectives = new HashSet<>();
 
       for (PlayerTeam team : scoreboard.getPlayerTeams()) {
          player.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
@@ -403,6 +405,10 @@ public abstract class PlayerList {
          player.addTag(tag);
       }
 
+      for (Identifier postEffect : serverPlayer.getPostEffects()) {
+         player.addPostEffect(postEffect);
+      }
+
       Vec3 pos = respawnInfo.position();
       player.snapTo(pos.x, pos.y, pos.z, respawnInfo.yRot(), respawnInfo.xRot());
       if (respawnInfo.missingRespawnBlock()) {
@@ -418,6 +424,7 @@ public abstract class PlayerList {
       player.connection.send(new ClientboundChangeDifficultyPacket(levelData.getDifficulty(), levelData.isDifficultyLocked()));
       player.connection.send(new ClientboundSetExperiencePacket(player.experienceProgress, player.totalExperience, player.experienceLevel));
       this.sendActivePlayerEffects(player);
+      player.sendPostEffects();
       this.sendLevelInfo(player, level);
       this.sendPlayerPermissionLevel(player);
       level.addRespawnedPlayer(player);
@@ -582,7 +589,7 @@ public abstract class PlayerList {
       if (this.ops.contains(nameAndId)) {
          return true;
       } else {
-         return this.server.isSingleplayerOwner(nameAndId) ? this.server.getWorldData().isAllowCommands() : this.allowCommandsForAllPlayers;
+         return this.server.isSingleplayerOwner(nameAndId) ? this.server.getWorldData().isAllowCommands() : false;
       }
    }
 
@@ -680,7 +687,7 @@ public abstract class PlayerList {
    }
 
    public List<ServerPlayer> getPlayersWithAddress(final String ip) {
-      List<ServerPlayer> result = Lists.newArrayList();
+      List<ServerPlayer> result = new ArrayList<>();
 
       for (ServerPlayer player : this.players) {
          if (player.getIpAddress().equals(ip)) {
@@ -703,13 +710,9 @@ public abstract class PlayerList {
       return this.server;
    }
 
-   public void setAllowCommandsForAllPlayers(final boolean allowCommands) {
-      this.allowCommandsForAllPlayers = allowCommands;
-   }
-
-   public void removeAll() {
-      for (int i = 0; i < this.players.size(); i++) {
-         this.players.get(i).connection.disconnect(Component.translatable("multiplayer.disconnect.server_shutdown"));
+   public void removeAllForShutdown() {
+      for (ServerPlayer player : List.copyOf(this.players)) {
+         player.connection.disconnectForShutdown();
       }
    }
 
@@ -862,9 +865,5 @@ public abstract class PlayerList {
          player.connection.send(recipes);
          player.getRecipeBook().sendInitialRecipeBook(player);
       }
-   }
-
-   public boolean isAllowCommandsForAllPlayers() {
-      return this.allowCommandsForAllPlayers;
    }
 }

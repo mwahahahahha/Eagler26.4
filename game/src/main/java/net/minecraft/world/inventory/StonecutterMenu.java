@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -51,8 +52,8 @@ public class StonecutterMenu extends AbstractContainerMenu {
       super(MenuType.STONECUTTER, containerId);
       this.access = access;
       this.level = inventory.player.level();
-      this.inputSlot = this.addSlot(new Slot(this.container, 0, 20, 33));
-      this.resultSlot = this.addSlot(new Slot(this.resultContainer, 1, 143, 33) {
+      this.inputSlot = this.addSlot(new Slot(this.container, 0, 20, 33, Slot.Section.INPUT));
+      this.resultSlot = this.addSlot(new Slot(this.resultContainer, 1, 143, 33, Slot.Section.RESULT) {
          @Override
          public boolean mayPlace(final ItemStack itemStack) {
             return false;
@@ -70,7 +71,7 @@ public class StonecutterMenu extends AbstractContainerMenu {
             access.execute((level, pos) -> {
                long gameTime = level.getGameTime();
                if (StonecutterMenu.this.lastSoundTime != gameTime) {
-                  level.playSound(null, pos, SoundEvents.UI_STONECUTTER_TAKE_RESULT, SoundSource.BLOCKS, 1.0F, 1.0F);
+                  level.playSound(null, pos, SoundEvents.UI_STONECUTTER_TAKE_RESULT, SoundSource.BLOCKS);
                   StonecutterMenu.this.lastSoundTime = gameTime;
                }
             });
@@ -93,12 +94,12 @@ public class StonecutterMenu extends AbstractContainerMenu {
       return this.recipesForInput;
    }
 
-   public int getNumberOfVisibleRecipes() {
-      return this.recipesForInput.size();
-   }
-
    public boolean hasInputItem() {
       return this.inputSlot.hasItem() && !this.recipesForInput.isEmpty();
+   }
+
+   public ItemStack getInputItem() {
+      return this.inputSlot.getItem();
    }
 
    @Override
@@ -218,7 +219,7 @@ public class StonecutterMenu extends AbstractContainerMenu {
 
          slot.onTake(player, stack);
          if (slotIndex == 1) {
-            player.drop(stack, false);
+            player.drop(stack, false, Prediction.PREDICTED);
          }
 
          this.broadcastChanges();

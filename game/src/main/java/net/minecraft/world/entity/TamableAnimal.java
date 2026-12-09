@@ -102,7 +102,7 @@ public abstract class TamableAnimal extends Animal implements OwnableEntity {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 7) {
          this.spawnTamingParticles(true);
       } else if (id == 6) {
@@ -135,7 +135,7 @@ public abstract class TamableAnimal extends Animal implements OwnableEntity {
    protected void feed(final Player player, final InteractionHand hand, final ItemStack itemStack, final float healingFactor, final float defaultHeal) {
       FoodProperties foodProperties = itemStack.get(DataComponents.FOOD);
       this.usePlayerItem(player, hand, itemStack);
-      this.heal(foodProperties != null ? healingFactor * foodProperties.nutrition() : defaultHeal);
+      this.healNaturally(foodProperties != null ? healingFactor * foodProperties.nutrition() : defaultHeal);
       this.playEatingSound();
    }
 
@@ -247,7 +247,7 @@ public abstract class TamableAnimal extends Animal implements OwnableEntity {
 
    public boolean shouldTryTeleportToOwner() {
       LivingEntity owner = this.getOwner();
-      return owner != null && this.distanceToSqr(this.getOwner()) >= 144.0;
+      return owner != null && this.distanceToSqr(this.getOwner()) >= 144.0 && owner.level().dimension().equals(this.level().dimension());
    }
 
    private void teleportToAroundBlockPos(final BlockPos targetPos) {

@@ -101,7 +101,7 @@ public class BeaconRenderer<T extends BlockEntity & BeaconBeamOwner> implements 
       float scroll = height < 0 ? animationTime : -animationTime;
       float texVOff = Mth.frac(scroll * 0.2F - Mth.floor(scroll * 0.1F));
       poseStack.pushPose();
-      poseStack.mulPose(Axis.YP.rotationDegrees(animationTime * 2.25F - 45.0F));
+      poseStack.rotateDegrees(Axis.YP, animationTime * 2.25F - 45.0F);
       float wnx = 0.0F;
       float wnz = solidBeamRadius;
       float enx = solidBeamRadius;

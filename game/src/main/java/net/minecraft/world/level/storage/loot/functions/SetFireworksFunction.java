@@ -4,12 +4,14 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.component.Fireworks;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public class SetFireworksFunction extends LootItemConditionalFunction {
@@ -28,9 +30,11 @@ public class SetFireworksFunction extends LootItemConditionalFunction {
    private final Optional<Integer> flightDuration;
 
    protected SetFireworksFunction(
-      final List<LootItemCondition> predicates, final Optional<ListOperation.StandAlone<FireworkExplosion>> explosions, final Optional<Integer> flightDuration
+      final Optional<Holder<LootItemCondition>> condition,
+      final Optional<ListOperation.StandAlone<FireworkExplosion>> explosions,
+      final Optional<Integer> flightDuration
    ) {
-      super(predicates);
+      super(condition);
       this.explosions = explosions;
       this.flightDuration = flightDuration;
    }
@@ -51,5 +55,9 @@ public class SetFireworksFunction extends LootItemConditionalFunction {
    @Override
    public MapCodec<SetFireworksFunction> codec() {
       return MAP_CODEC;
+   }
+
+   @Override
+   protected void validateCustom(final ValidationContext context) {
    }
 }

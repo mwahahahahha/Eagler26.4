@@ -1,9 +1,12 @@
 package net.minecraft.client.gui.screens.inventory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
 import net.minecraft.client.renderer.item.ItemModelResolver;
@@ -14,6 +17,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -23,6 +27,7 @@ import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+import org.jspecify.annotations.Nullable;
 
 public class SmithingScreen extends ItemCombinerScreen<SmithingMenu> {
    private static final Identifier ERROR_SPRITE = Identifier.withDefaultNamespace("container/smithing/error");
@@ -73,6 +78,41 @@ public class SmithingScreen extends ItemCombinerScreen<SmithingMenu> {
    }
 
    @Override
+   protected void updateSlotWidgets() {
+      List<SlotWidget> widgets = new ArrayList<>();
+
+      for (Slot slot : this.menu.slots) {
+         widgets.add(
+            new SlotWidget(
+               slot,
+               this.minecraft,
+               this.imageWidth,
+               this.leftPos,
+               this.topPos,
+               SlotWidget.defaultTooltipWithCustomEmpty(this.minecraft, this::createEmptySlotTooltip)
+            )
+         );
+      }
+
+      this.setSlotWidgets(widgets);
+   }
+
+   private @Nullable Tooltip createEmptySlotTooltip(final Slot slot) {
+      if (slot.index == 0) {
+         return Tooltip.create(MISSING_TEMPLATE_TOOLTIP);
+      } else {
+         SmithingTemplateItem template = this.getTemplateItem().orElse(null);
+         if (template == null) {
+            return null;
+         } else if (slot.index == 1) {
+            return Tooltip.create(template.getBaseSlotDescription());
+         } else {
+            return slot.index == 2 ? Tooltip.create(template.getAdditionSlotDescription()) : null;
+         }
+      }
+   }
+
+   @Override
    public void containerTick() {
       super.containerTick();
       Optional<SmithingTemplateItem> template = this.getTemplateItem();
@@ -89,17 +129,17 @@ public class SmithingScreen extends ItemCombinerScreen<SmithingMenu> {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
-      this.extractOnboardingTooltips(graphics, mouseX, mouseY);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
+      this.extractErrorTooltip(graphics);
    }
 
    @Override
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractBackground(graphics, mouseX, mouseY, a);
-      this.templateIcon.extractRenderState(this.menu, graphics, a, this.leftPos, this.topPos);
-      this.baseIcon.extractRenderState(this.menu, graphics, a, this.leftPos, this.topPos);
-      this.additionalIcon.extractRenderState(this.menu, graphics, a, this.leftPos, this.topPos);
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
+      super.extractBackground(graphics);
+      this.templateIcon.extractRenderState(this.menu, graphics, this.leftPos, this.topPos);
+      this.baseIcon.extractRenderState(this.menu, graphics, this.leftPos, this.topPos);
+      this.additionalIcon.extractRenderState(this.menu, graphics, this.leftPos, this.topPos);
       int x0 = this.leftPos + 121;
       int y0 = this.topPos + 20;
       int x1 = this.leftPos + 161;
@@ -131,7 +171,7 @@ public class SmithingScreen extends ItemCombinerScreen<SmithingMenu> {
                if (HumanoidArmorLayer.shouldRender(itemStack, EquipmentSlot.HEAD)) {
                   this.armorStandPreview.headEquipment = itemStack.copy();
                } else {
-                  itemModelResolver.updateForTopItem(this.armorStandPreview.headItem, itemStack, ItemDisplayContext.HEAD, null, null, 0);
+                  itemModelResolver.updateForTopItem(this.armorStandPreview.headItem, itemStack, ItemDisplayContext.HEAD, this.minecraft.level, null, 0);
                }
                break;
             case CHEST:
@@ -146,7 +186,9 @@ public class SmithingScreen extends ItemCombinerScreen<SmithingMenu> {
             case null:
             default:
                this.armorStandPreview.leftHandItemStack = itemStack.copy();
-               itemModelResolver.updateForTopItem(this.armorStandPreview.leftHandItemState, itemStack, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, null, null, 0);
+               itemModelResolver.updateForTopItem(
+                  this.armorStandPreview.leftHandItemState, itemStack, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, this.minecraft.level, null, 0
+               );
          }
       }
    }
@@ -154,33 +196,14 @@ public class SmithingScreen extends ItemCombinerScreen<SmithingMenu> {
    @Override
    protected void extractErrorIcon(final GuiGraphicsExtractor graphics, final int xo, final int yo) {
       if (this.hasRecipeError()) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, ERROR_SPRITE, xo + 65, yo + 46, 28, 21);
+         graphics.blitSprite(GuiPipeline.TEXTURED, ERROR_SPRITE, xo + 65, yo + 46, 28, 21);
       }
    }
 
-   private void extractOnboardingTooltips(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-      Optional<Component> tooltip = Optional.empty();
-      if (this.hasRecipeError() && this.isHovering(65, 46, 28, 21, mouseX, mouseY)) {
-         tooltip = Optional.of(ERROR_TOOLTIP);
+   private void extractErrorTooltip(final GuiGraphicsExtractor graphics) {
+      if (this.hasRecipeError() && this.isHovering(65, 46, 28, 21, graphics.mouseX(), graphics.mouseY())) {
+         graphics.setTooltipForNextFrame(this.font, this.font.split(ERROR_TOOLTIP, 115), graphics.mouseX(), graphics.mouseY());
       }
-
-      if (this.hoveredSlot != null) {
-         ItemStack template = this.menu.getSlot(0).getItem();
-         ItemStack hoveredStack = this.hoveredSlot.getItem();
-         if (template.isEmpty()) {
-            if (this.hoveredSlot.index == 0) {
-               tooltip = Optional.of(MISSING_TEMPLATE_TOOLTIP);
-            }
-         } else if (template.getItem() instanceof SmithingTemplateItem templateItem && hoveredStack.isEmpty()) {
-            if (this.hoveredSlot.index == 1) {
-               tooltip = Optional.of(templateItem.getBaseSlotDescription());
-            } else if (this.hoveredSlot.index == 2) {
-               tooltip = Optional.of(templateItem.getAdditionSlotDescription());
-            }
-         }
-      }
-
-      tooltip.ifPresent(component -> graphics.setTooltipForNextFrame(this.font, this.font.split(component, 115), mouseX, mouseY));
    }
 
    private boolean hasRecipeError() {

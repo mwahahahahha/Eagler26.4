@@ -8,38 +8,45 @@ import com.mojang.authlib.minecraft.BanDetails;
 import com.mojang.authlib.minecraft.UserApiService;
 import com.mojang.authlib.minecraft.UserApiService.UserFlag;
 import com.mojang.authlib.minecraft.UserApiService.UserProperties;
-import com.mojang.authlib.yggdrasil.ProfileActionType;
-import com.mojang.authlib.yggdrasil.ProfileResult;
-import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
-import com.mojang.blaze3d.GpuFormat;
+import com.mojang.authlib.services.FriendsService;
+import com.mojang.authlib.services.MinecraftServicesDiscoveryService;
+import com.mojang.authlib.services.ProfileActionType;
+import com.mojang.authlib.services.ProfileResult;
+import com.mojang.authlib.services.signaling.MinecraftServicesSignalingService;
 import com.mojang.blaze3d.TracyFrameCapture;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.ClientShutdownWatchdog;
 import com.mojang.blaze3d.platform.DisplayData;
 import com.mojang.blaze3d.platform.FramerateLimitTracker;
-import com.mojang.blaze3d.platform.GLX;
 import com.mojang.blaze3d.platform.IconSet;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.MacosUtil;
 import com.mojang.blaze3d.platform.MessageBox;
 import com.mojang.blaze3d.platform.MonitorManager;
+import com.mojang.blaze3d.platform.SDLEventHandler;
 import com.mojang.blaze3d.platform.TextInputManager;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.platform.WindowEventHandler;
-import com.mojang.blaze3d.shaders.GpuDebugOptions;
-import com.mojang.blaze3d.systems.BackendCreationException;
-import com.mojang.blaze3d.systems.DeviceInfo;
-import com.mojang.blaze3d.systems.GpuBackend;
-import com.mojang.blaze3d.systems.GpuDevice;
-import com.mojang.blaze3d.systems.GpuSurface;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.SurfaceException;
 import com.mojang.blaze3d.systems.TimerQuery;
-import com.mojang.blaze3d.textures.GpuTextureView;
-import com.mojang.blaze3d.vulkan.VulkanBackend;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.jtracy.DiscontinuousFrame;
+import com.mojang.jtracy.Section;
+import com.mojang.jtracy.SectionCategory;
 import com.mojang.jtracy.TracyClient;
 import com.mojang.logging.LogUtils;
+import com.mojang.realmsclient.RealmsMainScreen;
+import com.mojang.realmsclient.client.RealmsClient;
+import com.mojang.realmsclient.gui.RealmsDataFetcher;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.device.BackendCreationException;
+import com.mojang.renderpearl.api.device.DeviceInfo;
+import com.mojang.renderpearl.api.device.GpuBackend;
+import com.mojang.renderpearl.api.device.GpuDebugOptions;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.device.GpuSurface;
+import com.mojang.renderpearl.api.device.SurfaceException;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -60,10 +67,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf;
 import net.minecraft.ChatFormatting;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
@@ -74,12 +79,11 @@ import net.minecraft.SharedConstants;
 import net.minecraft.SystemReport;
 import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.entity.ClientMannequin;
-import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
-import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.debug.DebugEntrySystemSpecs;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
 import net.minecraft.client.gui.components.debugchart.ProfilerPieChart;
@@ -97,11 +101,16 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.ProgressScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.friends.FriendsOverlayScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.options.OnlineOptionsScreen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+import net.minecraft.client.gui.screens.social.PlayerSocialManager;
+import net.minecraft.client.gui.screens.social.RemoteFriendListUpdateHandler;
 import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import net.minecraft.client.input.InputQuirks;
 import net.minecraft.client.main.GameConfig;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl;
@@ -121,6 +130,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.player.LocalPlayerResolver;
 import net.minecraft.client.profiling.ClientMetricsSamplersProvider;
 import net.minecraft.client.quickplay.QuickPlayLog;
+import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.GpuWarnlistManager;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -150,11 +160,16 @@ import net.minecraft.client.resources.language.LanguageManager;
 import net.minecraft.client.resources.model.EquipmentAssetManager;
 import net.minecraft.client.resources.model.ModelManager;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.client.resources.palette.PalettedTextureManager;
 import net.minecraft.client.resources.server.DownloadedPackSource;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.client.sounds.MusicManager;
 import net.minecraft.client.sounds.SoundBufferLibrary;
 import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.client.telemetry.ClientTelemetryManager;
+import net.minecraft.client.telemetry.TelemetryEventType;
+import net.minecraft.client.telemetry.TelemetryProperty;
+import net.minecraft.client.telemetry.events.GameLoadTimesEvent;
 import net.minecraft.client.tutorial.Tutorial;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -167,11 +182,13 @@ import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.SimpleGizmoCollector;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketProcessor;
+import net.minecraft.network.ServerConnectionDetails;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.KeybindResolver;
 import net.minecraft.network.protocol.game.ServerboundClientTickEndPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 import net.minecraft.network.protocol.login.ServerboundHelloPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
@@ -198,6 +215,7 @@ import net.minecraft.sounds.Music;
 import net.minecraft.sounds.Musics;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DialogTags;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.FileUtil;
 import net.minecraft.util.FileZipper;
 import net.minecraft.util.MemoryReserve;
@@ -231,6 +249,7 @@ import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.item.component.PiercingWeapon;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
@@ -243,16 +262,13 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLInit;
 import org.slf4j.Logger;
 
 public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements WindowEventHandler {
    private static Minecraft instance;
    private static final Logger LOGGER = LogUtils.getLogger();
-   private static final Executor EAGLER_RESOURCE_RELOAD_EXECUTOR =
-      net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-         ? net.lax1dude.eaglercraft.v1_8.minecraft.BrowserResourceReloadExecutor.INSTANCE
-         : Util.backgroundExecutor().forName("resourceLoad");
+   private static final SectionCategory TRACY_CURRENT_LEVEL = TracyClient.createSectionCategory("Level");
    private static final int MAX_TICKS_PER_UPDATE = 10;
    public static final Identifier DEFAULT_FONT = Identifier.withDefaultNamespace("default");
    private static final Identifier REGIONAL_COMPLIANCIES = Identifier.withDefaultNamespace("regional_compliancies.json");
@@ -267,6 +283,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private final MonitorManager monitorManager;
    private final Window window;
    private final GpuSurface windowSurface;
+   private final SDLEventHandler sdlEventHandler;
    private final TextInputManager textInputManager;
    private final DeltaTracker.Timer deltaTracker = new DeltaTracker.Timer(20.0F, 0L, this::getTickTargetMillis);
    public final LevelExtractor levelExtractor;
@@ -276,6 +293,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private final MapRenderer mapRenderer;
    public final ParticleEngine particleEngine;
    private final User user;
+   private final @Nullable MinecraftServicesSignalingService signalingClient;
    public final Font font;
    public final Font fontFilterFishy;
    public final GameRenderer gameRenderer;
@@ -311,12 +329,18 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private final SkinManager skinManager;
    private final AtlasManager atlasManager;
    private final ModelManager modelManager;
+   private final PalettedTextureManager palettedTextureManager;
    private final MapTextureManager mapTextureManager;
    private final Tutorial tutorial;
+   private final PlayerSocialManager playerSocialManager;
+   private final RemoteFriendListUpdateHandler remoteFriendListUpdateHandler;
    private final BlockEntityRenderDispatcher blockEntityRenderDispatcher;
+   private final ClientTelemetryManager telemetryManager;
    private final ProfileKeyPairManager profileKeyPairManager;
+   private final RealmsDataFetcher realmsDataFetcher;
    private final QuickPlayLog quickPlayLog;
    private final Services services;
+   private final ProfileResolver localProfileResolver;
    private final PlayerSkinRenderCache playerSkinRenderCache;
    private final TimerQuery timerQuery;
    public @Nullable MultiPlayerGameMode gameMode;
@@ -325,6 +349,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private @Nullable IntegratedServer singleplayerServer;
    private @Nullable Connection pendingConnection;
    private boolean isLocalServer;
+   private @Nullable Section tracyLevelSection;
    public @Nullable Entity crosshairPickEntity;
    public @Nullable HitResult hitResult;
    private int rightClickDelay;
@@ -338,6 +363,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private static int fps;
    private long frameTimeNs;
    private final FramerateLimitTracker framerateLimitTracker;
+   public boolean multiDrawIndirect = true;
    public boolean wireframe;
    public boolean smartCull = true;
    private long lastActiveTime = Util.getMillis();
@@ -349,7 +375,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private long savedCpuDuration;
    private double gpuUtilization;
    private final GameNarrator narrator;
-   private @Nullable ReportingContext reportingContext;
+   private ReportingContext reportingContext;
    private final DirectoryValidator directoryValidator;
    private boolean gameLoadFinished;
    private final long clientStartTimeMs;
@@ -380,15 +406,15 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.vanillaPackResources = clientPackSource.getVanillaPack();
       this.proxy = gameConfig.user.proxy;
       this.offlineDeveloperMode = gameConfig.game.offlineDeveloperMode;
-      YggdrasilAuthenticationService authenticationService = this.offlineDeveloperMode
-         ? YggdrasilAuthenticationService.createOffline(this.proxy)
-         : new YggdrasilAuthenticationService(this.proxy);
-      this.services = Services.create(authenticationService, this.gameDirectory);
+      MinecraftServicesDiscoveryService discoveryService = MinecraftServicesDiscoveryService.create(
+         this.proxy, !this.offlineDeveloperMode, SharedConstants.getCurrentVersion().id()
+      );
+      this.services = Services.create(discoveryService, this.gameDirectory);
       this.user = gameConfig.user.user;
       this.profileFuture = this.offlineDeveloperMode
          ? CompletableFuture.completedFuture(null)
          : CompletableFuture.supplyAsync(() -> this.services.sessionService().fetchProfile(this.user.getProfileId(), true), Util.nonCriticalIoPool());
-      this.userApiService = createUserApiService(authenticationService, gameConfig);
+      this.userApiService = createUserApiService(discoveryService, gameConfig);
       this.userPropertiesFuture = CompletableFuture.supplyAsync(() -> {
          try {
             return this.userApiService.fetchProperties();
@@ -420,8 +446,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          displayData = gameConfig.display.withSize(this.options.overrideWidth, this.options.overrideHeight);
       }
 
+      if (this.options.fullscreen().get()) {
+         displayData = displayData.withFullscreen(true);
+      }
+
       if (!lastStartWasClean) {
          displayData = displayData.withFullscreen(false);
+         this.options.fullscreen().set(false);
          this.options.fullscreenVideoModeString = null;
          LOGGER.warn("Detected unexpected shutdown during last game startup: resetting fullscreen mode");
       }
@@ -429,87 +460,90 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       Util.setTimeSource(RenderSystem.initBackendSystem());
       this.monitorManager = new MonitorManager();
       StringBuilder errorMsgBuilder = new StringBuilder("No supported graphics backend was found.");
-      Window windowCandidate = null;
+      GpuBackend backend = null;
       GpuDevice device = null;
       PreferredGraphicsApi forcedGraphicsApi = gameConfig.game.forcedGraphicsApi;
       if (forcedGraphicsApi != null) {
          LOGGER.warn(
             "Graphics backend forced to {} by launch argument, in-game preferred graphics backend setting is ignored", forcedGraphicsApi.getSerializedName()
          );
-      } else if (!lastStartWasClean) {
-         if (this.options.preferredGraphicsBackend().get() == PreferredGraphicsApi.VULKAN) {
-            LOGGER.warn("Detected unexpected shutdown during last game startup: resetting preferred graphics API to Default");
-            this.options.preferredGraphicsBackend().set(PreferredGraphicsApi.DEFAULT);
-            this.options.save();
-         } else if (this.options.preferredGraphicsBackend().get() == PreferredGraphicsApi.DEFAULT) {
-            LOGGER.warn("Detected unexpected shutdown during last game startup: forcing preferred graphics API to OpenGL");
-            this.options.preferredGraphicsBackend().set(PreferredGraphicsApi.OPENGL);
-         }
       }
 
       PreferredGraphicsApi preferredGraphicsBackend = forcedGraphicsApi == null ? this.options.preferredGraphicsBackend().get() : forcedGraphicsApi;
-      if (preferredGraphicsBackend == PreferredGraphicsApi.DEFAULT) {
-         this.backendCreationException = VulkanBackend.checkBackendAvailable();
-      }
-
+      GpuBackend[] backendsToTry = preferredGraphicsBackend.getBackendsToTry();
       String initialWindowTitle = this.createTitle();
 
-      for (GpuBackend backend : preferredGraphicsBackend.getBackendsToTry()) {
+      for (GpuBackend backendToTry : backendsToTry) {
+         boolean libraryLoaded = false;
+
          try {
-            GLFW.glfwDefaultWindowHints();
-            GLFW.glfwWindowHint(131088, GLX.glfwBool(!this.options.exclusiveFullscreen().get()));
-            windowCandidate = new Window(
-               this,
-               displayData,
-               this.options.fullscreenVideoModeString,
-               this.options.exclusiveFullscreen().get(),
-               initialWindowTitle,
-               this.monitorManager,
-               backend
+            backendToTry.loadLibrary();
+            libraryLoaded = true;
+            device = backendToTry.createDevice(
+               "Minecraft Java Edition",
+               SharedConstants.getCurrentVersion().dataVersion().version(),
+               new GpuDebugOptions(
+                  this.options.glDebugVerbosity,
+                  SharedConstants.DEBUG_SYNCHRONOUS_GL_LOGS,
+                  gameConfig.game.renderDebugLabels,
+                  gameConfig.game.vulkanValidation,
+                  SharedConstants.IS_RENDERDOC_ATTACHED,
+                  DevUtil.IS_RUNNING_IN_IDE
+               )
             );
-            device = windowCandidate.backend()
-               .createDevice(
-                  windowCandidate.handle(),
-                  (id, type) -> this.getShaderManager().getShader(id, type),
-                  new GpuDebugOptions(
-                     this.options.glDebugVerbosity,
-                     SharedConstants.DEBUG_SYNCHRONOUS_GL_LOGS,
-                     gameConfig.game.renderDebugLabels,
-                     gameConfig.game.vulkanValidation
-                  ),
-                  this::loadCriticalShaders
-               );
-            DeviceInfo deviceInfo = device.getDeviceInfo();
-            int maxSize = deviceInfo.limits().maxTextureSizeForFormat(GpuFormat.RGBA8_UNORM);
-            GLFW.glfwSetWindowSizeLimits(windowCandidate.handle(), -1, -1, maxSize, maxSize);
-            RenderSystem.initRenderer(device);
-            LOGGER.info("Using graphics backend {}, using drivers: {}", deviceInfo.backendName(), deviceInfo.driverInfo());
-            LOGGER.info("Using graphics device: {} ({})", deviceInfo.name(), deviceInfo.vendorName());
-            LOGGER.info("Using graphics device extensions: {}", String.join(", ", deviceInfo.underlyingExtensions()));
+            backend = backendToTry;
             break;
          } catch (BackendCreationException exception) {
-            LOGGER.error("Failed to create backend {}", backend.getName(), exception);
-            errorMsgBuilder.append("\n\n- Tried ").append(backend.getName()).append(": \n  ").append(exception.getMessage());
+            LOGGER.error("Failed to create backend {}", backendToTry.getName(), exception);
+            errorMsgBuilder.append("\n\n- Tried ").append(backendToTry.getName()).append(": \n  ").append(exception.getMessage());
             if (this.backendCreationException == null || exception.getReason() != BackendCreationException.Reason.OPENGL_MISSING) {
                this.backendCreationException = exception;
             }
 
-            if (windowCandidate != null) {
-               windowCandidate.close();
-               windowCandidate = null;
+            if (libraryLoaded) {
+               backendToTry.unloadLibrary();
             }
          }
       }
 
-      if (windowCandidate == null) {
+      if (device == null) {
+         errorMsgBuilder.append("\n\n").append("Please make sure you have up-to-date drivers (see aka.ms/mcdriver for instructions).");
          String errorMsg = errorMsgBuilder.toString();
          MessageBox.error(errorMsg);
          throw new Window.WindowInitFailed(errorMsg);
       }
 
-      this.window = windowCandidate;
-      this.windowSurface = device.createSurface(this.window.handle());
+      RenderSystem.initRenderer(device);
+      RenderSystem.trackBackendLibraryForShutdown(backend);
+      DeviceInfo deviceInfo = device.getDeviceInfo();
+      LOGGER.info("Using graphics backend {}, using drivers: {}", deviceInfo.backendName(), deviceInfo.driverInfo());
+      LOGGER.info("Using graphics device: {} ({})", deviceInfo.name(), deviceInfo.vendorName());
+      LOGGER.info("Using graphics device extensions: {}", String.join(", ", deviceInfo.underlyingExtensions()));
+      int maxSize = deviceInfo.limits().maxTextureSizeForFormat(GpuFormat.RGBA8_UNORM);
+      this.window = new Window(
+         this,
+         displayData,
+         this.options.fullscreenVideoModeString,
+         this.options.exclusiveFullscreen().get(),
+         initialWindowTitle,
+         this.monitorManager,
+         backend,
+         maxSize
+      );
+
+      try {
+         this.window.setIcon(this.vanillaPackResources.fullResources(), SharedConstants.getCurrentVersion().stable() ? IconSet.RELEASE : IconSet.SNAPSHOT);
+      } catch (IOException e) {
+         LOGGER.error("Couldn't set icon", e);
+      }
+
+      this.windowSurface = device.createSurface(
+         this.window.handle(), this.window::isIconified, this.options.preferDXGIPresent().get() && deviceInfo.features().dxgiSurface()
+      );
+      this.window.setNeedsBorderlessFullscreenPadding(Util.getPlatform() == Util.OS.WINDOWS && !this.windowSurface.isDXGI());
+      this.sdlEventHandler = new SDLEventHandler(this, this.window);
       this.textInputManager = new TextInputManager(this.window);
+      this.sdlEventHandler.flushInputEvents();
       this.window.setWindowCloseCallback(new Runnable() {
          private boolean threadStarted;
 
@@ -521,22 +555,14 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             }
          }
       });
-
-      try {
-         this.window.setIcon(this.vanillaPackResources, SharedConstants.getCurrentVersion().stable() ? IconSet.RELEASE : IconSet.SNAPSHOT);
-      } catch (IOException e) {
-         LOGGER.error("Couldn't set icon", e);
-      }
-
+      GameLoadTimesEvent.INSTANCE.endStep(TelemetryProperty.LOAD_TIME_PRE_WINDOW_MS);
       this.mouseHandler = new MouseHandler(this);
-      this.mouseHandler.setup(this.window);
       this.keyboardHandler = new KeyboardHandler(this);
-      this.keyboardHandler.setup(this.window);
       this.options.applyGraphicsPreset(this.options.graphicsPreset().get());
       this.resourceManager = new ReloadableResourceManager(PackType.CLIENT_RESOURCES);
       this.resourcePackRepository.reload();
       this.options.loadSelectedResourcePacks(this.resourcePackRepository);
-      this.languageManager = new LanguageManager(this.options.languageCode, var1 -> {
+      this.languageManager = new LanguageManager(this, this.options.languageCode, var1 -> {
          if (this.player != null) {
             this.player.connection.updateSearchTrees();
          }
@@ -554,8 +580,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.resourceManager.registerReloadListener(this.soundManager);
       this.atlasManager = new AtlasManager(this.textureManager, this.options.mipmapLevels().get());
       this.resourceManager.registerReloadListener(this.atlasManager);
-      ProfileResolver localProfileResolver = new LocalPlayerResolver(this, this.services.profileResolver());
-      this.playerSkinRenderCache = new PlayerSkinRenderCache(this.textureManager, this.skinManager, localProfileResolver);
+      this.localProfileResolver = new LocalPlayerResolver(this, this.services.profileResolver());
+      this.playerSkinRenderCache = new PlayerSkinRenderCache(this.textureManager, this.skinManager, this.localProfileResolver);
       ClientMannequin.registerOverrides(this.playerSkinRenderCache);
       this.fontManager = new FontManager(this.textureManager, this.atlasManager, this.playerSkinRenderCache);
       this.font = this.fontManager.createFont();
@@ -565,9 +591,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.resourceManager.registerReloadListener(new GrassColorReloadListener());
       this.resourceManager.registerReloadListener(new FoliageColorReloadListener());
       this.resourceManager.registerReloadListener(new DryFoliageColorReloadListener());
-      this.window.setErrorSection("Startup");
       RenderSystem.setupDefaultState();
-      this.window.setErrorSection("Post startup");
       this.blockColors = BlockColors.createDefault();
       this.modelManager = new ModelManager(this.blockColors, this.atlasManager, this.playerSkinRenderCache);
       this.resourceManager.registerReloadListener(this.modelManager);
@@ -575,11 +599,18 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.resourceManager.registerReloadListener(equipmentAssets);
       BlockModelResolver blockModelResolver = new BlockModelResolver(this.modelManager);
       this.itemModelResolver = new ItemModelResolver(this.modelManager);
+      this.palettedTextureManager = new PalettedTextureManager(this.resourceManager, this.textureManager);
+      this.resourceManager.registerReloadListener(this.palettedTextureManager);
       this.mapTextureManager = new MapTextureManager(this.textureManager);
       this.mapRenderer = new MapRenderer(this.atlasManager, this.mapTextureManager);
+      FriendsService friendsService = discoveryService.createFriendsService(this.user.getAccessToken());
+      this.remoteFriendListUpdateHandler = new RemoteFriendListUpdateHandler(friendsService, this);
+      this.playerSocialManager = new PlayerSocialManager(this, this.userApiService, friendsService, this.remoteFriendListUpdateHandler);
+      if (this.playerSocialManager.isFriendListEnabled()) {
+         this.remoteFriendListUpdateHandler.start();
+      }
 
       this.entityRenderDispatcher = new EntityRenderDispatcher(
-         this,
          this.textureManager,
          blockModelResolver,
          this.itemModelResolver,
@@ -589,7 +620,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          this.options,
          this.modelManager.entityModels(),
          equipmentAssets,
-         this.playerSkinRenderCache
+         this.playerSkinRenderCache,
+         this.palettedTextureManager
       );
       this.resourceManager.registerReloadListener(this.entityRenderDispatcher);
       this.blockEntityRenderDispatcher = new BlockEntityRenderDispatcher(
@@ -606,7 +638,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.resourceManager.registerReloadListener(particleResources);
       this.particleEngine = new ParticleEngine(this.level, particleResources);
       particleResources.onReload(this.particleEngine::clearParticles);
-      this.gameRenderer = new GameRenderer(this, this.entityRenderDispatcher.getItemInHandRenderer(), this.modelManager);
+      this.gameRenderer = new GameRenderer(this, new FirstPersonHandsAndItemsRenderer(this), this.modelManager, this.itemModelResolver);
+      this.resourceManager.registerReloadListener(this.gameRenderer);
       WindowRenderState windowRenderState = this.gameRenderer.gameRenderState().windowRenderState;
       windowRenderState.width = this.window.getWidth();
       windowRenderState.height = this.window.getHeight();
@@ -629,7 +662,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.resourceManager.registerReloadListener(this.regionalCompliancies);
       this.gui = new Gui(this, new Hud(this), this.gameRenderer.gameRenderState().guiRenderState);
       this.gui.registerReloadListeners(this.resourceManager);
-      RenderSystem.setErrorCallback(this::onFullscreenError);
+      RealmsClient realmsClient = RealmsClient.getOrCreate(this);
+      this.realmsDataFetcher = new RealmsDataFetcher(realmsClient);
       RenderTarget mainRenderTarget = this.gameRenderer.mainRenderTarget();
       if (mainRenderTarget.width != this.window.getWidth() || mainRenderTarget.height != this.window.getHeight()) {
          StringBuilder message = new StringBuilder(
@@ -645,31 +679,29 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             if (!messages.isEmpty()) {
                message.append("\n\nReported GL debug messages:\n").append(String.join("\n", messages));
             }
-         } catch (Throwable var27) {
+         } catch (Throwable var29) {
          }
 
          this.window.setWindowed(mainRenderTarget.width, mainRenderTarget.height);
          MessageBox.error(message.toString());
-      } else if (this.options.fullscreen().get() && !this.window.isFullscreen()) {
-         if (lastStartWasClean) {
-            this.window.toggleFullScreen();
-            this.options.fullscreen().set(this.window.isFullscreen());
-         } else {
-            this.options.fullscreen().set(false);
-         }
       }
 
-      this.window.updateRawMouseInput(this.options.rawMouseInput().get());
       this.window.setAllowCursorChanges(this.options.allowCursorChanges().get());
-      this.window.setDefaultErrorCallback();
-      GLFW.glfwShowWindow(windowCandidate.handle());
+      this.window.setQuitShortcuts(this.options.quitShortcuts().get());
+      if (InputQuirks.EMULATE_RIGHT_CLICK_WITH_CTRL_KEY) {
+         MacosUtil.setCtrlClickEmulatesRightClick(this.options.ctrlClickEmulatesRightClick().get());
+      }
+
+      MacosUtil.setFullscreenMenuVisibility(this.options.macFullscreenMenuVisibility().get());
       this.resizeGui();
       this.loadCriticalShaders();
+      this.telemetryManager = new ClientTelemetryManager(this, this.userApiService, this.user);
       this.profileKeyPairManager = this.offlineDeveloperMode
          ? ProfileKeyPairManager.EMPTY_KEY_MANAGER
          : ProfileKeyPairManager.create(this.userApiService, this.user, gameDirPath);
       this.narrator = new GameNarrator(this);
       this.narrator.checkStatus(this.options.narrator().get() != NarratorStatus.OFF);
+      this.reportingContext = ReportingContext.create(ReportEnvironment.local(), this.userApiService);
       TitleScreen.registerTextures(this.textureManager);
       LoadingOverlay.registerTextures(this.textureManager);
       this.gameRenderer.registerPanoramaTextures(this.textureManager);
@@ -679,17 +711,16 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.reloadStateTracker.startReload(ResourceLoadStateTracker.ReloadReason.INITIAL, packs);
       ReloadInstance reloadInstance = this.resourceManager
          .createReload(Util.backgroundExecutor().forName("resourceLoad"), this, RESOURCE_RELOAD_INITIAL_TASK, packs);
-      GameLoadCookie loadCookie = new GameLoadCookie(gameConfig.quickPlay);
-      this.gui.setOverlay(new LoadingOverlay(this, reloadInstance, maybeT -> {
-         Util.ifElse(maybeT, t -> this.rollbackResourcePacks(t, loadCookie), () -> {
-         if (SharedConstants.IS_RUNNING_IN_IDE) {
+      GameLoadTimesEvent.INSTANCE.beginStep(TelemetryProperty.LOAD_TIME_LOADING_OVERLAY_MS);
+      GameLoadCookie loadCookie = new GameLoadCookie(realmsClient, gameConfig.quickPlay);
+      this.gui.setOverlay(new LoadingOverlay(this, reloadInstance, maybeT -> Util.ifElse(maybeT, t -> this.rollbackResourcePacks(t, loadCookie), () -> {
+         if (DevUtil.IS_RUNNING_IN_IDE) {
             this.selfTest();
          }
 
          this.reloadStateTracker.finishReload();
          this.onResourceLoadFinished(loadCookie);
-         });
-      }, false));
+      }), false));
       this.quickPlayLog = QuickPlayLog.of(gameConfig.quickPlay.logPath());
       this.framerateLimitTracker = new FramerateLimitTracker(this.options, this);
       this.fpsPieProfiler = new ContinuousProfiler(Util.timeSource(), () -> this.fpsPieRenderTicks, this.framerateLimitTracker::isHeavilyThrottled);
@@ -700,21 +731,46 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       }
 
       this.packetProcessor = new PacketProcessor(this.gameThread);
+      this.showWindow();
+      this.telemetryManager.getOutsideSessionSender().send(TelemetryEventType.GRAPHICS_CAPABILITIES, properties -> {
+         properties.putIfNotNull(TelemetryProperty.BACKEND_NAME, RenderSystem.getDevice().getDeviceInfo().backendName());
+         if (this.backendCreationException != null) {
+            properties.put(TelemetryProperty.BACKEND_FAILURE_MESSAGE, this.backendCreationException.getMessage());
+            properties.put(TelemetryProperty.BACKEND_FAILURE_REASON, this.backendCreationException.getReason().displayName());
+            properties.put(TelemetryProperty.BACKEND_FAILURE_MISSING_CAPABILITIES, String.join(",", this.backendCreationException.getMissingCapabilities()));
+         } else {
+            properties.put(TelemetryProperty.BACKEND_FAILURE_MESSAGE, "");
+            properties.put(TelemetryProperty.BACKEND_FAILURE_REASON, "");
+            properties.put(TelemetryProperty.BACKEND_FAILURE_MISSING_CAPABILITIES, "");
+         }
+      });
+      if (this.offlineDeveloperMode) {
+         this.signalingClient = null;
+      } else {
+         this.signalingClient = discoveryService.createSignalingService(this.user.getAccessToken());
+         this.signalingClient.addPresenceListener(this.playerSocialManager.getPresenceHandler()::updatePresenceWith);
+         this.signalingClient.addFriendsListener(update -> this.remoteFriendListUpdateHandler.applyFriendUpdate(update.updateType(), update.friendDto()));
+         this.signalingClient.start();
+      }
+   }
+
+   private void showWindow() {
+      this.window.show();
+      this.sdlEventHandler.pumpEvents();
+      this.framebufferSizeChanged();
+      this.renderFrame(false);
    }
 
    public boolean hasShiftDown() {
-      Window window = this.getWindow();
-      return InputConstants.isKeyDown(window, 340) || InputConstants.isKeyDown(window, 344);
+      return InputConstants.isKeyDown(225) || InputConstants.isKeyDown(229);
    }
 
    public boolean hasControlDown() {
-      Window window = this.getWindow();
-      return InputConstants.isKeyDown(window, 341) || InputConstants.isKeyDown(window, 345);
+      return InputConstants.isKeyDown(224) || InputConstants.isKeyDown(228);
    }
 
    public boolean hasAltDown() {
-      Window window = this.getWindow();
-      return InputConstants.isKeyDown(window, 342) || InputConstants.isKeyDown(window, 346);
+      return InputConstants.isKeyDown(226) || InputConstants.isKeyDown(230);
    }
 
    private void onResourceLoadFinished(final @Nullable GameLoadCookie loadCookie) {
@@ -726,11 +782,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
    private void onGameLoadFinished(final @Nullable GameLoadCookie cookie) {
       Runnable showScreen = this.gui.buildInitialScreens(cookie);
+      GameLoadTimesEvent.INSTANCE.endStep(TelemetryProperty.LOAD_TIME_LOADING_OVERLAY_MS);
+      GameLoadTimesEvent.INSTANCE.endStep(TelemetryProperty.LOAD_TIME_TOTAL_TIME_MS);
+      GameLoadTimesEvent.INSTANCE.send(this.telemetryManager.getOutsideSessionSender());
       showScreen.run();
-      // Eagler 26.2 (web): initial load is done and the title screen is up. Tell the
-      // index.html boot splash to swap the eagtek layer for the enable-sound gate here
-      // (NOT at first frame, which is the still-loading vanilla screen). No-op on desktop.
-      net.lax1dude.eaglercraft.v1_8.internal.PlatformBootSignal.menuReady();
       this.options.startedCleanly = true;
       this.options.save();
    }
@@ -752,8 +807,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    private String createTitle() {
-      StringBuilder builder = new StringBuilder(
-         net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive() ? "Eaglercraft" : "Minecraft");
+      StringBuilder builder = new StringBuilder("Minecraft");
       if (checkModStatus().shouldReportAsModified()) {
          builder.append("*");
       }
@@ -778,8 +832,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       return builder.toString();
    }
 
-   private static UserApiService createUserApiService(final YggdrasilAuthenticationService authService, final GameConfig config) {
-      return config.game.offlineDeveloperMode ? UserApiService.OFFLINE : authService.createUserApiService(config.user.user.getAccessToken());
+   private static UserApiService createUserApiService(final MinecraftServicesDiscoveryService discoveryService, final GameConfig config) {
+      return config.game.offlineDeveloperMode ? UserApiService.OFFLINE : discoveryService.createUserApiService(config.user.user.getAccessToken());
    }
 
    public boolean isOfflineDeveloperMode() {
@@ -791,7 +845,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    private void loadCriticalShaders() {
-      this.gameRenderer.preloadUiShader(this.vanillaPackResources.asProvider());
+      GameRenderer.preloadUiShader(this.vanillaPackResources.asResourceManager());
    }
 
    private void rollbackResourcePacks(final Throwable t, final @Nullable GameLoadCookie loadCookie) {
@@ -804,24 +858,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
    public void clearResourcePacksOnError(final Throwable t, final @Nullable Component message, final @Nullable GameLoadCookie loadCookie) {
       LOGGER.info("Caught error loading resourcepacks, removing all selected resourcepacks", t);
-      final Component failureMessage = message != null ? message : Component.literal(describeResourcePackFailure(t));
       this.reloadStateTracker.startRecovery(t);
       this.downloadedPackSource.onRecovery();
       this.resourcePackRepository.setSelected(Collections.emptyList());
       this.options.resourcePacks.clear();
       this.options.incompatibleResourcePacks.clear();
       this.options.save();
-      this.reloadResourcePacks(true, loadCookie).thenRunAsync(() -> this.addResourcePackLoadFailToast(failureMessage), this);
-   }
-
-   private static String describeResourcePackFailure(final Throwable failure) {
-      Throwable root = failure;
-      while (root.getCause() != null && root.getCause() != root) {
-         root = root.getCause();
-      }
-      String detail = root.getMessage();
-      String result = root.getClass().getSimpleName() + (detail == null || detail.isBlank() ? "" : ": " + detail);
-      return result.length() > 180 ? result.substring(0, 177) + "..." : result;
+      this.reloadResourcePacks(true, loadCookie).thenRunAsync(() -> this.addResourcePackLoadFailToast(message), this);
    }
 
    private void abortResourcePackRecovery() {
@@ -843,7 +886,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    public void triggerResourcePackRecovery(final Exception exception) {
       if (!this.resourcePackRepository.isAbleToClearAnyPack()) {
          if (this.resourcePackRepository.getSelectedIds().size() <= 1) {
-            LOGGER.error(LogUtils.FATAL_MARKER, exception.getMessage(), exception);
+            LOGGER.error(LogUtils.FATAL_MARKER, "Failed to recover from resource pack error", exception);
             this.emergencySaveAndCrash(new CrashReport(exception.getMessage(), exception));
          } else {
             this.schedule(this::abortResourcePackRecovery);
@@ -872,20 +915,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
                try (Profiler.Scope ignored = Profiler.use(this.constructProfiler(shouldCollectFrameProfile, tickProfiler))) {
                   this.metricsRecorder.startTick();
                   tickFrame.start();
-                  RenderSystem.pollEvents();
-                  if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-                     // Eagler input seam: dispatch queued events (filled during pollEvents)
-                     this.mouseHandler.eaglerPumpEvents();
-                     this.keyboardHandler.eaglerPumpEvents();
-					 this.mouseHandler.eaglerHandleUnexpectedPointerLockLoss();
-					 net.lax1dude.eaglercraft.v1_8.touch_gui.TouchControls26.update(this);
-                     // Eagler SP control plane pump
-                     net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
-                     String eaglerCrash = net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getAndClearCrashReport();
-                     if (eaglerCrash != null) {
-                        this.gui.setScreen(new net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerServerCrashedScreen(eaglerCrash));
-                     }
-                  }
+                  RenderSystem.pollEvents(this.sdlEventHandler);
                   this.runTick(!oomRecovery);
                   tickFrame.end();
                   this.metricsRecorder.endTick();
@@ -906,37 +936,15 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          }
       } catch (ReportedException e) {
          LOGGER.error(LogUtils.FATAL_MARKER, "Reported exception thrown!", e);
-         // EAGDBG: same JS-stack dump as the Throwable path below — a ReportedException
-         // wrapping a native JS error (e.g. gap #18's NaN->BigInt RangeError) also has an
-         // empty Java stack; the real throw site is only on the wrapped cause's JS stack.
-         try {
-            Throwable cause = e.getCause() != null ? e.getCause() : e;
-            LOGGER.error(LogUtils.FATAL_MARKER, "[EAGDBG] Reported JS stack:\n{}",
-               net.lax1dude.eaglercraft.v1_8.EagRuntime.getStackTrace(cause));
-         } catch (Throwable ignored) {
-         }
          this.emergencySaveAndCrash(e.getReport());
       } catch (Throwable t) {
          LOGGER.error(LogUtils.FATAL_MARKER, "Unreported exception thrown!", t);
-         // EAGDBG (permanent): TeaVM native-wrapped exceptions have an empty Java stack, so
-         // the crash report shows no frames. Dump the JS stack (t.$jsException.stack) to
-         // pinpoint the throw site.
-         try {
-            LOGGER.error(LogUtils.FATAL_MARKER, "[EAGDBG] Unreported JS stack:\n{}",
-               net.lax1dude.eaglercraft.v1_8.EagRuntime.getStackTrace(t));
-         } catch (Throwable ignored) {
-         }
          this.emergencySaveAndCrash(new CrashReport("Unexpected error", t));
       }
    }
 
    void updateFontOptions() {
       this.fontManager.updateOptions(this.options);
-   }
-
-   private void onFullscreenError(final int error, final long description) {
-      this.options.enableVsync().set(false);
-      this.options.save();
    }
 
    public String getLaunchedVersion() {
@@ -949,12 +957,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public void emergencySaveAndCrash(final CrashReport partialReport) {
-      eaglerRethrowIfCrashUnwinding();
       MemoryReserve.release();
       CrashReport finalReport = this.fillReport(partialReport);
       int exitCode = saveReportAndShutdownSoundManager(this, this.gameDirectory, finalReport, -1);
       this.emergencySave();
-      eaglerTerminalCrash(this, finalReport);
       System.exit(exitCode);
    }
 
@@ -991,120 +997,16 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public static void crash(final @Nullable Minecraft minecraft, final File gameDirectory, final CrashReport crash, final int exitCode) {
-      eaglerRethrowIfCrashUnwinding();
       int actualExitCode = saveReportAndShutdownSoundManager(minecraft, gameDirectory, crash, exitCode);
-      eaglerTerminalCrash(minecraft, crash);
       System.exit(actualExitCode);
-   }
-
-   // ==== Eagler web crash handling (Phase 3.3e) =====================================
-   // On TeaVM, System.exit() is a NO-OP (TSystem has no exit; the SystemInject shim
-   // routes it to TRuntime.exit, whose body is a single `return`). So the two crash
-   // paths above would "exit" into thin air: the broken client keeps ticking,
-   // re-crashes every frame, floods the console with a fresh crash report each time,
-   // and the tab dies of memory exhaustion — with no crash screen ever shown. This
-   // mirrors the 1.8 workspace flow instead (Minecraft.displayCrashReport ->
-   // PlatformRuntime.writeCrashReport -> DOM crash overlay -> the run loop
-   // TERMINATES): display the report on the classic Eagler crash page, stop the
-   // client loop, then throw to unwind the green thread out of run()/Main.main
-   // (ClientMain suppresses the redundant second report).
-
-   private static boolean eaglerWebCrashUnwinding = false;
-
-   /** The intentional unwind after the Eagler crash overlay is up; nothing should catch this. */
-   public static class EaglerWebCrashUnwindError extends Error {
-      EaglerWebCrashUnwindError() {
-         super("Eagler: game crashed, the crash report is on the crash screen (System.exit is a no-op on TeaVM)");
-      }
-   }
-
-   /** Crash paths re-entered while already unwinding (run()'s outer catch) must not re-report. */
-   private static void eaglerRethrowIfCrashUnwinding() {
-      if (eaglerWebCrashUnwinding) {
-         throw new EaglerWebCrashUnwindError();
-      }
-   }
-
-   private static void eaglerTerminalCrash(final @Nullable Minecraft minecraft, final CrashReport crash) {
-      java.util.function.Consumer<String> reporter = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.webCrashReporter;
-      if (reporter == null) {
-         return; // desktop: the System.exit after this call is real
-      }
-      eaglerWebCrashUnwinding = true;
-      Minecraft mc = minecraft != null ? minecraft : instance;
-      if (mc != null) {
-         mc.running = false;
-         // Eagler: the integrated server runs on its own green thread and keeps generating
-         // chunks (eating CPU/RAM) after the client crashes. Force-stop it so the crashed
-         // tab goes idle. eaglerForceStop only sets running=false (no blocking executeBlocking).
-         try {
-            if (mc.singleplayerServer != null) {
-               mc.singleplayerServer.eaglerForceStop();
-            }
-         } catch (Throwable t) {
-            LOGGER.error("Failed to halt the integrated server after crash", t);
-         }
-         // Eagler: stop the static delayed-crash from re-throwing on every green thread's
-         // pollTask, which otherwise keeps the crashed tab in an infinite re-crash loop.
-         try {
-            net.minecraft.util.thread.BlockableEventLoop.eaglerClearDelayedCrash();
-         } catch (Throwable t) {
-            LOGGER.error("Failed to clear the delayed crash after crash", t);
-         }
-      }
-      try {
-         reporter.accept(crash.getFriendlyReport(ReportType.CRASH));
-      } catch (Throwable t) {
-         LOGGER.error("Failed to display the Eagler crash overlay", t);
-      }
-      throw new EaglerWebCrashUnwindError();
-   }
-
-   /**
-    * Best-effort teardown for native browser errors which bypass Minecraft's normal
-    * CrashReport path. This method must never throw: it is called while the Wasm
-    * runtime may already be partially unwound.
-    */
-   public static void eaglerEmergencyShutdownForNativeCrash() {
-      Minecraft mc = instance;
-      if (mc == null) {
-         return;
-      }
-      mc.running = false;
-      try {
-         ClientPacketListener listener = mc.getConnection();
-         if (listener != null) {
-            listener.getConnection().disconnect(Component.translatableWithFallback("disconnect.clientCrashed", "Client crashed"));
-         }
-      } catch (Throwable ignored) {
-      }
-      try {
-         if (mc.soundManager != null) {
-            mc.soundManager.emergencyShutdown();
-         }
-      } catch (Throwable ignored) {
-      }
-      try {
-         net.lax1dude.eaglercraft.v1_8.mesh.MeshWorkerRuntime.releaseWorld();
-      } catch (Throwable ignored) {
-      }
-      try {
-         net.minecraft.util.thread.BlockableEventLoop.eaglerClearDelayedCrash();
-      } catch (Throwable ignored) {
-      }
    }
 
    public static int saveReportAndShutdownSoundManager(
       final @Nullable Minecraft minecraft, final File gameDirectory, final CrashReport crash, final int exitCode
    ) {
       int actualExitCode = saveReport(gameDirectory, crash, exitCode);
-      if (minecraft != null && minecraft.soundManager != null) {
-         try {
-            minecraft.soundManager.emergencyShutdown();
-         } catch (Throwable t) {
-            // Eagler web: never let crash-handler cleanup mask the real crash
-            // (e.g. an early crash before the sound engine exists).
-         }
+      if (minecraft != null) {
+         minecraft.soundManager.emergencyShutdown();
       }
 
       return actualExitCode;
@@ -1139,7 +1041,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          .setOverlay(
             new LoadingOverlay(
                this,
-               this.resourceManager.createReload(EAGLER_RESOURCE_RELOAD_EXECUTOR, this, RESOURCE_RELOAD_INITIAL_TASK, packs),
+               this.resourceManager.createReload(Util.backgroundExecutor().forName("resourceLoad"), this, RESOURCE_RELOAD_INITIAL_TASK, packs),
                maybeT -> Util.ifElse(maybeT, t -> {
                   if (isRecovery) {
                      this.downloadedPackSource.onRecoveryFailure();
@@ -1194,6 +1096,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          }
       }
 
+      error |= TelemetryEventType.selfTest();
       error |= MenuScreens.selfTest();
       error |= EntityRenderers.validateRegistrations();
       if (error) {
@@ -1226,7 +1129,14 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       Util.shutdownTimeSource();
 
       try {
+         this.playerSocialManager.getPresenceHandler().sendOfflinePresence();
+         if (this.signalingClient != null) {
+            this.signalingClient.close();
+         }
+
+         this.remoteFriendListUpdateHandler.close();
          this.timerQuery.close();
+         this.telemetryManager.close();
          this.regionalCompliancies.close();
          this.atlasManager.close();
          this.fontManager.close();
@@ -1234,8 +1144,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          this.shaderManager.close();
          this.levelRenderer.close();
          this.soundManager.destroy();
+         this.palettedTextureManager.close();
          this.mapTextureManager.close();
          this.textureManager.close();
+         this.skinManager.close();
          this.resourceManager.close();
          if (this.tracyFrameCapture != null) {
             this.tracyFrameCapture.close();
@@ -1243,7 +1155,6 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
          this.narrator.destroy();
          FreeTypeUtil.destroy();
-         Util.shutdownExecutors();
          this.windowSurface.close();
          RenderSystem.shutdownRenderer();
       } catch (Throwable t) {
@@ -1251,17 +1162,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          throw t;
       } finally {
          this.window.close();
-         this.monitorManager.close();
-         GLFW.glfwTerminate();
+         RenderSystem.unloadTrackedBackendLibrary();
+         SDLInit.SDL_Quit();
+         Util.shutdownExecutors();
       }
    }
 
    private void runTick(final boolean advanceGameTime) {
-      boolean eaglerPerfEnabled = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.isEnabled();
-      long eaglerLoopStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-      long eaglerPacketNanos = 0L;
-      long eaglerTaskNanos = 0L;
-      long eaglerTickNanos = 0L;
       this.window.setErrorSection("Pre render");
       if (this.window.shouldClose()) {
          this.stop();
@@ -1273,68 +1180,31 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          this.reloadResourcePacks().thenRun(() -> future.complete(null));
       }
 
-      if (this.level == null) {
-         this.levelRenderer.eaglerTrimAfterWorldStep();
-      }
-
+      this.playerSocialManager.getPresenceHandler().tick();
       int ticksToDo = advanceGameTime ? this.deltaTracker.advanceGameTime(Util.getMillis()) : 0;
       ProfilerFiller profiler = Profiler.get();
       if (advanceGameTime) {
          try (Gizmos.TemporaryCollection ignored = this.collectPerTickGizmos()) {
             profiler.push("scheduledPacketProcessing");
-            long eaglerPhaseStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-            int eaglerPacketsProcessed;
-            if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-               eaglerPacketsProcessed = this.packetProcessor.processQueuedPackets(4_000_000L);
-            } else {
-               this.packetProcessor.processQueuedPackets();
-               eaglerPacketsProcessed = 0;
-            }
-            if (eaglerPerfEnabled) {
-               eaglerPacketNanos = Util.getNanos() - eaglerPhaseStarted;
-               net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.packetQueue(
-                  eaglerPacketsProcessed,
-                  this.packetProcessor.queuedPacketCount(),
-                  this.packetProcessor.oldestQueuedPacketAgeNanos()
-               );
-            }
+            this.packetProcessor.processQueuedPackets();
             profiler.popPush("scheduledExecutables");
-            eaglerPhaseStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-            if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-               // A remote login/transfer callback may enqueue its successor while it
-               // runs. Never let that browser-only chain consume the animation frame
-               // indefinitely; remaining work resumes on the next frame in FIFO order.
-               this.runTasksFor(2_000_000L, 2048);
-            } else {
-               this.runAllTasks();
-            }
-            if (eaglerPerfEnabled) {
-               eaglerTaskNanos = Util.getNanos() - eaglerPhaseStarted;
-            }
+            this.runAllTasks();
             profiler.pop();
          }
 
          profiler.push("tick");
          if (ticksToDo > 0 && this.isLevelRunningNormally()) {
             profiler.push("textures");
-            long eaglerTexturesStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-            this.textureManager.tick();
-            if (eaglerPerfEnabled) {
-               EaglerClientPerf.textureTick(Util.getNanos() - eaglerTexturesStarted);
-            }
+            this.atlasManager.tick();
             profiler.pop();
          }
 
-         long eaglerTicksStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
          for (int i = 0; i < Math.min(10, ticksToDo); i++) {
             profiler.incrementCounter("clientTick");
 
             try (Gizmos.TemporaryCollection ignored = this.collectPerTickGizmos()) {
                this.tick();
             }
-         }
-         if (eaglerPerfEnabled) {
-            eaglerTickNanos = Util.getNanos() - eaglerTicksStarted;
          }
 
          if (ticksToDo > 0 && (this.level == null || this.level.tickRateManager().runsNormally())) {
@@ -1360,6 +1230,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          CrashReport report = CrashReport.forThrowable(e, "Render Frame");
          CrashReportCategory manualCrashDetails = report.addCategory("Render Frame Details");
          NativeModuleLister.addCrashSection(manualCrashDetails);
+         manualCrashDetails.setDetail("Post effects", this.gameRenderer.getRequestedPostEffects());
          throw new ReportedException(report);
       } finally {
          profiler.pop();
@@ -1367,24 +1238,17 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
       this.window.setErrorSection("Post render");
       boolean var28 = this.pause;
-      this.pause = this.canPauseLocalServer() && this.gui.isPausing();
+      this.pause = this.hasSingleplayerServer() && this.gui.isPausing() && !this.singleplayerServer.isPublished();
       if (!var28 && this.pause) {
          this.soundManager.pauseAllExcept(SoundSource.MUSIC, SoundSource.UI);
       }
 
       this.deltaTracker.updatePauseState(this.pause);
       this.deltaTracker.updateFrozenState(!this.isLevelRunningNormally());
-      if (eaglerPerfEnabled) {
-         net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.clientWork(eaglerPacketNanos,
-            eaglerTaskNanos, eaglerTickNanos, Util.getNanos() - eaglerLoopStarted);
-      }
    }
 
    public void renderFrame(final boolean advanceGameTime) {
       if (!this.windowSurface.isAcquired()) {
-         boolean eaglerPerfEnabled = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.isEnabled();
-         long eaglerFrameStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-         long eaglerExtractStarted = eaglerFrameStarted;
          ProfilerFiller profiler = Profiler.get();
 
          long renderStartTimer;
@@ -1392,41 +1256,30 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          try (Gizmos.TemporaryCollection ignored = this.levelExtractor.collectPerFrameMainThreadGizmos()) {
             profiler.push("update window");
             this.window.updateFullscreenIfChanged();
-            boolean browserFullscreen = this.window.isFullscreen();
-            if (this.options.fullscreen().get() != browserFullscreen) {
-               this.options.fullscreen().set(browserFullscreen);
-               this.options.save();
-               if (this.gui.screen() instanceof VideoSettingsScreen videoSettingsScreen) {
-                  videoSettingsScreen.updateFullscreenButton(browserFullscreen);
+            if ((this.windowSurfaceNeedsReconfiguring || this.windowSurface.isSuboptimal() && !this.surfaceIsInvalid) && !this.window.isIconified()) {
+               Window.FramebufferSize framebufferSize = this.window.queryFramebufferSize();
+               GpuSurface.PresentMode presentMode = GpuSurface.PresentMode.getSupportedVsyncMode(
+                  this.windowSurface.supportedPresentModes(), this.options.enableVsync().get()
+               );
+               GpuSurface.Configuration config = new GpuSurface.Configuration(framebufferSize.width(), framebufferSize.height(), presentMode);
+
+               try {
+                  this.windowSurface.configure(config);
+                  this.surfaceIsInvalid = false;
+                  this.windowSurfaceNeedsReconfiguring = false;
+               } catch (SurfaceException exception) {
+                  String message = exception.getMessage();
+                  LOGGER.info("Couldn't configure surface to {}: {}", config, message);
+                  this.surfaceIsInvalid = true;
                }
             }
-            if (this.windowSurfaceNeedsReconfiguring || this.windowSurface.isSuboptimal() && !this.surfaceIsInvalid) {
-               int[] width = new int[1];
-               int[] height = new int[1];
-               GLFW.glfwGetFramebufferSize(this.window.handle(), width, height);
-               if (width[0] != 0 || height[0] != 0) {
-                  GpuSurface.PresentMode presentMode = GpuSurface.PresentMode.getSupportedVsyncMode(
-                     this.windowSurface.supportedPresentModes(), this.options.enableVsync().get()
-                  );
-                  GpuSurface.Configuration config = new GpuSurface.Configuration(width[0], height[0], presentMode);
 
-                  try {
-                     this.windowSurface.configure(config);
-                     this.surfaceIsInvalid = false;
-                  } catch (SurfaceException exception) {
-                     LOGGER.warn("Couldn't configure surface to {}: {}", config, exception);
-                     this.surfaceIsInvalid = true;
-                  }
-               }
-
-               this.windowSurfaceNeedsReconfiguring = false;
-            }
-
-            if (!this.surfaceIsInvalid && !this.window.isMinimized()) {
+            if (!this.surfaceIsInvalid) {
                try {
                   this.windowSurface.acquireNextTexture();
                } catch (SurfaceException ex) {
-                  LOGGER.warn("Couldn't acquire next surface texture with config {}: {}", this.windowSurface.currentConfiguration(), ex);
+                  String message = ex.getMessage();
+                  LOGGER.info("Couldn't acquire next surface texture with config {}: {}", this.windowSurface.currentConfiguration(), message);
                   this.surfaceIsInvalid = true;
                   this.windowSurfaceNeedsReconfiguring = true;
                }
@@ -1446,7 +1299,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
             renderStartTimer = Util.getNanos();
             this.pauseIfInactive();
-            this.gui.update();
+            this.gui.update(this.deltaTracker);
             if (this.isGameLoadFinished() && advanceGameTime && this.level != null) {
                this.level.update();
             }
@@ -1459,20 +1312,14 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             this.gameRenderer.extract(this.deltaTracker, advanceGameTime);
          }
 
-         long eaglerRenderStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-         long eaglerExtractNanos = eaglerPerfEnabled ? eaglerRenderStarted - eaglerExtractStarted : 0L;
-
          try (Gizmos.TemporaryCollection ignored = this.levelRenderer.collectPerFrameRenderThreadGizmos()) {
             profiler.popPush("gpuAsync");
             RenderSystem.executePendingTasks();
             profiler.pop();
-            this.gameRenderer.render(this.deltaTracker, advanceGameTime);
+            this.gameRenderer.render();
          }
 
-         long eaglerPresentStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-         long eaglerRenderNanos = eaglerPerfEnabled ? eaglerPresentStarted - eaglerRenderStarted : 0L;
-
-         profiler.push("present");
+         profiler.push("swapchainBlit");
          if (this.windowSurface.isAcquired()) {
             GpuTextureView colorTexture = this.gameRenderer.mainRenderTarget().getColorTextureView();
             if (colorTexture == null) {
@@ -1487,36 +1334,30 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             this.timerQuery.endProfile();
          }
 
-         profiler.popPush("swapBuffers");
          if (this.tracyFrameCapture != null) {
+            profiler.popPush("tracyCapture");
             this.tracyFrameCapture.upload();
             this.tracyFrameCapture.capture(this.gameRenderer.mainRenderTarget());
          }
 
+         profiler.popPush("submit");
          RenderSystem.getDevice().createCommandEncoder().submit();
+         profiler.popPush("present");
          if (this.windowSurface.isAcquired()) {
             this.windowSurface.present();
          }
 
+         profiler.popPush("endFrame");
          if (this.tracyFrameCapture != null) {
             this.tracyFrameCapture.endFrame();
          }
 
          RenderSystem.getDynamicUniforms().reset();
          this.levelRenderer.endFrame();
-         long eaglerLimiterStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-         long eaglerPresentNanos = eaglerPerfEnabled ? eaglerLimiterStarted - eaglerPresentStarted : 0L;
          profiler.popPush("frameLimiter");
          int framerateLimit = this.gameRenderer.gameRenderState().framerateLimit;
-         if (framerateLimit < 260 || net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
+         if (framerateLimit < 260) {
             FramerateLimiter.limitDisplayFPS(framerateLimit);
-         }
-
-         if (eaglerPerfEnabled) {
-            long eaglerFrameFinished = Util.getNanos();
-            long eaglerLimiterNanos = eaglerFrameFinished - eaglerLimiterStarted;
-            net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.frame(eaglerExtractNanos,
-               eaglerRenderNanos, eaglerPresentNanos, eaglerLimiterNanos, eaglerFrameFinished - eaglerFrameStarted);
          }
 
          profiler.popPush("fpsUpdate");
@@ -1604,12 +1445,28 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          this.gui.screen().resize(this.window.getGuiScaledWidth(), this.window.getGuiScaledHeight());
       }
 
+      this.mouseHandler.resyncMousePosition();
       this.mouseHandler.setIgnoreFirstMove();
    }
 
    @Override
    public void cursorEntered() {
       this.mouseHandler.cursorEntered();
+   }
+
+   @Override
+   public void fullscreenStateChanged(final boolean fullscreen) {
+      if (this.options.fullscreen().get() != fullscreen) {
+         if (fullscreen && this.window != null) {
+            this.options.exclusiveFullscreen().set(this.window.isExclusiveFullscreen());
+         }
+
+         this.options.fullscreen().set(fullscreen);
+         this.options.save();
+         if (this.gui != null && this.gui.screen() instanceof VideoSettingsScreen videoSettingsScreen) {
+            videoSettingsScreen.updateFullscreenButton(fullscreen);
+         }
+      }
    }
 
    public int getFps() {
@@ -1757,25 +1614,11 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public void pauseGame(final boolean suppressPauseMenuIfWeReallyArePausing) {
-      boolean canGameReallyBePaused = this.canPauseLocalServer();
+      boolean canGameReallyBePaused = this.hasSingleplayerServer() && !this.singleplayerServer.isPublished();
       this.gui.setPauseScreen(suppressPauseMenuIfWeReallyArePausing, canGameReallyBePaused);
-   }
-
-   /**
-    * In serverWorker mode the authoritative IntegratedServer lives in another
-    * realm, so singleplayerServer is intentionally null. Treat that local worker
-    * world like vanilla singleplayer while preserving the LAN publication exemption.
-    */
-   private boolean canPauseLocalServer() {
-      if (!this.isLocalServer) {
-         return false;
+      if (this.player != null && this.player.isUsingItem()) {
+         this.player.cancelUsingItem();
       }
-      if (this.singleplayerServer != null) {
-         return !this.singleplayerServer.isPublished();
-      }
-      return net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-         && net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldReady()
-         && !net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isServerPublished();
    }
 
    private void continueAttack(final boolean down) {
@@ -1786,14 +1629,15 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       if (this.missTime <= 0 && !this.player.isUsingItem()) {
          ItemStack heldItem = this.player.getItemInHand(InteractionHand.MAIN_HAND);
          if (!heldItem.has(DataComponents.PIERCING_WEAPON)) {
+            SwingAnimation swingAnimation = heldItem.getAttackAnimation();
             if (down && this.hitResult != null && this.hitResult.getType() == HitResult.Type.BLOCK) {
                BlockHitResult blockHit = (BlockHitResult)this.hitResult;
                BlockPos pos = blockHit.getBlockPos();
                if (!this.level.getBlockState(pos).isAir()) {
                   Direction direction = blockHit.getDirection();
                   if (this.gameMode.continueDestroyBlock(pos, direction)) {
-                     this.level.addBreakingBlockEffect(pos, direction);
-                     this.player.swing(InteractionHand.MAIN_HAND);
+                     this.player.swing(InteractionHand.MAIN_HAND, swingAnimation, false);
+                     this.player.connection.send(ServerboundPunchPacket.INSTANCE);
                   }
                }
             } else {
@@ -1838,11 +1682,11 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
                return false;
             }
 
+            SwingAnimation attackAnimation = heldItem.getAttackAnimation();
             boolean endAttack = false;
             PiercingWeapon piercingWeapon = heldItem.get(DataComponents.PIERCING_WEAPON);
             if (piercingWeapon != null) {
-               this.gameMode.piercingAttack(piercingWeapon);
-               this.player.swing(InteractionHand.MAIN_HAND);
+               this.gameMode.piercingAttack(attackAnimation, piercingWeapon);
                return true;
             }
 
@@ -1850,11 +1694,6 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
                case ENTITY:
                   AttackRange customItemRange = heldItem.get(DataComponents.ATTACK_RANGE);
                   if (customItemRange == null || customItemRange.isInRange(this.player, this.hitResult.getLocation())) {
-                     net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.actionInput(
-                        net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.ACTION_ATTACK,
-                        ((EntityHitResult)this.hitResult).getEntity().getId(),
-                        "target=" + ((EntityHitResult)this.hitResult).getEntity().getId()
-                     );
                      this.gameMode.attack(this.player, ((EntityHitResult)this.hitResult).getEntity());
                   }
                   break;
@@ -1876,7 +1715,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
                   this.player.resetAttackStrengthTicker();
             }
 
-            this.player.swing(InteractionHand.MAIN_HAND);
+            this.player.swing(InteractionHand.MAIN_HAND, attackAnimation, false);
+            this.player.connection.send(ServerboundPunchPacket.INSTANCE);
             return endAttack;
          }
       }
@@ -1896,6 +1736,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
                   return;
                }
 
+               SwingAnimation swingAnimation = heldItem.getInteractAnimation();
                if (this.hitResult != null) {
                   switch (this.hitResult.getType()) {
                      case ENTITY:
@@ -1907,8 +1748,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
                         if (this.player.isWithinEntityInteractionRange(entity, 0.0)
                            && this.gameMode.interact(this.player, entity, entityHit, hand) instanceof InteractionResult.Success success) {
-                           if (success.swingSource() == InteractionResult.SwingSource.CLIENT) {
-                              this.player.swing(hand);
+                           if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
+                              this.player.swing(hand, swingAnimation, false);
                            }
 
                            return;
@@ -1916,18 +1757,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
                         break;
                      case BLOCK:
                         BlockHitResult blockHit = (BlockHitResult)this.hitResult;
-                        net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.actionInput(
-                           net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.ACTION_USE_BLOCK,
-                           -1, "pos=" + blockHit.getBlockPos().getX() + "," + blockHit.getBlockPos().getY()
-                              + "," + blockHit.getBlockPos().getZ()
-                        );
                         int oldCount = heldItem.getCount();
                         InteractionResult useResult = this.gameMode.useItemOn(this.player, hand, blockHit);
                         if (useResult instanceof InteractionResult.Success success) {
-                           if (success.swingSource() == InteractionResult.SwingSource.CLIENT) {
-                              this.player.swing(hand);
+                           if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
+                              this.player.swing(hand, swingAnimation, false);
                               if (!heldItem.isEmpty() && (heldItem.getCount() != oldCount || this.player.hasInfiniteMaterials())) {
-                                 this.gameRenderer.itemInHandRenderer.itemUsed(hand);
+                                 this.player.itemUsed(hand);
                               }
                            }
 
@@ -1941,11 +1777,11 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
                }
 
                if (!heldItem.isEmpty() && this.gameMode.useItem(this.player, hand) instanceof InteractionResult.Success success) {
-                  if (success.swingSource() == InteractionResult.SwingSource.CLIENT) {
-                     this.player.swing(hand);
+                  if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
+                     this.player.swing(hand, swingAnimation, false);
                   }
 
-                  this.gameRenderer.itemInHandRenderer.itemUsed(hand);
+                  this.player.itemUsed(hand);
                   return;
                }
             }
@@ -1958,9 +1794,6 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public void tick() {
-      boolean eaglerPerfEnabled = EaglerClientPerf.isEnabled();
-      long eaglerTickStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
-      long eaglerPhaseStarted = eaglerTickStarted;
       this.clientTickCount++;
       if (this.level != null && !this.pause) {
          this.level.tickRateManager().tick();
@@ -1971,11 +1804,6 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       }
 
       ProfilerFiller profiler = Profiler.get();
-      if (eaglerPerfEnabled) {
-         long now = Util.getNanos();
-         EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_SETUP, now - eaglerPhaseStarted);
-         eaglerPhaseStarted = now;
-      }
       profiler.push("gameMode");
       if (!this.pause && this.level != null) {
          this.gameMode.tick();
@@ -1984,13 +1812,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       profiler.pop();
       this.pick(1.0F);
       this.tutorial.onLookAt(this.level, this.hitResult);
-      if (eaglerPerfEnabled) {
-         long now = Util.getNanos();
-         EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_GAME_MODE_PICK, now - eaglerPhaseStarted);
-         eaglerPhaseStarted = now;
-      }
       profiler.push("gui");
-      this.textInputManager.tick();
       this.gui.tick();
       if (this.gui.screen() != null) {
          this.missTime = 10000;
@@ -2004,57 +1826,30 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          }
       }
 
-      if (eaglerPerfEnabled) {
-         long now = Util.getNanos();
-         EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_GUI_KEYS, now - eaglerPhaseStarted);
-         eaglerPhaseStarted = now;
-      }
       if (this.level != null) {
          if (!this.pause) {
             profiler.popPush("gameRenderer");
             this.gameRenderer.tick();
-            if (eaglerPerfEnabled) {
-               long now = Util.getNanos();
-               EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_GAME_RENDERER, now - eaglerPhaseStarted);
-               eaglerPhaseStarted = now;
-            }
             profiler.popPush("entities");
             this.level.tickEntities();
-            if (eaglerPerfEnabled) {
-               long now = Util.getNanos();
-               EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_ENTITIES, now - eaglerPhaseStarted);
-               eaglerPhaseStarted = now;
-            }
             profiler.popPush("blockEntities");
             this.level.tickBlockEntities();
-            if (eaglerPerfEnabled) {
-               long now = Util.getNanos();
-               EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_BLOCK_ENTITIES, now - eaglerPhaseStarted);
-               eaglerPhaseStarted = now;
+            if (this.player != null && !this.player.isRemoved()) {
+               profiler.popPush("playerSync");
+               this.player.sendChanges();
             }
          }
-      } else if (this.gameRenderer.currentPostEffect() != null) {
-         this.gameRenderer.clearPostEffect();
+      } else if (this.gameRenderer.spectatedEntityPostEffect() != null) {
+         this.gameRenderer.clearSpectatedEntityPostEffect();
       }
 
       this.musicManager.tick();
       this.soundManager.tick(this.pause);
-      if (eaglerPerfEnabled) {
-         long now = Util.getNanos();
-         EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_MUSIC_SOUND, now - eaglerPhaseStarted);
-         eaglerPhaseStarted = now;
-      }
       if (this.level != null) {
          if (!this.pause) {
             profiler.popPush("level");
             if (!this.options.joinedFirstServer && this.isMultiplayerServer()) {
-               // The browser client already exposes the multiplayer/social key in controls;
-               // the eight-second first-join tutorial obscures server HUDs and repeats for
-               // fresh local profiles. Keep vanilla desktop behavior, but suppress only the
-               // redundant browser toast.
-               if (!net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isBrowserRuntime()) {
-                  this.gui.addSocialInteractionsToast();
-               }
+               this.gui.addSocialInteractionsToast();
                this.options.joinedFirstServer = true;
                this.options.save();
             }
@@ -2076,37 +1871,16 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             }
          }
 
-         if (eaglerPerfEnabled) {
-            long now = Util.getNanos();
-            EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_LEVEL, now - eaglerPhaseStarted);
-            eaglerPhaseStarted = now;
-         }
          profiler.popPush("animateTick");
          if (!this.pause && this.isLevelRunningNormally()) {
             this.level.animateTick(this.player.getBlockX(), this.player.getBlockY(), this.player.getBlockZ());
          }
 
-         if (eaglerPerfEnabled) {
-            long now = Util.getNanos();
-            EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_ANIMATE, now - eaglerPhaseStarted);
-            eaglerPhaseStarted = now;
-         }
          profiler.popPush("particles");
          if (!this.pause && this.isLevelRunningNormally()) {
-            long eaglerParticlesStarted = eaglerPerfEnabled ? Util.getNanos() : 0L;
             this.particleEngine.tick();
-            if (eaglerParticlesStarted != 0L) {
-               net.lax1dude.eaglercraft.v1_8.minecraft.EaglerClientPerf.particleTick(
-                  Util.getNanos() - eaglerParticlesStarted, this.particleEngine.getParticleCount()
-               );
-            }
          }
 
-         if (eaglerPerfEnabled) {
-            long now = Util.getNanos();
-            EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_PARTICLES, now - eaglerPhaseStarted);
-            eaglerPhaseStarted = now;
-         }
          ClientPacketListener connection = this.getConnection();
          if (connection != null && !this.pause) {
             connection.send(ServerboundClientTickEndPacket.INSTANCE);
@@ -2116,19 +1890,9 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          this.pendingConnection.tick();
       }
 
-      if (eaglerPerfEnabled) {
-         long now = Util.getNanos();
-         EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_CONNECTION, now - eaglerPhaseStarted);
-         eaglerPhaseStarted = now;
-      }
       profiler.popPush("keyboard");
       this.keyboardHandler.tick();
       profiler.pop();
-      if (eaglerPerfEnabled) {
-         long now = Util.getNanos();
-         EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_KEYBOARD, now - eaglerPhaseStarted);
-         EaglerClientPerf.clientTickPhase(EaglerClientPerf.TICK_TOTAL, now - eaglerTickStarted);
-      }
    }
 
    private boolean isLevelRunningNormally() {
@@ -2155,7 +1919,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.gui.handleKeybinds();
 
       while (this.options.keyToggleSpectatorShaderEffects.consumeClick()) {
-         this.gameRenderer.togglePostEffect();
+         this.gameRenderer.toggleSpectatorPostEffect();
       }
 
       for (int i = 0; i < 9; i++) {
@@ -2177,7 +1941,12 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             this.player.sendOpenInventory();
          } else {
             this.tutorial.onOpenInventory();
-            this.gui.setScreen(new InventoryScreen(this.player));
+            if (this.player.hasInfiniteMaterials()) {
+               this.gui
+                  .setScreen(new CreativeModeInventoryScreen(this.player, this.player.connection.enabledFeatures(), this.options.operatorItemsTab().get()));
+            } else {
+               this.gui.setScreen(new InventoryScreen(this.player));
+            }
          }
       }
 
@@ -2193,8 +1962,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       }
 
       while (this.options.keyDrop.consumeClick()) {
-         if (!this.player.isSpectator() && this.player.drop(this.hasControlDown())) {
-            this.player.swing(InteractionHand.MAIN_HAND);
+         if (!this.player.isSpectator()) {
+            this.gameMode.dropItem(this.player, this.hasControlDown());
          }
       }
 
@@ -2225,8 +1994,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             this.pickBlockOrEntity();
          }
 
-         if (this.player.isSpectator()) {
-            while (this.options.keySpectatorHotbar.consumeClick()) {
+         while (this.options.keySpectatorHotbar.consumeClick()) {
+            if (this.player.isSpectator()) {
                this.gui.hud.getSpectatorGui().onHotbarActionKeyPressed();
             }
          }
@@ -2236,9 +2005,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          this.startUseItem();
       }
 
-      this.continueAttack(this.gui.screen() == null && !instantAttack && this.options.keyAttack.isDown()
-         && (this.mouseHandler.isMouseGrabbed()
-            || net.lax1dude.eaglercraft.v1_8.touch_gui.TouchControls26.isEnabled()));
+      this.continueAttack(this.gui.screen() == null && !instantAttack && this.options.keyAttack.isDown() && this.mouseHandler.isMouseGrabbed());
    }
 
    private Optional<Holder<Dialog>> getQuickActionsDialog() {
@@ -2250,6 +2017,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             return quickActions.size() == 1 ? Optional.of(quickActions.get(0)) : dialogRegistry.get(Dialogs.QUICK_ACTIONS);
          }
       });
+   }
+
+   public ClientTelemetryManager getTelemetryManager() {
+      return this.telemetryManager;
    }
 
    public MetricsRecorder getMetricsRecorder() {
@@ -2276,98 +2047,21 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       final boolean newWorld
    ) {
       this.disconnectWithProgressScreen();
-	  net.lax1dude.eaglercraft.v1_8.internal.PlatformBootSignal.terrainLoading();
       Instant worldLoadStart = Instant.now();
-      long levelReadyCloseDelay = newWorld ? 500L : 0L;
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // The browser renderer installs nearby chunk meshes over several animation frames.
-         // Keep the vanilla terrain screen up long enough to avoid briefly revealing a hollow
-         // saved world after the player's center section becomes visible.
-         levelReadyCloseDelay = Math.max(levelReadyCloseDelay, 2500L);
-      }
-      LevelLoadTracker loadTracker = new LevelLoadTracker(levelReadyCloseDelay);
+      LevelLoadTracker loadTracker = new LevelLoadTracker(newWorld ? 500L : 0L);
       LevelLoadingScreen screen = new LevelLoadingScreen(loadTracker, LevelLoadingScreen.Reason.OTHER);
-      net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerIntegratedServerBusyScreen eaglerBusyScreen = null;
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         eaglerBusyScreen = new net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerIntegratedServerBusyScreen();
-         this.gui.setScreen(eaglerBusyScreen);
-      } else {
-         this.gui.setScreen(screen);
-      }
+      this.gui.setScreen(screen);
       int chunkStatusViewRadius = Math.max(5, 3) + ChunkLevel.RADIUS_AROUND_FULL_CHUNK + 1;
 
       try {
-         LevelLoadListener loadListenerBase = LevelLoadListener.compose(loadTracker, LoggingLevelLoadListener.forSingleplayer());
-         // Eagler: spawn-prep progress rides the IPC 0x0D pipe to the busy screen
-         final LevelLoadListener loadListener = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-            ? LevelLoadListener.compose(loadListenerBase, net.lax1dude.eaglercraft.v1_8.sp.server.EaglerProgressListener.INSTANCE)
-            : loadListenerBase;
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // serverWorker mode: the launch closure below runs in the WORKER realm
-            // (WorkerWorldLoader rebuilds the world from the shared IndexedDB VFS), so the
-            // client must persist level.dat HERE first — a fresh world has none until
-            // saveDataTag runs, and the worker reads it via getUnfixedDataTag. This must
-            // happen BEFORE launchLocalServer sends IPCPacket00 (which tells the worker to
-            // build), so the concurrently-running worker never races an unwritten level.dat.
-            // The @Async VFS write commits to IndexedDB before returning. Single-thread mode
-            // runs the closure on the client and saves it there, so this eager write is
-            // worker-mode-only (single-thread stays byte-identical).
-            if (net.lax1dude.eaglercraft.v1_8.sp.internal.ClientPlatformSingleplayer.isServerWorkerModeRequested()) {
-               levelSourceAccess.saveDataTag(worldStem.worldDataAndGenSettings().data());
-               // Also persist world_gen_settings.dat: modern MC splits the world-gen settings OUT
-               // of level.dat into this saved-data file, and the worker re-reads them from disk via
-               // LevelStorageSource.getLevelDataAndDimensions. A fresh world's gen settings otherwise
-               // live only in the in-memory worldStem (which can't cross postMessage to the worker),
-               // so the worker falls back to empty datapack dimensions and throws "Overworld settings
-               // missing". (Root cause confirmed via the seam-b node spike.) Single-thread mode never
-               // hits this — it hands the in-memory worldStem straight to the server, which never
-               // re-reads gen settings from disk.
-               try {
-                  net.minecraft.world.level.storage.LevelStorageSource.writeWorldGenSettings(
-                     worldStem.registries().compositeAccess(),
-                     levelSourceAccess.getLevelDirectory().path(),
-                     worldStem.worldDataAndGenSettings().genSettings());
-               } catch (Throwable t) {
-                  LOGGER.warn("serverWorker: failed to persist world_gen_settings.dat for the worker", t);
-               }
-            }
-            // Eagler worker split: level.dat save + server spin happen on the worker
-            // thread; the client drives its state machine over the IPC control plane
-			if (net.lax1dude.eaglercraft.v1_8.EagRuntime.isWasmGC()) {
-				net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26
-						.launchLocalServerWorker(levelSourceAccess.getLevelId());
-			} else {
-				net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.launchLocalServer(() -> {
-					levelSourceAccess.saveDataTag(worldStem.worldDataAndGenSettings().data());
-					return MinecraftServer.spin(
-						thread -> new IntegratedServer(thread, this, levelSourceAccess, packRepository, worldStem, gameRules, this.services, loadListener)
-					);
-				}, levelSourceAccess.getLevelId());
-			}
-            // serverWorker mode: the launch closure above NEVER runs on the client (the server is
-            // built in the worker from the shared VFS), so the client's LevelStorageAccess would
-            // otherwise hold its in-process session lock forever — blocking re-opening THIS world
-            // in the same page session ("Level is already open"). The worker holds its own,
-            // separate-realm lock and owns all world I/O now, so release the client's here.
-            // close() in hosted mode is just an idempotent EaglerVFSWorldStorage.unlockLevel (no
-            // data touched); getLevelId() below still works on a closed access. Single-thread runs
-            // the closure (which the IntegratedServer eventually closes on stop), so this is
-            // worker-mode-only.
-            if (net.lax1dude.eaglercraft.v1_8.sp.internal.ClientPlatformSingleplayer.isServerWorkerModeRequested()) {
-               try {
-                  levelSourceAccess.close();
-               } catch (Throwable t) {
-                  LOGGER.warn("serverWorker: failed to release the client-side world lock", t);
-               }
-            }
-         } else {
-            levelSourceAccess.saveDataTag(worldStem.worldDataAndGenSettings().data());
-            this.singleplayerServer = MinecraftServer.spin(
-               thread -> new IntegratedServer(thread, this, levelSourceAccess, packRepository, worldStem, gameRules, this.services, loadListener)
-            );
-            loadTracker.setServerChunkStatusView(this.singleplayerServer.createChunkLoadStatusView(chunkStatusViewRadius));
-         }
+         levelSourceAccess.saveDataTag(worldStem.worldDataAndGenSettings().data());
+         LevelLoadListener loadListener = LevelLoadListener.compose(loadTracker, LoggingLevelLoadListener.forSingleplayer());
+         this.singleplayerServer = MinecraftServer.spin(
+            thread -> new IntegratedServer(thread, this, levelSourceAccess, packRepository, worldStem, gameRules, this.services, loadListener)
+         );
+         loadTracker.setServerChunkStatusView(this.singleplayerServer.createChunkLoadStatusView(chunkStatusViewRadius));
          this.isLocalServer = true;
+         this.updateReportEnvironment(ReportEnvironment.local());
          this.quickPlayLog
             .setWorldData(QuickPlayLog.Type.SINGLEPLAYER, levelSourceAccess.getLevelId(), worldStem.worldDataAndGenSettings().data().getLevelName());
       } catch (Throwable t) {
@@ -2382,120 +2076,39 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       profiler.push("waitForServer");
       long tickLengthNs = TimeUnit.SECONDS.toNanos(1L) / 60L;
 
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         while ((!net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldReady() || this.gui.overlay() != null)) {
-            net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
-            // Eagler: pump input so the busy screen's Cancel button receives clicks during the load
-            // wait — the outer run()-loop input pump (~L856) is never reached while we spin here.
-            com.mojang.blaze3d.systems.RenderSystem.pollEvents();
-            this.mouseHandler.eaglerPumpEvents();
-            this.keyboardHandler.eaglerPumpEvents();
-            // Eagler: the integrated server can CRASH mid-load (IPC 0x15). This wait loop
-            // otherwise only watches STATE_FAILED/isWorldStopped and would spin forever
-            // (state stays STARTING) — the run()-loop crash check is never reached because
-            // we never return. So detect the crash here, show the readable server crash
-            // screen, and abort the load.
-            String eaglerLoadCrash = net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getAndClearCrashReport();
-            if (eaglerLoadCrash != null) {
-               this.gui.setScreen(new net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerServerCrashedScreen(eaglerLoadCrash));
-               return;
-            }
-            if (net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getState()
-                  == net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.STATE_FAILED) {
-               throw new IllegalStateException("Eagler integrated server worker reported a launch failure (see log)");
-            }
-            if (net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()) {
-               // user canceled from the busy screen; worker has halted the server
-               return;
-            }
-            if (this.singleplayerServer == null) {
-               this.singleplayerServer = (IntegratedServer) net.lax1dude.eaglercraft.v1_8.sp.server.EaglerWorkerHandoff.getCurrentServer();
-               if (this.singleplayerServer != null) {
-                  // server core is up: hand off from the eagler busy screen to the
-                  // vanilla world-generation screen (chunk status view)
-                  loadTracker.setServerChunkStatusView(this.singleplayerServer.createChunkLoadStatusView(chunkStatusViewRadius));
-                  this.gui.setScreen(screen);
-                  eaglerBusyScreen = null;
-               }
-            }
-            long finishTime = Util.getNanos() + tickLengthNs;
-            if (eaglerBusyScreen != null) {
-               eaglerBusyScreen.tick();
-            } else {
-               screen.tick();
-            }
-            if (this.gui.overlay() != null) {
-               this.gui.overlay().tick();
-            }
-
-            this.renderFrame(false);
-            this.runAllTasks();
-            this.managedBlock(() -> Util.getNanos() > finishTime);
+      while (!this.singleplayerServer.isReady() || this.gui.overlay() != null) {
+         long finishTime = Util.getNanos() + tickLengthNs;
+         RenderSystem.pumpEvents(this.sdlEventHandler);
+         screen.tick();
+         if (this.gui.overlay() != null) {
+            this.gui.overlay().tick();
          }
-      } else {
-         while (!this.singleplayerServer.isReady() || this.gui.overlay() != null) {
-            long finishTime = Util.getNanos() + tickLengthNs;
-            screen.tick();
-            if (this.gui.overlay() != null) {
-               this.gui.overlay().tick();
-            }
 
-            this.renderFrame(false);
-            this.runAllTasks();
-            this.managedBlock(() -> Util.getNanos() > finishTime);
-         }
-      }
-
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // In server-worker mode there is no client-realm IntegratedServer object, so the earlier
-         // handoff at EaglerWorkerHandoff.getCurrentServer() cannot install this screen. Put the
-         // vanilla terrain screen in place before login starts; handleLogin reuses the same tracker
-         // and keeps it visible until the player's center section is actually compiled.
-         this.setScreenAndShow(screen);
+         this.renderFrame(false);
+         this.runAllTasks();
+         this.managedBlock(() -> Util.getNanos() > finishTime);
       }
 
       profiler.pop();
       Duration worldLoadDuration = Duration.between(worldLoadStart, Instant.now());
-      final Connection connection;
-      final SocketAddress socketAddress;
-      if (net.lax1dude.eaglercraft.v1_8.sp.internal.ClientPlatformSingleplayer.isServerWorkerMode()) {
-         // serverWorker mode (Phase 3.4 seam c): the server lives in a Web Worker; there is
-         // no in-JVM LocalChannel. Use the EmbeddedChannel client bridge whose packet bytes
-         // cross the worker boundary on the data channel (reports isMemoryConnection()==true).
-         connection = net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getOrCreateClientBridgeConnection();
-         socketAddress = new java.net.InetSocketAddress("127.0.0.1", 0);
-      } else {
-         socketAddress = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-            ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerWorkerHandoff.getLocalSocketAddress()
-            : this.singleplayerServer.getConnection().startMemoryChannel();
-         connection = Connection.connectToLocalServer(socketAddress);
-      }
+      SocketAddress socketAddress = this.singleplayerServer.getConnection().startMemoryChannel();
+      Connection connection = Connection.connectToLocalServer(socketAddress);
       connection.initiateServerboundPlayConnection(
-         socketAddress.toString(),
-         0,
+         ServerConnectionDetails.local(socketAddress),
          new ClientHandshakePacketListenerImpl(connection, this, null, null, newWorld, worldLoadDuration, var0 -> {}, loadTracker, null)
       );
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler profile: the in-game name is the profile username (upstream 1.8 behavior)
-         net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();
-         String eaglerName = net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.getName();
-         connection.send(new ServerboundHelloPacket(eaglerName, net.minecraft.core.UUIDUtil.createOfflinePlayerUUID(eaglerName)));
-      } else {
-         connection.send(new ServerboundHelloPacket(this.getUser().getName(), this.getUser().getProfileId()));
-      }
+      connection.send(new ServerboundHelloPacket(this.getUser().getName(), this.getUser().getProfileId()));
       this.pendingConnection = connection;
    }
 
    public void setLevel(final ClientLevel level) {
       this.level = level;
       this.updateLevelInEngines(level);
-      // Eagler: signal the web boot flow / headless autotest that the (integrated)
-      // server delivered a level = world join succeeded. No-op on desktop.
-      net.lax1dude.eaglercraft.v1_8.internal.PlatformBootSignal.worldReady();
    }
 
    public void disconnectFromWorld(final Component message) {
       boolean localServer = this.isLocalServer();
+      ServerData currentServer = this.getCurrentServer();
       if (this.level != null) {
          this.level.disconnect(message);
       }
@@ -2509,6 +2122,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       TitleScreen titleScreen = new TitleScreen();
       if (localServer) {
          this.gui.setScreen(titleScreen);
+      } else if (currentServer != null && currentServer.isRealm()) {
+         this.gui.setScreen(new RealmsMainScreen(titleScreen));
       } else {
          this.gui.setScreen(new JoinMultiplayerScreen(titleScreen));
       }
@@ -2530,25 +2145,17 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.disconnect(screen, keepResourcePacks, true);
    }
 
-	   public void disconnect(final Screen screen, final boolean keepResourcePacks, final boolean stopSound) {
-	      ClientPacketListener connection = this.getConnection();
-      Connection retiredConnection = connection != null ? connection.getConnection() : null;
-      // Vanilla also calls disconnect() as a preparatory reset before opening a new
-      // local or remote world. At the title screen that is not a final world teardown:
-      // there is no level/connection to retire, and the mesh pool may already be
-      // prewarmed. Preserve those isolates instead of throwing away their 10-20s boot.
-      // keepResourcePacks is true for PLAY -> transfer -> next server, which is likewise
-      // transient and must retain the pool while stale world render state is cleared.
-      boolean hadWorldState = this.level != null || this.player != null || connection != null || this.isLocalServer;
+   public void disconnect(final Screen screen, final boolean keepResourcePacks, final boolean stopSound) {
+      ClientPacketListener connection = this.getConnection();
       if (connection != null) {
          this.dropAllTasks();
          connection.close();
-         this.packetProcessor.clearQueuedPackets();
          if (!keepResourcePacks) {
             this.clearDownloadedResourcePacks();
          }
       }
 
+      this.playerSocialManager.stopOnlineMode();
       if (this.metricsRecorder.isRecording()) {
          this.debugClientMetricsCancel();
       }
@@ -2566,76 +2173,25 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          }
 
          this.level = null;
-         // Eagler serverWorker mode: the integrated server lives in the Web Worker, so
-         // this.singleplayerServer (= server) is NULL on the client — but the world is still
-         // running in the worker and MUST be stopped + saved + ACKed over IPC before teardown,
-         // or "Save and Quit to Title" leaves the worker running and the client stuck in-world
-         // (the stop block below was gated on server != null, which single-thread satisfies but
-         // worker mode never does). Drive the controller stop whenever a hosted server is still
-         // live: single-thread keeps server != null; worker mode is server == null with the
-         // controller state not-yet-stopped.
-         boolean eaglerWorkerNeedsStop = server == null
-               && net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-               && !net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped();
-         if (server != null || eaglerWorkerNeedsStop) {
-            if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-               // Eagler worker split: stop is an IPC command; completion arrives on
-               // the controller state machine, not serverThread.isAlive()
-               net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.shutdownServer();
-               this.gui.setScreen(new GenericMessageScreen(Gui.SAVING_LEVEL));
-               ProfilerFiller profiler = Profiler.get();
-               profiler.push("waitForServer");
+         if (server != null) {
+            server.halt(false);
+            this.gui.setScreen(new GenericMessageScreen(Gui.SAVING_LEVEL));
+            ProfilerFiller profiler = Profiler.get();
+            profiler.push("waitForServer");
 
-               while (!net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()) {
-                  net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
-                  // This loop runs inside disconnect(), outside the normal browser
-                  // frame pump. Keep the saving screen responsive and allow the
-                  // worker shutdown ACK and queued UI work to make progress.
-                  com.mojang.blaze3d.systems.RenderSystem.pollEvents();
-                  this.mouseHandler.eaglerPumpEvents();
-                  this.keyboardHandler.eaglerPumpEvents();
-                  this.renderFrame(false);
-                  this.runAllTasks();
-               }
-
-               profiler.pop();
-            } else {
-               server.halt(false);
-               this.gui.setScreen(new GenericMessageScreen(Gui.SAVING_LEVEL));
-               ProfilerFiller profiler = Profiler.get();
-               profiler.push("waitForServer");
-
-               while (!server.isShutdown()) {
-                  this.renderFrame(false);
-               }
-
-               profiler.pop();
+            while (!server.isShutdown()) {
+               RenderSystem.pumpEvents(this.sdlEventHandler);
+               this.renderFrame(false);
             }
+
+            profiler.pop();
          }
 
          this.setScreenAndShow(screen);
          this.isLocalServer = false;
          this.updateLevelInEngines(null, stopSound);
-         if (hadWorldState && !keepResourcePacks) {
-            // Final remote/local disconnect: unlike a transient server reconfiguration,
-            // nothing can reuse world-owned mesh jobs or tables after this point. Terminate
-            // the Wasm-GC isolates deterministically so multiplayer state cannot leak into
-            // the next singleplayer world.
-            LOGGER.info("[MeshWorkerLifecycle] final disconnect: releasing world workers");
-            net.lax1dude.eaglercraft.v1_8.mesh.MeshWorkerRuntime.releaseWorld();
-            this.levelRenderer.releaseMeshModelReference();
-         } else {
-            LOGGER.info(
-               keepResourcePacks
-                  ? "[MeshWorkerLifecycle] server transfer: retaining worker isolates"
-                  : "[MeshWorkerLifecycle] pre-connect reset without a world: retaining prewarmed isolates"
-            );
-         }
          this.player = null;
-	      if (retiredConnection != null) {
-	         retiredConnection.releaseAfterDisconnect();
-	      }
-	      } finally {
+      } finally {
          this.gui.setClientLevelTeardownInProgress(false);
       }
    }
@@ -2661,7 +2217,6 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.gui.setClientLevelTeardownInProgress(true);
 
       try {
-         LOGGER.info("[MeshWorkerLifecycle] transient server reconfiguration: retaining worker isolates");
          this.setScreenAndShow(screen);
          this.gui.hud.onDisconnected();
          this.level = null;
@@ -2688,17 +2243,31 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          this.soundManager.stop();
       }
 
-      if (level == null) {
-         this.hitResult = null;
-         this.crosshairPickEntity = null;
-      }
-
       this.setCameraEntity(null);
       this.pendingConnection = null;
       this.levelExtractor.setLevel(level);
       this.particleEngine.setLevel(level);
       this.gameRenderer.setLevel(level);
       this.updateTitle();
+      if (this.tracyLevelSection != null) {
+         this.tracyLevelSection.close();
+         this.tracyLevelSection = null;
+      }
+
+      if (level != null) {
+         String name;
+         if (this.isLocalServer()) {
+            if (this.isMultiplayerServer()) {
+               name = "Multiplayer (host)";
+            } else {
+               name = "Singleplayer";
+            }
+         } else {
+            name = "Multiplayer (client)";
+         }
+
+         this.tracyLevelSection = TRACY_CURRENT_LEVEL.enterSection(name);
+      }
    }
 
    private UserProperties userProperties() {
@@ -2714,7 +2283,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public boolean allowsTelemetry() {
-      return SharedConstants.IS_RUNNING_IN_IDE && !SharedConstants.DEBUG_FORCE_TELEMETRY ? false : this.userProperties().flag(UserFlag.TELEMETRY_ENABLED);
+      return DevUtil.IS_RUNNING_IN_IDE && !SharedConstants.DEBUG_FORCE_TELEMETRY ? false : this.userProperties().flag(UserFlag.TELEMETRY_ENABLED);
    }
 
    public boolean allowsMultiplayer() {
@@ -2726,7 +2295,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public boolean friendsEnabled() {
-      return this.userProperties().flag(UserFlag.FRIENDS_ENABLED);
+      return this.userProperties().flag(UserFlag.FRIENDS_ENABLED) && !this.offlineDeveloperMode;
    }
 
    public boolean handleGlobalKeyPress(final InputConstants.Key key, final boolean controlDown) {
@@ -2739,19 +2308,40 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          Screenshot.grab(this, controlDown);
          return true;
       } else {
-         // Friends overlay removed (dead-on-web: Mojang friends service is unreachable offline).
-         return false;
+         Screen current = this.gui.screen();
+         if (current != null && current.isInputCaptured()) {
+            return false;
+         } else {
+            return this.options.keyFriends.matches(key) ? this.toggleFriendsScreen() : false;
+         }
       }
    }
 
    private void toggleFullscreen() {
-      Window window = this.getWindow();
-      window.toggleFullScreen();
-      boolean fullscreen = window.isFullscreen();
+      boolean fullscreen = !this.options.fullscreen().get();
       this.options.fullscreen().set(fullscreen);
       this.options.save();
-      if (this.gui.screen() instanceof VideoSettingsScreen videoSettingsScreen) {
+      if (this.gui != null && this.gui.screen() instanceof VideoSettingsScreen videoSettingsScreen) {
          videoSettingsScreen.updateFullscreenButton(fullscreen);
+      }
+   }
+
+   private boolean toggleFriendsScreen() {
+      if (!this.isDemo() && !this.isOfflineDeveloperMode()) {
+         Screen current = this.gui.screen();
+         if (current instanceof FriendsOverlayScreen friends) {
+            friends.onClose();
+            return true;
+         } else {
+            if (current != null && !(current instanceof TitleScreen) && !(current instanceof PauseScreen)) {
+               return false;
+            }
+
+            OnlineOptionsScreen.confirmFriendsListEnabled(this, () -> this.gui.setScreen(new FriendsOverlayScreen(this, current)), current);
+            return true;
+         }
+      } else {
+         return false;
       }
    }
 
@@ -2773,8 +2363,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public boolean isBlocked(final UUID uuid) {
-      // Dead-on-web: no Mojang social graph offline, so no player is ever hidden or blocked.
-      return false;
+      return !this.isLocalOrUnknownPlayer(uuid) && this.playerSocialManager.shouldHideMessageFrom(uuid);
    }
 
    public boolean isFriendOnlyRestricted(final UUID uuid) {
@@ -2782,10 +2371,14 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          return false;
       }
 
-      // Dead-on-web: the friend list is never enabled and no player is ever a friend, so when
-      // "chat only with friends" is on, everyone except the local player counts as restricted.
       ClientPacketListener conn = this.getConnection();
-      return conn == null || !conn.getLocalGameProfile().id().equals(uuid);
+      return conn != null && conn.getLocalGameProfile().id().equals(uuid)
+         ? false
+         : !this.getPlayerSocialManager().isFriendListEnabled() || !this.getPlayerSocialManager().isFriend(uuid);
+   }
+
+   private boolean isLocalOrUnknownPlayer(final UUID uuid) {
+      return uuid.equals(Util.NIL_UUID) ? true : this.player != null && uuid.equals(this.player.getUUID());
    }
 
    public ChatAbilities computeChatAbilities() {
@@ -2818,6 +2411,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       return this.player != null && this.gameMode != null;
    }
 
+   public boolean canUseRestrictedDebugFeatures() {
+      return SharedConstants.DEBUG_ENABLED || DevUtil.IS_RUNNING_IN_IDE;
+   }
+
    public @Nullable ClientPacketListener getConnection() {
       return this.player == null ? null : this.player.connection;
    }
@@ -2843,6 +2440,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       try {
          fillSystemReport(systemReport, this, this.languageManager, this.launchedVersion, this.options);
          this.fillUptime(report.addCategory("Uptime"));
+         report.addCategory("Window").setDetail("Error section", this.window::getErrorSection);
          if (this.level != null) {
             this.level.fillReportDetails(report);
          }
@@ -2899,6 +2497,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       systemReport.setDetail("Surface Info", () -> {
          if (minecraft != null && minecraft.windowSurface != null) {
             StringBuilder builder = new StringBuilder();
+            if (minecraft.windowSurface.isDXGI()) {
+               builder.append("DXGI, ");
+            }
+
             if (minecraft.windowSurface.isAcquired()) {
                builder.append("acquired, ");
             }
@@ -2920,7 +2522,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             return "<no surface>";
          }
       });
-      systemReport.setDetail("GFLW Platform", Window::getPlatform);
+      systemReport.setDetail("SDL Platform", Window::getPlatform);
       GpuDevice device = RenderSystem.tryGetDevice();
       DeviceInfo deviceInfo = device == null ? null : device.getDeviceInfo();
       if (deviceInfo != null) {
@@ -2982,7 +2584,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       systemReport.setDetail("Locale", String.valueOf(Locale.getDefault()));
       systemReport.setDetail("System encoding", () -> System.getProperty("sun.jnu.encoding", "<not set>"));
       systemReport.setDetail("File encoding", () -> System.getProperty("file.encoding", "<not set>"));
-      systemReport.setDetail("CPU", GLX::_getCpuInfo);
+      systemReport.setDetail("CPU", DebugEntrySystemSpecs::getCpuInfo);
       return systemReport;
    }
 
@@ -2991,14 +2593,11 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public CompletableFuture<Void> delayTextureReload() {
-      return this.<CompletableFuture<Void>>submit(() -> this.reloadResourcePacks()).thenCompose(result -> (CompletionStage<Void>)result);
+      return this.<CompletableFuture<Void>>submit(this::reloadResourcePacks).thenCompose(result -> (CompletionStage<Void>)result);
    }
 
-   // Dead-on-web stub: retained only so the unreachable realms/social packages still compile.
-   // Chat/player reporting talks to Mojang backends the offline web client never reaches, so this
-   // is never invoked on any live path (all live callers were removed). DCE drops it as unreachable.
    public void updateReportEnvironment(final ReportEnvironment environment) {
-      if (this.reportingContext == null || !this.reportingContext.matches(environment)) {
+      if (!this.reportingContext.matches(environment)) {
          this.reportingContext = ReportingContext.create(environment, this.userApiService);
       }
    }
@@ -3020,13 +2619,6 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public boolean isLocalPlayer(final UUID profileId) {
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();
-         if (profileId.equals(net.minecraft.core.UUIDUtil
-               .createOfflinePlayerUUID(net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.getName()))) {
-            return true;
-         }
-      }
       return profileId.equals(this.getUser().getProfileId());
    }
 
@@ -3204,6 +2796,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       return this.atlasManager;
    }
 
+   public PalettedTextureManager getPalettedTextureManager() {
+      return this.palettedTextureManager;
+   }
+
    public MapTextureManager getMapTextureManager() {
       return this.mapTextureManager;
    }
@@ -3260,7 +2856,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             this.player.xRotO = this.player.getXRot();
             this.gameRenderer.update(DeltaTracker.ONE);
             this.gameRenderer.extract(DeltaTracker.ONE, true);
-            this.gameRenderer.renderLevel(DeltaTracker.ONE);
+            this.gameRenderer.renderLevel();
 
             try {
                Thread.sleep(10L);
@@ -3290,6 +2886,9 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       }
    }
 
+   public PlayerSocialManager getPlayerSocialManager() {
+      return this.playerSocialManager;
+   }
 
    public Window getWindow() {
       return this.window;
@@ -3300,21 +2899,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public void onTextInputFocusChange(final GuiEventListener element, final boolean isFocused) {
-      this.textInputManager.onTextInputFocusChange(isFocused);
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isBrowserRuntime()) {
-         net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.setTextInputActive(isFocused);
-         if (net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.isTouchClient()) {
-            if (isFocused && element instanceof net.minecraft.client.gui.components.AbstractWidget widget) {
-               int scale = this.window.getGuiScale();
-               int x = widget.getX() * scale;
-               int y = this.window.getHeight() - (widget.getY() + widget.getHeight()) * scale;
-               net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.touchSetOpenKeyboardZone(
-                     x, y, widget.getWidth() * scale, widget.getHeight() * scale);
-            } else {
-               net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.touchSetOpenKeyboardZone(0, 0, 0, 0);
-            }
-         }
-      }
+      this.textInputManager.onTextInputFocusChange(element, isFocused);
       if (this.gui.screen() != null) {
          if (isFocused) {
             this.keyboardHandler.resubmitLastPreeditEvent(element);
@@ -3349,6 +2934,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public void prepareForMultiplayer() {
+      this.playerSocialManager.startOnlineMode();
       this.getProfileKeyPairManager().prepareKeyPair();
    }
 
@@ -3358,21 +2944,19 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
    public void setLastInputType(final InputType lastInputType) {
       this.lastInputType = lastInputType;
+      this.mouseHandler.onInputTypeChanged(lastInputType);
    }
 
    public GameNarrator getNarrator() {
       return this.narrator;
    }
 
-   // Dead-on-web stub: retained only so the unreachable social package still compiles.
-   // Never invoked on any live path (all live callers were removed); lazily constructs an
-   // offline no-op context if the dead code ever ran. DCE drops it as unreachable.
    public ReportingContext getReportingContext() {
-      if (this.reportingContext == null) {
-         this.reportingContext = ReportingContext.create(ReportEnvironment.local(), this.userApiService);
-      }
-
       return this.reportingContext;
+   }
+
+   public RealmsDataFetcher realmsDataFetcher() {
+      return this.realmsDataFetcher;
    }
 
    public QuickPlayLog quickPlayLog() {
@@ -3385,6 +2969,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
    public PlayerSkinRenderCache playerSkinRenderCache() {
       return this.playerSkinRenderCache;
+   }
+
+   public ProfileResolver localProfileResolver() {
+      return this.localProfileResolver;
    }
 
    private float getTickTargetMillis(final float defaultTickTargetMillis) {

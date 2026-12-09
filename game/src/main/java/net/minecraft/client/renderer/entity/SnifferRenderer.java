@@ -33,7 +33,7 @@ public class SnifferRenderer extends AgeableMobRenderer<Sniffer, SnifferRenderSt
       state.scentingAnimationState.copyFrom(entity.scentingAnimationState);
    }
 
-   protected AABB getBoundingBoxForCulling(final Sniffer entity) {
-      return super.getBoundingBoxForCulling(entity).inflate(0.6F);
+   protected AABB getBoundingBoxForCulling(final Sniffer entity, final float partialTicks) {
+      return super.getBoundingBoxForCulling(entity, partialTicks).inflate(0.6F);
    }
 }

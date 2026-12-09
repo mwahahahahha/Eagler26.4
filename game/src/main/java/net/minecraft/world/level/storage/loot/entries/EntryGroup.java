@@ -1,15 +1,19 @@
 package net.minecraft.world.level.storage.loot.entries;
 
-import com.google.common.collect.ImmutableList;
 import com.mojang.serialization.MapCodec;
 import java.util.List;
+import java.util.Optional;
+import net.minecraft.core.Holder;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public class EntryGroup extends CompositeEntryBase {
    public static final MapCodec<EntryGroup> MAP_CODEC = createCodec(EntryGroup::new);
 
-   public EntryGroup(final List<LootPoolEntryContainer> children, final List<LootItemCondition> conditions) {
-      super(children, conditions);
+   public EntryGroup(
+      final List<LootPoolEntryContainer> children, final Optional<Holder<LootItemCondition>> condition, final Optional<Holder<LootItemFunction>> modifier
+   ) {
+      super(children, condition, modifier);
    }
 
    @Override
@@ -21,7 +25,13 @@ public class EntryGroup extends CompositeEntryBase {
    protected ComposableEntryContainer compose(final List<? extends ComposableEntryContainer> entries) {
       return switch (entries.size()) {
          case 0 -> ALWAYS_TRUE;
-         case 1 -> (ComposableEntryContainer)entries.get(0);
+         case 1 -> {
+            ComposableEntryContainer entry = entries.get(0);
+            yield (context, output) -> {
+               entry.expand(context, output);
+               return true;
+            };
+         }
          case 2 -> {
             ComposableEntryContainer first = entries.get(0);
             ComposableEntryContainer second = entries.get(1);
@@ -45,13 +55,9 @@ public class EntryGroup extends CompositeEntryBase {
       return new EntryGroup.Builder(entries);
    }
 
-   public static class Builder extends LootPoolEntryContainer.Builder<EntryGroup.Builder> {
-      private final com.google.common.collect.ImmutableList.Builder<LootPoolEntryContainer> entries = ImmutableList.builder();
-
+   public static class Builder extends CompositeEntryBase.Builder<EntryGroup, EntryGroup.Builder> {
       public Builder(final LootPoolEntryContainer.Builder<?>... entries) {
-         for (LootPoolEntryContainer.Builder<?> entry : entries) {
-            this.entries.add(entry.build());
-         }
+         super(entries);
       }
 
       protected EntryGroup.Builder getThis() {
@@ -60,13 +66,13 @@ public class EntryGroup extends CompositeEntryBase {
 
       @Override
       public EntryGroup.Builder append(final LootPoolEntryContainer.Builder<?> other) {
-         this.entries.add(other.build());
+         this.addEntry(other);
          return this;
       }
 
       @Override
       public LootPoolEntryContainer build() {
-         return new EntryGroup(this.entries.build(), this.getConditions());
+         return this.build(EntryGroup::new);
       }
    }
 }

@@ -1,7 +1,6 @@
 package net.minecraft.commands.arguments;
 
 import com.google.common.collect.Iterables;
-import com.google.common.collect.Lists;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -13,7 +12,6 @@ import com.mojang.serialization.DataResult;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -21,7 +19,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.nbt.CollectionTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -31,8 +28,10 @@ import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import org.apache.commons.lang3.mutable.MutableBoolean;
 
-public class NbtPathArgument implements ArgumentType<NbtPathArgument.NbtPath> {
-   private static final Collection<String> EXAMPLES = Arrays.asList("foo", "foo.bar", "foo[0]", "[0]", "[]", "{foo=bar}");
+public class NbtPathArgument implements SerializableArgument.ContextFree<NbtPathArgument.NbtPath> {
+   public static final NbtPathArgument INSTANCE = new NbtPathArgument();
+   public static final SerializableArgument.Type<NbtPathArgument> TYPE = SerializableArgument.singletonType(INSTANCE);
+   private static final Collection<String> EXAMPLES = List.of("foo", "foo.bar", "foo[0]", "[0]", "[]", "{foo:bar}");
    public static final SimpleCommandExceptionType ERROR_INVALID_NODE = new SimpleCommandExceptionType(Component.translatable("arguments.nbtpath.node.invalid"));
    public static final SimpleCommandExceptionType ERROR_DATA_TOO_DEEP = new SimpleCommandExceptionType(Component.translatable("arguments.nbtpath.too_deep"));
    public static final DynamicCommandExceptionType ERROR_NOTHING_FOUND = new DynamicCommandExceptionType(
@@ -51,16 +50,24 @@ public class NbtPathArgument implements ArgumentType<NbtPathArgument.NbtPath> {
    private static final char QUOTED_KEY_START = '"';
    private static final char SINGLE_QUOTED_KEY_START = '\'';
 
-   public static NbtPathArgument nbtPath() {
-      return new NbtPathArgument();
+   private NbtPathArgument() {
    }
 
-   public static NbtPathArgument.NbtPath getPath(final CommandContext<CommandSourceStack> context, final String name) {
+   @Override
+   public SerializableArgument.Type<NbtPathArgument> type() {
+      return TYPE;
+   }
+
+   public static ArgumentType<NbtPathArgument.NbtPath> nbtPath() {
+      return INSTANCE.toBrigadier();
+   }
+
+   public static NbtPathArgument.NbtPath getPath(final CommandContext<?> context, final String name) {
       return (NbtPathArgument.NbtPath)context.getArgument(name, NbtPathArgument.NbtPath.class);
    }
 
    public NbtPathArgument.NbtPath parse(final StringReader reader) throws CommandSyntaxException {
-      List<NbtPathArgument.Node> nodes = Lists.newArrayList();
+      List<NbtPathArgument.Node> nodes = new ArrayList<>();
       int start = reader.getCursor();
       Object2IntMap<NbtPathArgument.Node> nodeToOriginalPosition = new Object2IntOpenHashMap();
       boolean firstNode = true;
@@ -139,6 +146,7 @@ public class NbtPathArgument implements ArgumentType<NbtPathArgument.NbtPath> {
       }
    }
 
+   @Override
    public Collection<String> getExamples() {
       return EXAMPLES;
    }
@@ -533,7 +541,7 @@ public class NbtPathArgument implements ArgumentType<NbtPathArgument.NbtPath> {
       private final NbtPathArgument.Node[] nodes;
       public static final Codec<NbtPathArgument.NbtPath> CODEC = Codec.STRING.comapFlatMap(string -> {
          try {
-            NbtPathArgument.NbtPath parsed = new NbtPathArgument().parse(new StringReader(string));
+            NbtPathArgument.NbtPath parsed = NbtPathArgument.INSTANCE.parse(new StringReader(string));
             return DataResult.success(parsed);
          } catch (CommandSyntaxException e) {
             return DataResult.error(() -> "Failed to parse path " + string + ": " + e.getMessage());
@@ -541,7 +549,7 @@ public class NbtPathArgument implements ArgumentType<NbtPathArgument.NbtPath> {
       }, NbtPathArgument.NbtPath::asString);
 
       public static NbtPathArgument.NbtPath of(final String string) throws CommandSyntaxException {
-         return new NbtPathArgument().parse(new StringReader(string));
+         return NbtPathArgument.INSTANCE.parse(new StringReader(string));
       }
 
       public NbtPath(final String original, final NbtPathArgument.Node[] nodes, final Object2IntMap<NbtPathArgument.Node> nodeToOriginalPosition) {
@@ -737,7 +745,7 @@ public class NbtPathArgument implements ArgumentType<NbtPathArgument.NbtPath> {
       }
 
       default List<Tag> collect(final List<Tag> tags, final BiConsumer<Tag, List<Tag>> collector) {
-         List<Tag> result = Lists.newArrayList();
+         List<Tag> result = new ArrayList<>();
 
          for (Tag tag : tags) {
             collector.accept(tag, result);

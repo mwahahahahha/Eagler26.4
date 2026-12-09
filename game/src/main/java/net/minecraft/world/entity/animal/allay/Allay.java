@@ -30,6 +30,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -175,7 +176,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
    }
 
    @Override
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
    }
 
    @Override
@@ -214,7 +215,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
    public void aiStep() {
       super.aiStep();
       if (!this.level().isClientSide() && this.isAlive() && this.tickCount % 10 == 0) {
-         this.heal(1.0F);
+         this.healNaturally(1.0F);
       }
 
       if (this.isDancing() && this.shouldStopDancing() && this.tickCount % 20 == 0) {
@@ -231,9 +232,9 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
       if (this.level().isClientSide()) {
          this.holdingItemAnimationTicks0 = this.holdingItemAnimationTicks;
          if (this.hasItemInHand()) {
-            this.holdingItemAnimationTicks = Mth.clamp(this.holdingItemAnimationTicks + 1.0F, 0.0F, 5.0F);
+            this.holdingItemAnimationTicks = Math.clamp(this.holdingItemAnimationTicks + 1.0F, 0.0F, 5.0F);
          } else {
-            this.holdingItemAnimationTicks = Mth.clamp(this.holdingItemAnimationTicks - 1.0F, 0.0F, 5.0F);
+            this.holdingItemAnimationTicks = Math.clamp(this.holdingItemAnimationTicks - 1.0F, 0.0F, 5.0F);
          }
 
          if (this.isDancing()) {
@@ -245,7 +246,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
                this.spinningAnimationTicks--;
             }
 
-            this.spinningAnimationTicks = Mth.clamp(this.spinningAnimationTicks, 0.0F, 15.0F);
+            this.spinningAnimationTicks = Math.clamp(this.spinningAnimationTicks, 0.0F, 15.0F);
          } else {
             this.dancingAnimationTicks = 0.0F;
             this.spinningAnimationTicks = 0.0F;
@@ -301,7 +302,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
       if (!itemInHand.isEmpty() && hand == InteractionHand.MAIN_HAND && interactionItem.isEmpty()) {
          this.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
          this.level().playSound(player, this, SoundEvents.ALLAY_ITEM_TAKEN, SoundSource.NEUTRAL, 2.0F, 1.0F);
-         this.swing(InteractionHand.MAIN_HAND);
+         this.swing(InteractionHand.MAIN_HAND, itemInHand.getInteractAnimation());
 
          for (ItemStack itemStack : this.getInventory().removeAllItems()) {
             BehaviorUtils.throwItem(this, itemStack, this.position());
@@ -485,7 +486,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 18) {
          for (int i = 0; i < 3; i++) {
             this.spawnHeartParticle();
@@ -584,7 +585,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
          final float receivingDistance
       ) {
          if (event.is(GameEvent.NOTE_BLOCK_PLAY)) {
-            AllayAi.hearNoteblock(Allay.this, new BlockPos(pos));
+            AllayAi.hearNoteblock(Allay.this, pos.immutable());
          }
       }
 

@@ -23,7 +23,6 @@ public abstract class IllagerRenderer<T extends AbstractIllager, S extends Illag
          ? CrossbowItem.getChargeDuration(entity.getUseItem(), entity)
          : 0;
       state.ticksUsingItem = entity.getTicksUsingItem(partialTicks);
-      state.attackAnim = entity.getAttackAnim(partialTicks);
       state.isAggressive = entity.isAggressive();
    }
 }

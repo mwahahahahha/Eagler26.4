@@ -5,7 +5,6 @@ import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.google.common.collect.ImmutableMap;
 import com.mojang.logging.LogUtils;
-import com.mojang.serialization.MapCodec;
 import it.unimi.dsi.fastutil.objects.Object2ByteLinkedOpenHashMap;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -21,18 +20,22 @@ import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.IdMapper;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.IntProvider;
@@ -76,10 +79,13 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 public class Block extends BlockBehaviour implements ItemLike {
-   public static final MapCodec<Block> CODEC = simpleCodec(Block::new);
    private static final Logger LOGGER = LogUtils.getLogger();
    private final Holder.Reference<Block> builtInRegistryHolder = BuiltInRegistries.BLOCK.createIntrusiveHolder(this);
    public static final IdMapper<BlockState> BLOCK_STATE_REGISTRY = new IdMapper<>();
+   public static final StreamCodec<RegistryFriendlyByteBuf, BlockState> BLOCK_STATE_REGISTRY_STREAM_CODEC = ByteBufCodecs.idMapper(
+         BLOCK_STATE_REGISTRY::byIdOrThrow, BLOCK_STATE_REGISTRY::getIdOrThrow
+      )
+      .cast();
    private static final LoadingCache<VoxelShape, Boolean> SHAPE_FULL_BLOCK_CACHE = CacheBuilder.newBuilder()
       .maximumSize(512L)
       .weakKeys()
@@ -117,11 +123,6 @@ public class Block extends BlockBehaviour implements ItemLike {
       map.defaultReturnValue((byte)127);
       return map;
    });
-
-   @Override
-   protected MapCodec<? extends Block> codec() {
-      return CODEC;
-   }
 
    public static int getId(final @Nullable BlockState blockState) {
       if (blockState == null) {
@@ -240,7 +241,7 @@ public class Block extends BlockBehaviour implements ItemLike {
       this.createBlockStateDefinition(builder);
       this.stateDefinition = builder.create(Block::defaultBlockState, BlockState::new);
       this.registerDefaultState(this.stateDefinition.any());
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
+      if (DevUtil.IS_RUNNING_IN_IDE) {
          String className = this.getClass().getSimpleName();
          if (!className.endsWith("Block")) {
             LOGGER.error("Block classes should end with Block and {} doesn't.", className);
@@ -258,9 +259,10 @@ public class Block extends BlockBehaviour implements ItemLike {
          || state.is(BlockTags.SHULKER_BOXES);
    }
 
-   protected static boolean dropFromBlockInteractLootTable(
+   public static boolean dropFromBlockInteractLootTable(
       final ServerLevel level,
       final ResourceKey<LootTable> key,
+      final BlockPos interactedBlockPos,
       final BlockState interactedBlockState,
       final @Nullable BlockEntity interactedBlockEntity,
       final @Nullable ItemInstance tool,
@@ -271,6 +273,7 @@ public class Block extends BlockBehaviour implements ItemLike {
          level,
          key,
          params -> params.withParameter(LootContextParams.BLOCK_STATE, interactedBlockState)
+            .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(interactedBlockPos))
             .withOptionalParameter(LootContextParams.BLOCK_ENTITY, interactedBlockEntity)
             .withOptionalParameter(LootContextParams.INTERACTING_ENTITY, interactingEntity)
             .withOptionalParameter(LootContextParams.TOOL, tool)
@@ -357,14 +360,6 @@ public class Block extends BlockBehaviour implements ItemLike {
    public void destroy(final LevelAccessor level, final BlockPos pos, final BlockState state) {
    }
 
-   public static List<ItemStack> getDrops(final BlockState state, final ServerLevel level, final BlockPos pos, final @Nullable BlockEntity blockEntity) {
-      LootParams.Builder params = new LootParams.Builder(level)
-         .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
-         .withParameter(LootContextParams.TOOL, ItemStack.EMPTY)
-         .withOptionalParameter(LootContextParams.BLOCK_ENTITY, blockEntity);
-      return state.getDrops(params);
-   }
-
    public static List<ItemStack> getDrops(
       final BlockState state,
       final ServerLevel level,
@@ -382,16 +377,12 @@ public class Block extends BlockBehaviour implements ItemLike {
    }
 
    public static void dropResources(final BlockState state, final Level level, final BlockPos pos) {
-      if (level instanceof ServerLevel serverLevel) {
-         getDrops(state, serverLevel, pos, null).forEach(stack -> popResource(level, pos, stack));
-         state.spawnAfterBreak(serverLevel, pos, ItemStack.EMPTY, true);
-      }
+      dropResources(state, level, pos, null, null, ItemStack.EMPTY);
    }
 
    public static void dropResources(final BlockState state, final LevelAccessor level, final BlockPos pos, final @Nullable BlockEntity blockEntity) {
       if (level instanceof ServerLevel serverLevel) {
-         getDrops(state, serverLevel, pos, blockEntity).forEach(stack -> popResource(serverLevel, pos, stack));
-         state.spawnAfterBreak(serverLevel, pos, ItemStack.EMPTY, true);
+         dropResources(state, serverLevel, pos, blockEntity, null, ItemStack.EMPTY);
       }
    }
 
@@ -405,7 +396,7 @@ public class Block extends BlockBehaviour implements ItemLike {
    ) {
       if (level instanceof ServerLevel serverLevel) {
          getDrops(state, serverLevel, pos, blockEntity, breaker, tool).forEach(stack -> popResource(level, pos, stack));
-         state.spawnAfterBreak(serverLevel, pos, tool, true);
+         state.spawnAfterBreak(serverLevel, pos, tool, true, breaker);
       }
    }
 
@@ -463,8 +454,8 @@ public class Block extends BlockBehaviour implements ItemLike {
    }
 
    public void playerDestroy(
-      final Level level,
-      final Player player,
+      final ServerLevel level,
+      final ServerPlayer player,
       final BlockPos pos,
       final BlockState state,
       final @Nullable BlockEntity blockEntity,
@@ -487,11 +478,19 @@ public class Block extends BlockBehaviour implements ItemLike {
    }
 
    public void fallOn(final Level level, final BlockState state, final BlockPos pos, final Entity entity, final double fallDistance) {
-      entity.causeFallDamage(fallDistance, 1.0F, entity.damageSources().fall());
+      double reducedFallDistance = fallDistance * (1.0F - this.getFallDistanceReduction());
+      entity.causeFallDamage(reducedFallDistance, 1.0F, entity.damageSources().fall());
+   }
+
+   public void bounceOn(final Level level, final BlockState state, final BlockPos pos, final Entity entity, final double fallDistance) {
    }
 
    public float getBounceRestitution() {
       return this.bounceRestitution;
+   }
+
+   public float getFallDistanceReduction() {
+      return this.fallDistanceReduction;
    }
 
    public float getFriction() {
@@ -506,12 +505,16 @@ public class Block extends BlockBehaviour implements ItemLike {
       return this.jumpFactor;
    }
 
-   protected void spawnDestroyParticles(final Level level, final Player player, final BlockPos pos, final BlockState state) {
-      level.levelEvent(player, 2001, pos, getId(state));
+   public void spawnDestroyByEntityParticles(final Level level, final @Nullable Entity entity, final BlockPos pos, final BlockState state) {
+      level.levelEvent(entity, 2001, pos, getId(state));
+   }
+
+   public void spawnDestroyParticles(final Level level, final BlockPos pos, final BlockState state) {
+      this.spawnDestroyByEntityParticles(level, null, pos, state);
    }
 
    public BlockState playerWillDestroy(final Level level, final BlockPos pos, final BlockState state, final Player player) {
-      this.spawnDestroyParticles(level, player, pos, state);
+      this.spawnDestroyByEntityParticles(level, player, pos, state);
       if (state.is(BlockTags.GUARDED_BY_PIGLINS) && level instanceof ServerLevel serverLevel) {
          PiglinAi.angerNearbyPiglins(serverLevel, player, false);
       }
@@ -546,16 +549,10 @@ public class Block extends BlockBehaviour implements ItemLike {
       BlockState result = this.defaultBlockState();
 
       for (Property<?> property : source.getBlock().getStateDefinition().getProperties()) {
-         if (result.hasProperty(property)) {
-            result = copyProperty(source, result, property);
-         }
+         result = BlockBehaviour.BlockStateBase.copyProperty(source, result, property);
       }
 
       return result;
-   }
-
-   private static <T extends Comparable<T>> BlockState copyProperty(final BlockState from, final BlockState to, final Property<T> property) {
-      return to.setValue(property, from.getValue(property));
    }
 
    @Override

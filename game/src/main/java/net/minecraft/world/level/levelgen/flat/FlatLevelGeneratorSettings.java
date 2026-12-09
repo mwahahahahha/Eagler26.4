@@ -1,18 +1,18 @@
 package net.minecraft.world.level.levelgen.flat;
 
-import com.google.common.collect.Lists;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderSet;
-import net.minecraft.core.RegistryCodecs;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.data.worldgen.placement.MiscOverworldPlacements;
 import net.minecraft.data.worldgen.placement.PlacementUtils;
 import net.minecraft.resources.RegistryOps;
@@ -25,18 +25,18 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.feature.Feature;
-import net.minecraft.world.level.levelgen.feature.configurations.LayerConfiguration;
+import net.minecraft.world.level.levelgen.feature.FillLayerFeature;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 public class FlatLevelGeneratorSettings {
    private static final Logger LOGGER = LogUtils.getLogger();
    public static final Codec<FlatLevelGeneratorSettings> CODEC = RecordCodecBuilder.<FlatLevelGeneratorSettings>create(
          i -> i.group(
-               RegistryCodecs.homogeneousList(Registries.STRUCTURE_SET).lenientOptionalFieldOf("structure_overrides").forGetter(c -> c.structureOverrides),
+               RegistryCodecs.holderSet(Registries.STRUCTURE_SET).lenientOptionalFieldOf("structure_overrides").forGetter(c -> c.structureOverrides),
                FlatLayerInfo.CODEC.listOf().fieldOf("layers").forGetter(FlatLevelGeneratorSettings::getLayersInfo),
                ExtraCodecs.optionalAlwaysPresentFieldOf(Codec.BOOL, "lakes", false).forGetter(s -> s.addLakes),
                ExtraCodecs.optionalAlwaysPresentFieldOf(Codec.BOOL, "features", false).forGetter(s -> s.decoration),
@@ -50,9 +50,9 @@ public class FlatLevelGeneratorSettings {
       .comapFlatMap(FlatLevelGeneratorSettings::validateHeight, Function.identity())
       .stable();
    private final Optional<HolderSet<StructureSet>> structureOverrides;
-   private final List<FlatLayerInfo> layersInfo = Lists.newArrayList();
+   private final List<FlatLayerInfo> layersInfo = new ArrayList<>();
    private final Holder<Biome> biome;
-   private final List<BlockState> layers;
+   private final List<@Nullable BlockState> layers;
    private boolean voidGen;
    private boolean decoration;
    private boolean addLakes;
@@ -102,7 +102,7 @@ public class FlatLevelGeneratorSettings {
    ) {
       this.structureOverrides = structureOverrides;
       this.biome = biome;
-      this.layers = Lists.newArrayList();
+      this.layers = new ArrayList<>();
       this.lakes = lakes;
    }
 
@@ -167,11 +167,9 @@ public class FlatLevelGeneratorSettings {
 
       for (int i = 0; i < layers.size(); i++) {
          BlockState layer = layers.get(i);
-         if (!Heightmap.Types.MOTION_BLOCKING.isOpaque().test(layer)) {
+         if (layer != null && !Heightmap.Types.MOTION_BLOCKING.isOpaque().test(layer)) {
             layers.set(i, null);
-            newGenerationSettings.addFeature(
-               GenerationStep.Decoration.TOP_LAYER_MODIFICATION, PlacementUtils.inlinePlaced(Feature.FILL_LAYER, new LayerConfiguration(i, layer))
-            );
+            newGenerationSettings.addFeature(GenerationStep.Decoration.TOP_LAYER_MODIFICATION, PlacementUtils.inlinePlaced(new FillLayerFeature(i, layer)));
          }
       }
 
@@ -190,7 +188,7 @@ public class FlatLevelGeneratorSettings {
       return this.layersInfo;
    }
 
-   public List<BlockState> getLayers() {
+   public List<@Nullable BlockState> getLayers() {
       return this.layers;
    }
 

@@ -18,7 +18,10 @@ public class ClientWaypointManager implements TrackedWaypointManager {
    }
 
    public void updateWaypoint(final TrackedWaypoint waypoint) {
-      this.waypoints.get(waypoint.id()).update(waypoint);
+      TrackedWaypoint trackedWaypoint = this.waypoints.get(waypoint.id());
+      if (trackedWaypoint != null) {
+         trackedWaypoint.update(waypoint);
+      }
    }
 
    public void untrackWaypoint(final TrackedWaypoint waypoint) {

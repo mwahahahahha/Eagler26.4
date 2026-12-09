@@ -1,46 +1,91 @@
 package com.mojang.blaze3d.platform;
 
-import com.mojang.blaze3d.GLFWErrorScope;
+import com.mojang.logging.LogUtils;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import net.minecraft.util.StringDecomposer;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWErrorCallbackI;
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.sdl.SDLClipboard;
+import org.lwjgl.sdl.SDLError;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
+import org.slf4j.Logger;
 
 public class ClipboardManager {
-   public static final int FORMAT_UNAVAILABLE = 65545;
-   private final ByteBuffer clipboardScratchBuffer = BufferUtils.createByteBuffer(8192);
+   private static final Logger LOGGER = LogUtils.getLogger();
 
-   public String getClipboard(final Window window, final GLFWErrorCallbackI errorCallback) {
-      try (GLFWErrorScope ignored = new GLFWErrorScope(errorCallback)) {
-         String clipboard = GLFW.glfwGetClipboardString(window.handle());
-         return clipboard != null ? StringDecomposer.filterBrokenSurrogates(clipboard) : "";
+   public String getClipboard() {
+      String clipboard = SDLClipboard.SDL_GetClipboardText();
+      if (clipboard == null) {
+         LOGGER.error("Failed to read clipboard: {}", SDLError.SDL_GetError());
+         return "";
+      } else {
+         return StringDecomposer.filterBrokenSurrogates(clipboard);
       }
    }
 
-   private static void pushClipboard(final Window window, final ByteBuffer buffer, final byte[] data) {
-      buffer.clear();
-      buffer.put(data);
-      buffer.put((byte)0);
-      buffer.flip();
-      GLFW.glfwSetClipboardString(window.handle(), buffer);
+   public void setClipboard(final String contents) {
+      Boolean result = setClipboardOnStack(contents);
+      if (result == null) {
+         result = setClipboardInMemory(contents);
+      }
+
+      if (!result) {
+         LOGGER.error("Failed to set clipboard: {}", SDLError.SDL_GetError());
+      }
    }
 
-   public void setClipboard(final Window window, final String clipboard) {
-      byte[] encoded = clipboard.getBytes(StandardCharsets.UTF_8);
-      int encodedLength = encoded.length + 1;
-      if (encodedLength < this.clipboardScratchBuffer.capacity()) {
-         pushClipboard(window, this.clipboardScratchBuffer, encoded);
-      } else {
-         ByteBuffer buffer = MemoryUtil.memAlloc(encodedLength);
+   private static @Nullable Boolean setClipboardOnStack(final String contents) {
+      MemoryStack stack = MemoryStack.stackPush();
 
+      Boolean e;
+      label43: {
+         Object var4;
          try {
-            pushClipboard(window, buffer, encoded);
-         } finally {
-            MemoryUtil.memFree(buffer);
+            label37: {
+               ByteBuffer buffer;
+               try {
+                  buffer = stack.UTF8(contents, true);
+               } catch (OutOfMemoryError ex) {
+                  var4 = null;
+                  break label37;
+               }
+
+               e = SDLClipboard.SDL_SetClipboardText(buffer);
+               break label43;
+            }
+         } catch (Throwable var7) {
+            if (stack != null) {
+               try {
+                  stack.close();
+               } catch (Throwable var5) {
+                  var7.addSuppressed(var5);
+               }
+            }
+
+            throw var7;
          }
+
+         if (stack != null) {
+            stack.close();
+         }
+
+         return (Boolean)var4;
+      }
+
+      if (stack != null) {
+         stack.close();
+      }
+
+      return e;
+   }
+
+   private static boolean setClipboardInMemory(final String contents) {
+      ByteBuffer buffer = MemoryUtil.memUTF8(contents, true);
+
+      try {
+         return SDLClipboard.SDL_SetClipboardText(buffer);
+      } finally {
+         MemoryUtil.memFree(buffer);
       }
    }
 }

@@ -27,8 +27,8 @@ public record ThreadAllocationStat(Instant timestamp, String threadName, long to
       Map<String, List<ThreadAllocationStat>> byThread = stats.stream().collect(Collectors.groupingBy(it -> it.threadName));
       byThread.forEach((thread, threadStats) -> {
          if (threadStats.size() >= 2) {
-            ThreadAllocationStat first = (ThreadAllocationStat)threadStats.getFirst();
-            ThreadAllocationStat last = (ThreadAllocationStat)threadStats.getLast();
+            ThreadAllocationStat first = threadStats.getFirst();
+            ThreadAllocationStat last = threadStats.getLast();
             long duration = Duration.between(first.timestamp, last.timestamp).getSeconds();
             if (duration <= 0L) {
                LOGGER.warn("Thread allocation stat timestamps are not in chronological order for thread {}, skipping it", thread);

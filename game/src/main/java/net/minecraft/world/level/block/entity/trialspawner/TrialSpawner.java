@@ -12,7 +12,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.dispenser.DropItemDispenseBehavior;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -32,6 +32,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.SpawnData;
@@ -101,14 +102,14 @@ public final class TrialSpawner {
    }
 
    public void applyOminous(final ServerLevel level, final BlockPos spawnerPos) {
-      level.setBlock(spawnerPos, level.getBlockState(spawnerPos).setValue(TrialSpawnerBlock.OMINOUS, true), 3);
+      level.setBlockAndUpdate(spawnerPos, level.getBlockState(spawnerPos).setValue(TrialSpawnerBlock.OMINOUS, true));
       level.levelEvent(3020, spawnerPos, 1);
       this.isOminous = true;
       this.data.resetAfterBecomingOminous(this, level);
    }
 
    public void removeOminous(final ServerLevel level, final BlockPos spawnerPos) {
-      level.setBlock(spawnerPos, level.getBlockState(spawnerPos).setValue(TrialSpawnerBlock.OMINOUS, false), 3);
+      level.setBlockAndUpdate(spawnerPos, level.getBlockState(spawnerPos).setValue(TrialSpawnerBlock.OMINOUS, false));
       this.isOminous = false;
    }
 
@@ -243,7 +244,7 @@ public final class TrialSpawner {
 
          while (var7.hasNext()) {
             ItemStack item = (ItemStack)var7.next();
-            DefaultDispenseItemBehavior.spawnItem(level, item, 2, Direction.UP, Vec3.atBottomCenterOf(pos).relative(Direction.UP, 1.2));
+            DropItemDispenseBehavior.spawnItem(level, item, 2, Direction.UP, Vec3.atBottomCenterOf(pos).relative(Direction.UP, 1.2));
          }
 
          level.levelEvent(3014, pos, 0);
@@ -347,6 +348,12 @@ public final class TrialSpawner {
       this.setState(level, TrialSpawnerState.INACTIVE);
    }
 
+   public void overrideEntityToSpawn(final TypedEntityData<EntityType<?>> entityData, final Level level) {
+      this.data.reset();
+      this.config = this.config.overrideEntityData(entityData);
+      this.setState(level, TrialSpawnerState.INACTIVE);
+   }
+
    @Deprecated(forRemoval = true)
    @VisibleForTesting
    public void setPlayerDetector(final PlayerDetector playerDetector) {
@@ -399,6 +406,15 @@ public final class TrialSpawner {
          return new TrialSpawner.FullConfig(
             Holder.direct(this.normal.value().withSpawning(type)),
             Holder.direct(this.ominous.value().withSpawning(type)),
+            this.targetCooldownLength,
+            this.requiredPlayerRange
+         );
+      }
+
+      public TrialSpawner.FullConfig overrideEntityData(final TypedEntityData<EntityType<?>> entityData) {
+         return new TrialSpawner.FullConfig(
+            Holder.direct(this.normal.value().withSpawning(entityData)),
+            Holder.direct(this.ominous.value().withSpawning(entityData)),
             this.targetCooldownLength,
             this.requiredPlayerRange
          );

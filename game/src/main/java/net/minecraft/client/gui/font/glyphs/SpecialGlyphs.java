@@ -4,7 +4,7 @@ import com.mojang.blaze3d.font.GlyphBitmap;
 import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.font.GlyphStitcher;
 import org.jspecify.annotations.Nullable;
@@ -63,7 +63,7 @@ public enum SpecialGlyphs implements GlyphInfo {
 
          @Override
          public void upload(final int x, final int y, final GpuTexture texture) {
-            RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, SpecialGlyphs.this.image, 0, 0, x, y);
+            SpecialGlyphs.this.image.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), texture, 0, 0, x, y);
          }
 
          @Override

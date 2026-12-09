@@ -1,5 +1,6 @@
 package net.minecraft.server.packs;
 
+import com.google.common.base.Joiner;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -19,14 +21,15 @@ import net.minecraft.SharedConstants;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.FileUtil;
-import net.minecraft.util.Util;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
-public class PathPackResources extends AbstractPackResources {
+public class PathPackResources extends AbstractPackMetadataResources implements PackResources {
    private static final Logger LOGGER = LogUtils.getLogger();
+   private static final Joiner PATH_JOINER = Joiner.on("/");
    private final Path root;
 
    public PathPackResources(final PackLocationInfo location, final Path root) {
@@ -65,23 +68,7 @@ public class PathPackResources extends AbstractPackResources {
    @Override
    public @Nullable IoSupplier<InputStream> getResource(final PackType type, final Identifier location) {
       Path topDir = this.topPackDir(type);
-      IoSupplier<InputStream> resource = getResource(topDir, location);
-      if (resource != null) {
-         return resource;
-      }
-      Identifier alias = legacyOptifineAlias(location);
-      return alias == null ? null : getResource(topDir, alias);
-   }
-
-   private static @Nullable Identifier legacyOptifineAlias(final Identifier location) {
-      String path = location.getPath();
-      if (path.startsWith("optifine/")) {
-         return Identifier.tryBuild(location.getNamespace(), "mcpatcher/" + path.substring("optifine/".length()));
-      }
-      if (path.startsWith("mcpatcher/")) {
-         return Identifier.tryBuild(location.getNamespace(), "optifine/" + path.substring("mcpatcher/".length()));
-      }
-      return null;
+      return getResource(topDir, location);
    }
 
    public static @Nullable IoSupplier<InputStream> getResource(final Path topDir, final Identifier location) {
@@ -102,36 +89,7 @@ public class PathPackResources extends AbstractPackResources {
    @Override
    public void listResources(final PackType type, final String namespace, final String directory, final PackResources.ResourceOutput output) {
       Path topDir = this.topPackDir(type);
-      Set<Identifier> directResources = new HashSet<>();
-      listResources(topDir, namespace, directory, (location, supplier) -> {
-         directResources.add(location);
-         output.accept(location, supplier);
-      });
-      String aliasDirectory = null;
-      String sourcePrefix = null;
-      String targetPrefix = null;
-      if (directory.equals("optifine") || directory.startsWith("optifine/")) {
-         aliasDirectory = "mcpatcher" + directory.substring("optifine".length());
-         sourcePrefix = "mcpatcher/";
-         targetPrefix = "optifine/";
-      } else if (directory.equals("mcpatcher") || directory.startsWith("mcpatcher/")) {
-         aliasDirectory = "optifine" + directory.substring("mcpatcher".length());
-         sourcePrefix = "optifine/";
-         targetPrefix = "mcpatcher/";
-      }
-      if (aliasDirectory != null) {
-         final String from = sourcePrefix;
-         final String to = targetPrefix;
-         listResources(topDir, namespace, aliasDirectory, (location, supplier) -> {
-            String path = location.getPath();
-            if (path.startsWith(from)) {
-               Identifier alias = Identifier.tryBuild(location.getNamespace(), to + path.substring(from.length()));
-               if (alias != null && !directResources.contains(alias)) {
-                  output.accept(alias, supplier);
-               }
-            }
-         });
-      }
+      listResources(topDir, namespace, directory, output);
    }
 
    public static void listResources(final Path topPath, final String namespace, final String directory, final PackResources.ResourceOutput output) {
@@ -144,20 +102,12 @@ public class PathPackResources extends AbstractPackResources {
    public static void listPath(final String namespace, final Path topDir, final List<String> decomposedPrefixPath, final PackResources.ResourceOutput output) {
       Path targetPath = FileUtil.resolvePath(topDir, decomposedPrefixPath);
 
-      // TeaVM 0.13.1's Files.find() returns a null stream for a non-matching
-      // directory/leaf and then feeds it to Stream.concat(), which crashes a
-      // browser resource reload in GenericConcatStream. Walking and filtering
-      // is equivalent here and retains the desktop path semantics.
-      try (Stream<Path> files = Files.walk(targetPath).filter(PathPackResources::isRegularFile)) {
+      try (Stream<Path> files = Files.find(targetPath, Integer.MAX_VALUE, PathPackResources::isRegularFile)) {
          files.forEach(file -> {
-            // TeaVM's default Path iterator can expose a null component for a
-            // relative VFS path, which makes Guava Joiner throw during a browser
-            // resource reload. Path.toString() already carries the complete
-            // relative path; only normalize the desktop separator here.
-            String resourcePath = topDir.relativize(file).toString().replace('\\', '/');
+            String resourcePath = PATH_JOINER.join(topDir.relativize(file));
             Identifier identifier = Identifier.tryBuild(namespace, resourcePath);
             if (identifier == null) {
-               Util.logAndPauseIfInIde(String.format(Locale.ROOT, "Invalid path in pack: %s:%s, ignoring", namespace, resourcePath));
+               DevUtil.logAndPauseIfInIde(String.format(Locale.ROOT, "Invalid path in pack: %s:%s, ignoring", namespace, resourcePath));
             } else {
                output.accept(identifier, IoSupplier.create(file));
             }
@@ -168,10 +118,10 @@ public class PathPackResources extends AbstractPackResources {
       }
    }
 
-   private static boolean isRegularFile(final Path file) {
-      return !SharedConstants.IS_RUNNING_IN_IDE
-         ? Files.isRegularFile(file)
-         : Files.isRegularFile(file) && !StringUtils.equalsIgnoreCase(file.getFileName().toString(), ".ds_store");
+   private static boolean isRegularFile(final Path file, final BasicFileAttributes attributes) {
+      return !DevUtil.IS_RUNNING_IN_IDE
+         ? attributes.isRegularFile()
+         : attributes.isRegularFile() && !StringUtils.equalsIgnoreCase(file.getFileName().toString(), ".ds_store");
    }
 
    @Override
@@ -215,17 +165,21 @@ public class PathPackResources extends AbstractPackResources {
          this.content = content;
       }
 
-      @Override
-      public PackResources openPrimary(final PackLocationInfo location) {
+      private PathPackResources openPrimaryResources(final PackLocationInfo location) {
          return new PathPackResources(location, this.content);
       }
 
       @Override
-      public PackResources openFull(final PackLocationInfo location, final Pack.Metadata metadata) {
-         PackResources primary = this.openPrimary(location);
+      public PackMetadataResources openMetadata(final PackLocationInfo location) {
+         return this.openPrimaryResources(location);
+      }
+
+      @Override
+      public Stream<PackResources> openResources(final PackLocationInfo location, final Pack.Metadata metadata) {
+         PackResources primary = this.openPrimaryResources(location);
          List<String> overlays = metadata.overlays();
          if (overlays.isEmpty()) {
-            return primary;
+            return Stream.of(primary);
          }
 
          List<PackResources> overlayResources = new ArrayList<>(overlays.size());
@@ -235,7 +189,7 @@ public class PathPackResources extends AbstractPackResources {
             overlayResources.add(new PathPackResources(location, overlayRoot));
          }
 
-         return new CompositePackResources(primary, overlayResources);
+         return Stream.of(new OverlayedPackResources(primary, overlayResources));
       }
    }
 }

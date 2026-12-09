@@ -37,7 +37,7 @@ public class FeatureCountTracker {
       }
    }
 
-   public static void featurePlaced(final ServerLevel level, final ConfiguredFeature<?, ?> feature, final Optional<PlacedFeature> topFeature) {
+   public static void featurePlaced(final ServerLevel level, final Feature feature, final Optional<PlacedFeature> topFeature) {
       try {
          ((FeatureCountTracker.LevelData)data.get(level))
             .featureData()
@@ -66,13 +66,12 @@ public class FeatureCountTracker {
                featureCounts.featureData()
                   .forEach(
                      (data, count) -> LOGGER.debug(
-                        "{} {} {} {} {} {}",
+                        "{} {} {} {} {}",
                         new Object[]{
                            prefix,
                            String.format(Locale.ROOT, "%10d", count),
                            String.format(Locale.ROOT, "%10f", (double)count / chunks),
                            data.topFeature().flatMap(featureRegistry::getResourceKey).map(ResourceKey::identifier),
-                           data.feature().feature(),
                            data.feature()
                         }
                      )
@@ -81,7 +80,7 @@ public class FeatureCountTracker {
          );
    }
 
-   private record FeatureData(ConfiguredFeature<?, ?> feature, Optional<PlacedFeature> topFeature) {
+   private record FeatureData(Feature feature, Optional<PlacedFeature> topFeature) {
    }
 
    private record LevelData(Object2IntMap<FeatureCountTracker.FeatureData> featureData, MutableInt chunksWithFeatures) {

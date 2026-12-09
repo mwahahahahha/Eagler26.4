@@ -7,13 +7,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.PotionTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCandleBlock;
 import net.minecraft.world.level.block.CampfireBlock;
@@ -55,12 +55,12 @@ public abstract class AbstractThrownPotion extends ThrowableItemProjectile {
          BlockPos blockHitPos = hitResult.getBlockPos();
          BlockPos blockEffectPos = blockHitPos.relative(hitDirection);
          PotionContents potion = potionItemStack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
-         if (potion.is(Potions.WATER)) {
-            this.dowseFire(blockEffectPos);
-            this.dowseFire(blockEffectPos.relative(hitDirection.getOpposite()));
+         if (potion.is(PotionTags.DOUSES_FIRE)) {
+            this.douseFire(blockEffectPos);
+            this.douseFire(blockEffectPos.relative(hitDirection.getOpposite()));
 
             for (Direction direction : Direction.Plane.HORIZONTAL) {
-               this.dowseFire(blockEffectPos.relative(direction));
+               this.douseFire(blockEffectPos.relative(direction));
             }
          }
       }
@@ -72,42 +72,56 @@ public abstract class AbstractThrownPotion extends ThrowableItemProjectile {
       if (this.level() instanceof ServerLevel level) {
          ItemStack potionItemStack = this.getItem();
          PotionContents potion = potionItemStack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
-         if (potion.is(Potions.WATER)) {
-            this.onHitAsWater(level);
-         } else if (potion.hasEffects()) {
+         this.affectEntitiesAround(level, potion);
+         if (potion.hasEffects()) {
             this.onHitAsPotion(level, potionItemStack, hitResult);
          }
 
-         int type = potion.potion().isPresent() && potion.potion().get().value().hasInstantEffects() ? 2007 : 2002;
-         level.levelEvent(type, this.blockPosition(), potion.getColor());
+         if (potion.potion().isPresent() && potion.potion().get().value().hasInstantEffects()) {
+            level.levelEvent(2007, this.blockPosition(), potion.getColor());
+            if (!this.isSilent()) {
+               level.levelEvent(1054, this.blockPosition(), 0);
+            }
+         } else {
+            level.levelEvent(2002, this.blockPosition(), potion.getColor());
+            if (!this.isSilent()) {
+               level.levelEvent(1053, this.blockPosition(), 0);
+            }
+         }
+
          this.discard();
       }
    }
 
-   private void onHitAsWater(final ServerLevel level) {
+   private void affectEntitiesAround(final ServerLevel level, final PotionContents potion) {
+      boolean hurtsWaterSensitiveEntities = potion.is(PotionTags.HURTS_WATER_SENSITIVE_ENTITIES);
+      boolean extinguishesEntities = potion.is(PotionTags.EXTINGUISHES_ENTITIES);
       AABB aabb = this.getBoundingBox().inflate(4.0, 2.0, 4.0);
+      if (hurtsWaterSensitiveEntities || extinguishesEntities) {
+         for (LivingEntity entity : this.level().getEntitiesOfClass(LivingEntity.class, aabb, WATER_SENSITIVE_OR_ON_FIRE)) {
+            double dist = this.distanceToSqr(entity);
+            if (dist < 16.0) {
+               if (hurtsWaterSensitiveEntities && entity.isSensitiveToWater()) {
+                  entity.hurtServer(level, this.damageSources().indirectMagic(this, this.getOwner()), 1.0F);
+               }
 
-      for (LivingEntity entity : this.level().getEntitiesOfClass(LivingEntity.class, aabb, WATER_SENSITIVE_OR_ON_FIRE)) {
-         double dist = this.distanceToSqr(entity);
-         if (dist < 16.0) {
-            if (entity.isSensitiveToWater()) {
-               entity.hurtServer(level, this.damageSources().indirectMagic(this, this.getOwner()), 1.0F);
-            }
-
-            if (entity.isOnFire() && entity.isAlive()) {
-               entity.extinguishFire();
+               if (extinguishesEntities && entity.isOnFire() && entity.isAlive()) {
+                  entity.extinguishFire();
+               }
             }
          }
       }
 
-      for (Axolotl axolotl : this.level().getEntitiesOfClass(Axolotl.class, aabb)) {
-         axolotl.rehydrate();
+      if (potion.is(PotionTags.REHYDRATES_AXOLOTLS)) {
+         for (Axolotl axolotl : this.level().getEntitiesOfClass(Axolotl.class, aabb)) {
+            axolotl.rehydrate();
+         }
       }
    }
 
    protected abstract void onHitAsPotion(ServerLevel level, ItemStack potionItem, HitResult hitResult);
 
-   private void dowseFire(final BlockPos pos) {
+   private void douseFire(final BlockPos pos) {
       BlockState blockState = this.level().getBlockState(pos);
       if (blockState.is(BlockTags.FIRE)) {
          this.level().destroyBlock(pos, false, this);
@@ -115,7 +129,7 @@ public abstract class AbstractThrownPotion extends ThrowableItemProjectile {
          AbstractCandleBlock.extinguish(null, blockState, this.level(), pos);
       } else if (CampfireBlock.isLitCampfire(blockState)) {
          this.level().levelEvent(null, 1009, pos, 0);
-         CampfireBlock.dowse(this.getOwner(), this.level(), pos, blockState);
+         CampfireBlock.douse(this.getOwner(), this.level(), pos, blockState);
          this.level().setBlockAndUpdate(pos, blockState.setValue(CampfireBlock.LIT, false));
       }
    }

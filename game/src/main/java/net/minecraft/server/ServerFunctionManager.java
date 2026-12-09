@@ -1,10 +1,10 @@
 package net.minecraft.server;
 
 import com.google.common.collect.ImmutableList;
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.logging.LogUtils;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.commands.CommandResultCallback;
 import net.minecraft.commands.CommandSourceStack;
@@ -34,15 +34,11 @@ public class ServerFunctionManager {
       this.postReload(library);
    }
 
-   public CommandDispatcher<CommandSourceStack> getDispatcher() {
-      return this.server.getCommands().getDispatcher();
-   }
-
    public void tick() {
       if (this.server.tickRateManager().runsNormally()) {
          if (this.postReload) {
             this.postReload = false;
-            Collection<CommandFunction<CommandSourceStack>> functions = this.library.getTag(LOAD_FUNCTION_TAG);
+            Collection<CommandFunction<CommandSourceStack>> functions = this.library.getTag(LOAD_FUNCTION_TAG).orElse(List.of());
             this.executeTagFunctions(functions, LOAD_FUNCTION_TAG);
          }
 
@@ -54,20 +50,20 @@ public class ServerFunctionManager {
       Profiler.get().push(loadFunctionTag::toString);
 
       for (CommandFunction<CommandSourceStack> function : functions) {
-         this.execute(function, this.getGameLoopSender());
+         execute(function, this.getGameLoopSender());
       }
 
       Profiler.get().pop();
    }
 
-   public void execute(final CommandFunction<CommandSourceStack> functionIn, final CommandSourceStack sender) {
+   public static void execute(final CommandFunction<CommandSourceStack> functionIn, final CommandSourceStack sender) {
       ProfilerFiller profiler = Profiler.get();
       profiler.push(() -> "function " + functionIn.id());
 
       try {
-         InstantiatedFunction<CommandSourceStack> function = functionIn.instantiate(null, this.getDispatcher());
+         InstantiatedFunction<CommandSourceStack> function = functionIn.instantiate(null);
          Commands.executeCommandInContext(sender, context -> ExecutionContext.queueInitialFunctionCall(context, function, sender, CommandResultCallback.EMPTY));
-      } catch (FunctionInstantiationException var9) {
+      } catch (FunctionInstantiationException var8) {
       } catch (Exception e) {
          LOGGER.warn("Failed to execute function {}", functionIn.id(), e);
       } finally {
@@ -81,19 +77,21 @@ public class ServerFunctionManager {
    }
 
    private void postReload(final ServerFunctionLibrary library) {
-      this.ticking = List.copyOf(library.getTag(TICK_FUNCTION_TAG));
+      this.ticking = library.getTag(TICK_FUNCTION_TAG).map(List::copyOf).orElse(List.of());
       this.postReload = true;
    }
 
    public CommandSourceStack getGameLoopSender() {
-      return this.server.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER).withSuppressedOutput();
+      return Objects.requireNonNull(this.server.createCommandSourceStack(), "server not started")
+         .withPermission(LevelBasedPermissionSet.GAMEMASTER)
+         .withSuppressedOutput();
    }
 
    public Optional<CommandFunction<CommandSourceStack>> get(final Identifier id) {
       return this.library.getFunction(id);
    }
 
-   public List<CommandFunction<CommandSourceStack>> getTag(final Identifier id) {
+   public Optional<List<CommandFunction<CommandSourceStack>>> getTag(final Identifier id) {
       return this.library.getTag(id);
    }
 

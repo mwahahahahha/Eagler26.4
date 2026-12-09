@@ -1,10 +1,11 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.FellFromLocation;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -24,7 +25,6 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class ScaffoldingBlock extends Block implements SimpleWaterloggedBlock {
-   public static final MapCodec<ScaffoldingBlock> CODEC = simpleCodec(ScaffoldingBlock::new);
    private static final int TICK_DELAY = 1;
    private static final VoxelShape SHAPE_STABLE = Shapes.or(
       Block.column(16.0, 14.0, 16.0), Shapes.rotateHorizontal(Block.box(0.0, 0.0, 0.0, 2.0, 16.0, 2.0)).values().stream().reduce(Shapes.empty(), Shapes::or)
@@ -38,11 +38,6 @@ public class ScaffoldingBlock extends Block implements SimpleWaterloggedBlock {
    public static final IntegerProperty DISTANCE = BlockStateProperties.STABILITY_DISTANCE;
    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
    public static final BooleanProperty BOTTOM = BlockStateProperties.BOTTOM;
-
-   @Override
-   public MapCodec<ScaffoldingBlock> codec() {
-      return CODEC;
-   }
 
    protected ScaffoldingBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -79,7 +74,7 @@ public class ScaffoldingBlock extends Block implements SimpleWaterloggedBlock {
       Level level = context.getLevel();
       int distance = getDistance(level, pos);
       return this.defaultBlockState()
-         .setValue(WATERLOGGED, level.getFluidState(pos).is(Fluids.WATER))
+         .setValue(WATERLOGGED, level.getFluidState(pos).isSourceOfType(Fluids.WATER))
          .setValue(DISTANCE, distance)
          .setValue(BOTTOM, this.isBottom(level, pos, distance));
    }
@@ -124,7 +119,7 @@ public class ScaffoldingBlock extends Block implements SimpleWaterloggedBlock {
             level.destroyBlock(pos, true);
          }
       } else if (state != newState) {
-         level.setBlock(pos, newState, 3);
+         level.setBlockAndUpdate(pos, newState);
       }
    }
 
@@ -148,7 +143,12 @@ public class ScaffoldingBlock extends Block implements SimpleWaterloggedBlock {
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
+   }
+
+   @Override
+   protected FellFromLocation getFellFromLocation(final BlockState state, final Level level, final BlockPos pos, final LivingEntity mob) {
+      return FellFromLocation.SCAFFOLDING;
    }
 
    private boolean isBottom(final BlockGetter level, final BlockPos pos, final int distance) {

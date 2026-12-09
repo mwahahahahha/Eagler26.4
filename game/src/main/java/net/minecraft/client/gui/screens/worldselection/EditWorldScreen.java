@@ -1,5 +1,6 @@
 package net.minecraft.client.gui.screens.worldselection;
 
+import com.mojang.blaze3d.Blaze3D;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import java.io.IOException;
@@ -76,31 +77,17 @@ public class EditWorldScreen extends Screen {
       bottomButtonRow.addChild(Button.builder(CommonComponents.GUI_CANCEL, button -> this.onClose()).width(98).build());
       this.nameEdit.setResponder(newName -> renameButton.active = !StringUtil.isBlank(newName));
       this.layout.addChild(Button.builder(RESET_ICON_BUTTON, button -> {
-         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-            // Eagler: the icon is a VFS blob in hosted mode
-            net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.deleteWorldIcon(levelAccess.getLevelId());
-            button.active = false;
-            return;
-         }
-
          levelAccess.getIconFile().ifPresent(p -> FileUtils.deleteQuietly(p.toFile()));
          button.active = false;
-      }).width(200).build()).active = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
-         ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.hasWorldIcon(levelAccess.getLevelId())
-         : levelAccess.getIconFile().filter(x$0 -> Files.isRegularFile(x$0)).isPresent();
-      Button folderButton = this.layout
-         .addChild(Button.builder(FOLDER_BUTTON, button -> Util.getPlatform().openPath(levelAccess.getLevelPath(LevelResource.ROOT))).width(200).build());
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: hosted worlds have no real folder to open
-         folderButton.active = false;
-      }
+      }).width(200).build()).active = levelAccess.getIconFile().filter(x$0 -> Files.isRegularFile(x$0)).isPresent();
+      this.layout.addChild(Button.builder(FOLDER_BUTTON, button -> Blaze3D.openPath(levelAccess.getLevelPath(LevelResource.ROOT))).width(200).build());
       this.layout
          .addChild(
             Button.builder(BACKUP_BUTTON, button -> makeBackupAndShowToast(levelAccess).thenAcceptAsync(success -> this.callback.accept(!success), minecraft))
                .width(200)
                .build()
          );
-      Button backupFolderButton = this.layout.addChild(Button.builder(BACKUP_FOLDER_BUTTON, button -> {
+      this.layout.addChild(Button.builder(BACKUP_FOLDER_BUTTON, button -> {
          LevelStorageSource levelSource = minecraft.getLevelSource();
          Path path = levelSource.getBackupPath();
 
@@ -110,13 +97,9 @@ public class EditWorldScreen extends Screen {
             throw new RuntimeException(e);
          }
 
-         Util.getPlatform().openPath(path);
+         Blaze3D.openPath(path);
       }).width(200).build());
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: hosted backups are EPK downloads (downloads/), not the backups dir
-         backupFolderButton.active = false;
-      }
-      Button optimizeButton = this.layout
+      this.layout
          .addChild(
             Button.builder(
                   OPTIMIZE_BUTTON,
@@ -140,10 +123,6 @@ public class EditWorldScreen extends Screen {
                .width(200)
                .build()
          );
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: OptimizeWorldScreen (WorldUpgrader) walks real region paths — off hosted
-         optimizeButton.active = false;
-      }
       this.layout.addChild(new SpacerElement(200, 20));
       this.layout.addChild(bottomButtonRow);
       this.layout.visitWidgets(x$0 -> this.addRenderableWidget(x$0));
@@ -198,12 +177,6 @@ public class EditWorldScreen extends Screen {
 
    public static CompletableFuture<Boolean> makeBackupAndShowToast(final LevelStorageSource.LevelStorageAccess access) {
       Minecraft minecraft = Minecraft.getInstance();
-      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
-         // Eagler: VFS worlds back up as an EPK download instead of a zip in backups/
-         // (LevelStorageAccess.makeWorldBackup stays a warn+0 stub, this path bypasses it)
-         return eaglerMakeEpkBackupAndShowToast(minecraft, access);
-      }
-
       minecraft.setScreenAndShow(
          GenericWaitingScreen.createWaitingWithoutButton(
             Component.translatable("selectWorld.waitingForBackup.title"),
@@ -229,48 +202,9 @@ public class EditWorldScreen extends Screen {
       }, minecraft);
    }
 
-   // Eagler: hosted backup path — pack worlds/<id>/ into an EPK on a background
-   // thread behind the local progress screen, then hand it to the platform
-   // download sink (desktop saves to downloads/)
-   private static CompletableFuture<Boolean> eaglerMakeEpkBackupAndShowToast(
-      final Minecraft minecraft, final LevelStorageSource.LevelStorageAccess access
-   ) {
-      net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerLocalProgressScreen progressScreen =
-         new net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerLocalProgressScreen(
-            Component.translatableWithFallback("singleplayer.busy.exporting.1", "Exporting world as EPK"));
-      minecraft.setScreenAndShow(progressScreen);
-      CompletableFuture<Boolean> future = new CompletableFuture<>();
-      String levelId = access.getLevelId();
-      String owner = net.lax1dude.eaglercraft.v1_8.sp.server.export.WorldConverterEPK26.getExportOwner();
-      Thread exportThread = new Thread(() -> {
-         try {
-            byte[] epkBytes = net.lax1dude.eaglercraft.v1_8.sp.server.export.WorldConverterEPK26
-               .exportWorld(levelId, owner, progressScreen);
-            net.lax1dude.eaglercraft.v1_8.EagRuntime.downloadFileWithName(levelId + ".epk", epkBytes);
-            minecraft.execute(() -> {
-               Component title = Component.translatable("selectWorld.edit.backupCreated", levelId);
-               Component message = Component.translatable("selectWorld.edit.backupSize", Mth.ceil(epkBytes.length / 1048576.0));
-               minecraft.gui.toastManager().addToast(new SystemToast(SystemToast.SystemToastId.WORLD_BACKUP, title, message));
-               future.complete(true);
-            });
-         } catch (Throwable e) {
-            LOGGER.error("Failed to export world {} as EPK", levelId, e);
-            minecraft.execute(() -> {
-               Component title = Component.translatable("selectWorld.edit.backupFailed");
-               Component message = Component.literal(e.getMessage() == null ? e.toString() : e.getMessage());
-               minecraft.gui.toastManager().addToast(new SystemToast(SystemToast.SystemToastId.WORLD_BACKUP, title, message));
-               future.complete(false);
-            });
-         }
-      }, "EaglerWorldExport");
-      exportThread.setDaemon(true);
-      exportThread.start();
-      return future;
-   }
-
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       graphics.centeredText(this.font, this.title, this.width / 2, 15, -1);
    }
 }

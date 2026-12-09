@@ -22,7 +22,7 @@ public class TpsDebugChart extends AbstractDebugChart {
    @Override
    protected void extractAdditionalLinesAndLabels(final GuiGraphicsExtractor graphics, final int left, final int width, final int bottom) {
       float tps = (float)TimeUtil.MILLISECONDS_PER_SECOND / this.msptSupplier.get();
-      this.extractStringWithShade(graphics, String.format(Locale.ROOT, "%.1f TPS", tps), left + 1, bottom - 60 + 1);
+      this.extractStringWithShade(graphics, String.format(Locale.ROOT, "%.1f tps", tps), left + 1, bottom - 60 + 1);
    }
 
    @Override

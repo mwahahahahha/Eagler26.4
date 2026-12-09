@@ -9,7 +9,7 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
-import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.RepeaterBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TripWireBlock;
@@ -203,8 +203,8 @@ public class JungleTemplePiece extends ScatteredFeaturePiece {
          );
          BlockState redstoneWireNS = Blocks.REDSTONE_WIRE
             .defaultBlockState()
-            .setValue(RedStoneWireBlock.NORTH, RedstoneSide.SIDE)
-            .setValue(RedStoneWireBlock.SOUTH, RedstoneSide.SIDE);
+            .setValue(RedstoneWireBlock.NORTH, RedstoneSide.SIDE)
+            .setValue(RedstoneWireBlock.SOUTH, RedstoneSide.SIDE);
          this.placeBlock(level, redstoneWireNS, 5, -3, 7, chunkBB);
          this.placeBlock(level, redstoneWireNS, 5, -3, 6, chunkBB);
          this.placeBlock(level, redstoneWireNS, 5, -3, 5, chunkBB);
@@ -213,7 +213,7 @@ public class JungleTemplePiece extends ScatteredFeaturePiece {
          this.placeBlock(level, redstoneWireNS, 5, -3, 2, chunkBB);
          this.placeBlock(
             level,
-            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.NORTH, RedstoneSide.SIDE).setValue(RedStoneWireBlock.WEST, RedstoneSide.SIDE),
+            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedstoneWireBlock.NORTH, RedstoneSide.SIDE).setValue(RedstoneWireBlock.WEST, RedstoneSide.SIDE),
             5,
             -3,
             1,
@@ -221,7 +221,7 @@ public class JungleTemplePiece extends ScatteredFeaturePiece {
          );
          this.placeBlock(
             level,
-            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.EAST, RedstoneSide.SIDE).setValue(RedStoneWireBlock.WEST, RedstoneSide.SIDE),
+            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedstoneWireBlock.EAST, RedstoneSide.SIDE).setValue(RedstoneWireBlock.WEST, RedstoneSide.SIDE),
             4,
             -3,
             1,
@@ -275,7 +275,7 @@ public class JungleTemplePiece extends ScatteredFeaturePiece {
          );
          this.placeBlock(
             level,
-            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.EAST, RedstoneSide.SIDE).setValue(RedStoneWireBlock.WEST, RedstoneSide.SIDE),
+            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedstoneWireBlock.EAST, RedstoneSide.SIDE).setValue(RedstoneWireBlock.WEST, RedstoneSide.SIDE),
             8,
             -3,
             6,
@@ -283,7 +283,7 @@ public class JungleTemplePiece extends ScatteredFeaturePiece {
          );
          this.placeBlock(
             level,
-            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.WEST, RedstoneSide.SIDE).setValue(RedStoneWireBlock.SOUTH, RedstoneSide.SIDE),
+            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedstoneWireBlock.WEST, RedstoneSide.SIDE).setValue(RedstoneWireBlock.SOUTH, RedstoneSide.SIDE),
             9,
             -3,
             6,
@@ -291,7 +291,7 @@ public class JungleTemplePiece extends ScatteredFeaturePiece {
          );
          this.placeBlock(
             level,
-            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.NORTH, RedstoneSide.SIDE).setValue(RedStoneWireBlock.SOUTH, RedstoneSide.UP),
+            Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedstoneWireBlock.NORTH, RedstoneSide.SIDE).setValue(RedstoneWireBlock.SOUTH, RedstoneSide.UP),
             9,
             -3,
             5,
@@ -336,10 +336,10 @@ public class JungleTemplePiece extends ScatteredFeaturePiece {
             level,
             Blocks.REDSTONE_WIRE
                .defaultBlockState()
-               .setValue(RedStoneWireBlock.NORTH, RedstoneSide.SIDE)
-               .setValue(RedStoneWireBlock.SOUTH, RedstoneSide.SIDE)
-               .setValue(RedStoneWireBlock.EAST, RedstoneSide.SIDE)
-               .setValue(RedStoneWireBlock.WEST, RedstoneSide.SIDE),
+               .setValue(RedstoneWireBlock.NORTH, RedstoneSide.SIDE)
+               .setValue(RedstoneWireBlock.SOUTH, RedstoneSide.SIDE)
+               .setValue(RedstoneWireBlock.EAST, RedstoneSide.SIDE)
+               .setValue(RedstoneWireBlock.WEST, RedstoneSide.SIDE),
             10,
             -1,
             9,

@@ -1,20 +1,12 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 
 public class StainedGlassBlock extends TransparentBlock implements BeaconBeamBlock {
-   public static final MapCodec<StainedGlassBlock> CODEC = RecordCodecBuilder.mapCodec(
-      i -> i.group(DyeColor.CODEC.fieldOf("color").forGetter(StainedGlassBlock::getColor), propertiesCodec()).apply(i, StainedGlassBlock::new)
-   );
+   private static final ColorCollection<Integer> BEAM_DYE_COLORS = CommonColors.TEXTURE_TINT_COLORS;
    private final DyeColor color;
-
-   @Override
-   public MapCodec<StainedGlassBlock> codec() {
-      return CODEC;
-   }
 
    public StainedGlassBlock(final DyeColor color, final BlockBehaviour.Properties properties) {
       super(properties);
@@ -22,7 +14,7 @@ public class StainedGlassBlock extends TransparentBlock implements BeaconBeamBlo
    }
 
    @Override
-   public DyeColor getColor() {
-      return this.color;
+   public int getColor() {
+      return BEAM_DYE_COLORS.pick(this.color);
    }
 }

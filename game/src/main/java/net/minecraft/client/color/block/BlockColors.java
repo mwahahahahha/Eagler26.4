@@ -67,7 +67,7 @@ public class BlockColors {
       }
 
       if (sources.size() == 1) {
-         return ((BlockTintSource)sources.getFirst()).relevantProperties();
+         return sources.getFirst().relevantProperties();
       }
 
       Set<Property<?>> result = new HashSet<>();

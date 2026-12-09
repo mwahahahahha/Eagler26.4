@@ -11,7 +11,6 @@ import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackLocationInfo;
-import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackSelectionConfig;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.VanillaPackResources;
@@ -22,6 +21,7 @@ import net.minecraft.server.packs.repository.KnownPack;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.ResourceMetadata;
+import net.minecraft.util.DevUtil;
 import net.minecraft.world.level.validation.DirectoryValidator;
 import org.jspecify.annotations.Nullable;
 
@@ -52,7 +52,7 @@ public class ClientPackSource extends BuiltInPackSource {
    }
 
    private @Nullable Path findExplodedAssetPacks(final Path externalAssetSource) {
-      if (SharedConstants.IS_RUNNING_IN_IDE && externalAssetSource.getFileSystem() == FileSystems.getDefault()) {
+      if (DevUtil.IS_RUNNING_IN_IDE && externalAssetSource.getFileSystem() == FileSystems.getDefault()) {
          Path devAssetDir = externalAssetSource.getParent().resolve("resourcepacks");
          if (Files.isDirectory(devAssetDir)) {
             return devAssetDir;
@@ -83,6 +83,7 @@ public class ClientPackSource extends BuiltInPackSource {
       return builder
          .applyDevelopmentConfig()
          .pushJarResources()
+         .pushLayer()
          .pushAssetPath(PackType.CLIENT_RESOURCES, externalAssetRoot)
          .build(VANILLA_PACK_INFO);
    }
@@ -94,8 +95,8 @@ public class ClientPackSource extends BuiltInPackSource {
    }
 
    @Override
-   protected @Nullable Pack createVanillaPack(final PackResources resources) {
-      return Pack.readMetaAndCreate(VANILLA_PACK_INFO, fixedResources(resources), PackType.CLIENT_RESOURCES, VANILLA_SELECTION_CONFIG);
+   protected @Nullable Pack createVanillaPack(final Pack.ResourcesSupplier resources) {
+      return Pack.readMetaAndCreate(VANILLA_PACK_INFO, resources, PackType.CLIENT_RESOURCES, VANILLA_SELECTION_CONFIG);
    }
 
    @Override

@@ -55,10 +55,10 @@ public class EndCrystal extends Entity {
       this.time++;
       this.applyEffectsFromBlocks();
       this.handlePortal();
-      if (this.level() instanceof ServerLevel) {
+      if (this.level() instanceof ServerLevel serverLevel) {
          BlockPos pos = this.blockPosition();
-         if (((ServerLevel)this.level()).getDragonFight() != null && this.level().getBlockState(pos).isAir()) {
-            this.level().setBlockAndUpdate(pos, BaseFireBlock.getState(this.level(), pos));
+         if (serverLevel.getDragonFight() != null && serverLevel.getBlockState(pos).isAir()) {
+            serverLevel.setBlockAndUpdate(pos, BaseFireBlock.getState(serverLevel, pos));
          }
       }
    }

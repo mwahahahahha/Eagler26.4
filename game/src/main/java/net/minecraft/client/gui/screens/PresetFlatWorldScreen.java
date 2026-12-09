@@ -1,8 +1,8 @@
 package net.minecraft.client.gui.screens;
 
 import com.google.common.base.Splitter;
-import com.google.common.collect.Lists;
 import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -10,16 +10,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -103,7 +103,7 @@ public class PresetFlatWorldScreen extends Screen {
    }
 
    private static List<FlatLayerInfo> getLayersInfoFromString(final HolderGetter<Block> blocks, final String input) {
-      List<FlatLayerInfo> result = Lists.newArrayList();
+      List<FlatLayerInfo> result = new ArrayList<>();
       String[] depths = input.split(",");
       int firstFree = 0;
 
@@ -177,7 +177,7 @@ public class PresetFlatWorldScreen extends Screen {
       this.export = new EditBox(this.font, 50, 40, this.width - 100, 20, this.shareText);
       this.export.setMaxLength(1230);
       WorldCreationContext worldCreatingContext = this.parent.parent.getUiState().getSettings();
-      RegistryAccess registryAccess = worldCreatingContext.worldgenLoadContext();
+      HolderLookup.Provider registryAccess = worldCreatingContext.worldgenLoadContext();
       FeatureFlagSet enabledFeatures = worldCreatingContext.dataConfiguration().enabledFeatures();
       HolderGetter<Biome> biomes = registryAccess.lookupOrThrow(Registries.BIOME);
       HolderGetter<StructureSet> structureSets = registryAccess.lookupOrThrow(Registries.STRUCTURE_SET);
@@ -218,12 +218,12 @@ public class PresetFlatWorldScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       graphics.centeredText(this.font, this.title, this.width / 2, 8, -1);
       graphics.text(this.font, this.shareText, 51, 30, -6250336);
       graphics.text(this.font, this.listText, 51, 68, -6250336);
-      this.export.extractRenderState(graphics, mouseX, mouseY, a);
+      this.export.extractRenderState(graphics);
    }
 
    public void updateButtonValidity(final boolean hasSelected) {
@@ -231,7 +231,7 @@ public class PresetFlatWorldScreen extends Screen {
    }
 
    private class PresetsList extends ObjectSelectionList<PresetFlatWorldScreen.PresetsList.Entry> {
-      public PresetsList(final RegistryAccess access, final FeatureFlagSet enabledFeatures) {
+      public PresetsList(final HolderGetter.Provider access, final FeatureFlagSet enabledFeatures) {
          super(PresetFlatWorldScreen.this.minecraft, PresetFlatWorldScreen.this.width, PresetFlatWorldScreen.this.height - 117, 80, 24);
 
          for (Holder<FlatLevelGeneratorPreset> preset : access.lookupOrThrow(Registries.FLAT_LEVEL_GENERATOR_PRESET)
@@ -286,15 +286,19 @@ public class PresetFlatWorldScreen extends Screen {
          }
 
          @Override
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             this.blitSlot(graphics, this.getContentX(), this.getContentY(), this.preset.displayItem().value());
             graphics.text(PresetFlatWorldScreen.this.font, this.name, this.getContentX() + 18 + 5, this.getContentY() + 6, -1);
          }
 
          @Override
          public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-            this.select();
-            return super.mouseClicked(event, doubleClick);
+            if (event.isLeftMouse()) {
+               this.select();
+               return true;
+            } else {
+               return false;
+            }
          }
 
          private void select() {
@@ -310,7 +314,7 @@ public class PresetFlatWorldScreen extends Screen {
          }
 
          private void blitSlotBg(final GuiGraphicsExtractor graphics, final int x, final int y) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, PresetFlatWorldScreen.SLOT_SPRITE, x, y, 18, 18);
+            graphics.blitSprite(GuiPipeline.TEXTURED, PresetFlatWorldScreen.SLOT_SPRITE, x, y, 18, 18);
          }
 
          @Override

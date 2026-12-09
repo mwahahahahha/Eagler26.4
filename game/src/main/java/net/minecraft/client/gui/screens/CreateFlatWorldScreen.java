@@ -5,13 +5,13 @@ import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -173,7 +173,7 @@ public class CreateFlatWorldScreen extends Screen {
          }
 
          @Override
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             graphics.text(this.font, CreateFlatWorldScreen.DetailsList.LAYER_MATERIAL_TITLE, this.getContentX(), this.getContentY(), -1);
             graphics.text(
                this.font,
@@ -200,7 +200,7 @@ public class CreateFlatWorldScreen extends Screen {
          }
 
          @Override
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             BlockState blockState = this.layerInfo.getBlockState();
             ItemStack itemStack = this.getDisplayItem(blockState);
             this.blitSlot(graphics, this.getContentX(), this.getContentY(), itemStack);
@@ -245,8 +245,12 @@ public class CreateFlatWorldScreen extends Screen {
 
          @Override
          public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-            DetailsList.this.setSelected(this);
-            return super.mouseClicked(event, doubleClick);
+            if (event.isLeftMouse()) {
+               DetailsList.this.setSelected(this);
+               return true;
+            } else {
+               return false;
+            }
          }
 
          private void blitSlot(final GuiGraphicsExtractor graphics, final int x, final int y, final ItemStack itemStack) {
@@ -257,7 +261,7 @@ public class CreateFlatWorldScreen extends Screen {
          }
 
          private void blitSlotBg(final GuiGraphicsExtractor graphics, final int x, final int y) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, CreateFlatWorldScreen.SLOT_SPRITE, x, y, 18, 18);
+            graphics.blitSprite(GuiPipeline.TEXTURED, CreateFlatWorldScreen.SLOT_SPRITE, x, y, 18, 18);
          }
       }
    }

@@ -53,8 +53,7 @@ public abstract class RenderLayer<S extends EntityRenderState, M extends EntityM
             LivingEntityRenderer.getOverlayCoords(state, 0.0F),
             color,
             null,
-            state.outlineColor,
-            null
+            state.outlineColor
          );
    }
 

@@ -26,6 +26,11 @@ public class ZeroBitStorage implements BitStorage {
    }
 
    @Override
+   public void fill(final int value) {
+      Validate.inclusiveBetween(0L, 0L, value);
+   }
+
+   @Override
    public int get(final int index) {
       Validate.inclusiveBetween(0L, this.size - 1, index);
       return 0;

@@ -1,8 +1,8 @@
 package net.minecraft.world.level.levelgen.feature.trunkplacers;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
@@ -14,7 +14,6 @@ import net.minecraft.util.valueproviders.IntProviders;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.TreeFeature;
-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
 import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacer;
 
 public class BendingTrunkPlacer extends TrunkPlacer {
@@ -49,14 +48,14 @@ public class BendingTrunkPlacer extends TrunkPlacer {
       final RandomSource random,
       final int treeHeight,
       final BlockPos origin,
-      final TreeConfiguration config
+      final TreeFeature tree
    ) {
       Direction direction = Direction.Plane.HORIZONTAL.getRandomDirection(random);
       int logHeight = treeHeight - 1;
       BlockPos.MutableBlockPos pos = origin.mutable();
       BlockPos belowPos = pos.below();
-      placeBelowTrunkBlock(level, trunkSetter, random, belowPos, config);
-      List<FoliagePlacer.FoliageAttachment> foliagePoints = Lists.newArrayList();
+      placeBelowTrunkBlock(level, trunkSetter, random, belowPos, tree);
+      List<FoliagePlacer.FoliageAttachment> foliagePoints = new ArrayList<>();
 
       for (int i = 0; i <= logHeight; i++) {
          if (i + 1 >= logHeight + random.nextInt(2)) {
@@ -64,7 +63,7 @@ public class BendingTrunkPlacer extends TrunkPlacer {
          }
 
          if (TreeFeature.validTreePos(level, pos)) {
-            this.placeLog(level, trunkSetter, random, pos, config);
+            this.placeLog(level, trunkSetter, random, pos, tree);
          }
 
          if (i >= this.minHeightForLeaves) {
@@ -78,7 +77,7 @@ public class BendingTrunkPlacer extends TrunkPlacer {
 
       for (int i = 0; i <= dirLength; i++) {
          if (TreeFeature.validTreePos(level, pos)) {
-            this.placeLog(level, trunkSetter, random, pos, config);
+            this.placeLog(level, trunkSetter, random, pos, tree);
          }
 
          foliagePoints.add(new FoliagePlacer.FoliageAttachment(pos.immutable(), 0, false));

@@ -1,41 +1,42 @@
 package net.minecraft.world.level.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.attribute.EnvironmentAttributes;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.sounds.AmbientIceBlockSoundsPlayer;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
 import org.jspecify.annotations.Nullable;
 
 public class IceBlock extends HalfTransparentBlock {
-   public static final MapCodec<IceBlock> CODEC = simpleCodec(IceBlock::new);
-
-   @Override
-   public MapCodec<? extends IceBlock> codec() {
-      return CODEC;
-   }
-
    public IceBlock(final BlockBehaviour.Properties properties) {
       super(properties);
    }
 
-   public static BlockState meltsInto() {
+   public BlockState meltsInto() {
       return Blocks.WATER.defaultBlockState();
    }
 
    @Override
+   protected boolean skipRendering(final BlockState state, final BlockState neighborState, final Direction direction) {
+      return neighborState.is(BlockTags.FACE_OCCLUDING_ICE_BLOCKS) ? true : super.skipRendering(state, neighborState, direction);
+   }
+
+   @Override
    public void playerDestroy(
-      final Level level,
-      final Player player,
+      final ServerLevel level,
+      final ServerPlayer player,
       final BlockPos pos,
       final BlockState state,
       final @Nullable BlockEntity blockEntity,
@@ -49,8 +50,8 @@ public class IceBlock extends HalfTransparentBlock {
          }
 
          BlockState belowState = level.getBlockState(pos.below());
-         if (belowState.blocksMotion() || belowState.liquid()) {
-            level.setBlockAndUpdate(pos, meltsInto());
+         if (belowState.is(BlockTags.ICE_MELTS_WHEN_DESTROYED_ABOVE) || belowState.liquid()) {
+            level.setBlockAndUpdate(pos, this.meltsInto());
          }
       }
    }
@@ -62,12 +63,18 @@ public class IceBlock extends HalfTransparentBlock {
       }
    }
 
+   @Override
+   public void animateTick(final BlockState state, final Level level, final BlockPos pos, final RandomSource random) {
+      AmbientIceBlockSoundsPlayer.playAmbientIceSounds(level, pos, random);
+   }
+
    protected void melt(final BlockState state, final Level level, final BlockPos pos) {
+      level.gameEvent(GameEvent.BLOCK_DESTROY, pos, GameEvent.Context.of(state));
       if (level.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, pos)) {
          level.removeBlock(pos, false);
       } else {
-         level.setBlockAndUpdate(pos, meltsInto());
-         level.neighborChanged(pos, meltsInto().getBlock(), null);
+         level.setBlockAndUpdate(pos, this.meltsInto());
+         level.neighborChanged(pos, this.meltsInto().getBlock(), null);
       }
    }
 }

@@ -23,7 +23,7 @@ public record MultiVariant(WeightedList<Variant> variants) {
    public BlockStateModel.Unbaked toUnbaked() {
       List<Weighted<Variant>> entries = this.variants.unwrap();
       return entries.size() == 1
-         ? new SingleVariant.Unbaked((Variant)((Weighted)entries.getFirst()).value())
+         ? new SingleVariant.Unbaked(entries.getFirst().value())
          : new WeightedVariants.Unbaked(this.variants.map(SingleVariant.Unbaked::new));
    }
 }

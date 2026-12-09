@@ -4,18 +4,20 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
+import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
 public class LavaFogEnvironment extends FogEnvironment {
-   private static final int COLOR = -6743808;
+   private static final Vector3fc COLOR = ARGB.vector3fFromRGB24(-6743808);
 
    @Override
-   public int getBaseColor(final ClientLevel level, final Camera camera, final int renderDistance, final float partialTicks) {
-      return -6743808;
+   public Vector3fc getBaseColor(final ClientLevel level, final Camera camera, final int renderDistance, final float partialTicks) {
+      return COLOR;
    }
 
    @Override

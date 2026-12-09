@@ -3,11 +3,13 @@ package net.minecraft.world.level.levelgen.feature;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
@@ -24,20 +26,24 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.level.levelgen.feature.configurations.EndSpikeConfiguration;
 import net.minecraft.world.phys.AABB;
 
-public class EndSpikeFeature extends Feature<EndSpikeConfiguration> {
-   public static final int NUMBER_OF_SPIKES = 10;
+public record EndSpikeFeature(List<EndSpikeFeature.EndSpike> spikes, boolean crystalInvulnerable, Optional<BlockPos> crystalBeamTarget) implements Feature {
+   private static final int NUMBER_OF_SPIKES = 10;
    private static final int SPIKE_DISTANCE = 42;
    private static final LoadingCache<Long, List<EndSpikeFeature.EndSpike>> SPIKE_CACHE = CacheBuilder.newBuilder()
       .expireAfterWrite(5L, TimeUnit.MINUTES)
       .build(new EndSpikeFeature.SpikeCacheLoader());
-
-   public EndSpikeFeature(final Codec<EndSpikeConfiguration> codec) {
-      super(codec);
-   }
+   public static final MapCodec<EndSpikeFeature> CODEC = RecordCodecBuilder.mapCodec(
+      i -> i.group(
+            EndSpikeFeature.EndSpike.CODEC.listOf().fieldOf("spikes").forGetter(EndSpikeFeature::spikes),
+            Codec.BOOL.optionalFieldOf("crystal_invulnerable", false).forGetter(EndSpikeFeature::crystalInvulnerable),
+            BlockPos.CODEC.optionalFieldOf("crystal_beam_target").forGetter(EndSpikeFeature::crystalBeamTarget)
+         )
+         .apply(i, EndSpikeFeature::new)
+   );
 
    public static List<EndSpikeFeature.EndSpike> getSpikesForLevel(final WorldGenLevel level) {
       RandomSource random = RandomSource.createThreadLocalInstance(level.getSeed());
@@ -46,26 +52,27 @@ public class EndSpikeFeature extends Feature<EndSpikeConfiguration> {
    }
 
    @Override
-   public boolean place(final FeaturePlaceContext<EndSpikeConfiguration> context) {
-      EndSpikeConfiguration config = context.config();
-      WorldGenLevel level = context.level();
-      RandomSource random = context.random();
-      BlockPos origin = context.origin();
-      List<EndSpikeFeature.EndSpike> spikes = config.getSpikes();
+   public MapCodec<EndSpikeFeature> codec() {
+      return CODEC;
+   }
+
+   @Override
+   public boolean place(final WorldGenLevel level, final ChunkGenerator chunkGenerator, final RandomSource random, final BlockPos origin) {
+      List<EndSpikeFeature.EndSpike> spikes = this.spikes;
       if (spikes.isEmpty()) {
          spikes = getSpikesForLevel(level);
       }
 
       for (EndSpikeFeature.EndSpike spike : spikes) {
          if (spike.isCenterWithinChunk(origin)) {
-            this.placeSpike(level, random, config, spike);
+            this.placeSpike(level, random, spike);
          }
       }
 
       return true;
    }
 
-   private void placeSpike(final ServerLevelAccessor level, final RandomSource random, final EndSpikeConfiguration config, final EndSpikeFeature.EndSpike spike) {
+   private void placeSpike(final ServerLevelAccessor level, final RandomSource random, final EndSpikeFeature.EndSpike spike) {
       int radius = spike.getRadius();
 
       for (BlockPos pos : BlockPos.betweenClosed(
@@ -109,8 +116,8 @@ public class EndSpikeFeature extends Feature<EndSpikeConfiguration> {
 
       EndCrystal endCrystal = EntityTypes.END_CRYSTAL.create(level.getLevel(), EntitySpawnReason.STRUCTURE);
       if (endCrystal != null) {
-         endCrystal.setBeamTarget(config.getCrystalBeamTarget());
-         endCrystal.setInvulnerable(config.isCrystalInvulnerable());
+         endCrystal.setBeamTarget(this.crystalBeamTarget.orElse(null));
+         endCrystal.setPermanentlyInvulnerable(this.crystalInvulnerable);
          endCrystal.snapTo(spike.getCenterX() + 0.5, spike.getHeight() + 1, spike.getCenterZ() + 0.5, random.nextFloat() * 360.0F, 0.0F);
          level.addFreshEntity(endCrystal);
          BlockPos crystalPos = endCrystal.blockPosition();
@@ -179,7 +186,7 @@ public class EndSpikeFeature extends Feature<EndSpikeConfiguration> {
    private static class SpikeCacheLoader extends CacheLoader<Long, List<EndSpikeFeature.EndSpike>> {
       public List<EndSpikeFeature.EndSpike> load(final Long seed) {
          IntArrayList sizes = Util.toShuffledList(IntStream.range(0, 10), RandomSource.createThreadLocalInstance(seed));
-         List<EndSpikeFeature.EndSpike> result = Lists.newArrayList();
+         List<EndSpikeFeature.EndSpike> result = new ArrayList<>();
 
          for (int i = 0; i < 10; i++) {
             int x = Mth.floor(42.0 * Math.cos(2.0 * (-Math.PI + (Math.PI / 10) * i)));

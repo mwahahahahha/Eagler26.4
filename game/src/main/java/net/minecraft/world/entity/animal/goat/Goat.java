@@ -27,6 +27,7 @@ import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.EntityAttachments;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -191,7 +192,7 @@ public class Goat extends Animal {
    public void setYHeadRot(final float yHeadRot) {
       int maxHeadYRot = this.getMaxHeadYRot();
       float deltaFromBody = Mth.degreesDifference(this.yBodyRot, yHeadRot);
-      float deltaFromBodyClamped = Mth.clamp(deltaFromBody, -maxHeadYRot, maxHeadYRot);
+      float deltaFromBodyClamped = Math.clamp(deltaFromBody, -maxHeadYRot, maxHeadYRot);
       super.setYHeadRot(this.yBodyRot + deltaFromBodyClamped);
    }
 
@@ -217,7 +218,7 @@ public class Goat extends Animal {
    public InteractionResult mobInteract(final Player player, final InteractionHand hand) {
       ItemStack heldItem = player.getItemInHand(hand);
       if (heldItem.is(Items.BUCKET) && !this.isBaby()) {
-         player.playSound(this.getMilkingSound(), 1.0F, 1.0F);
+         player.playSound(this.getMilkingSound());
          ItemStack bucketOrMilkBucket = ItemUtils.createFilledResult(heldItem, player, Items.MILK_BUCKET.getDefaultInstance());
          player.setItemInHand(hand, bucketOrMilkBucket);
          return InteractionResult.SUCCESS;
@@ -270,7 +271,7 @@ public class Goat extends Animal {
    }
 
    @Override
-   public void handleEntityEvent(final byte id) {
+   public void handleEntityEvent(final @EntityEvent.Value byte id) {
       if (id == 58) {
          this.isLoweringHead = true;
       } else if (id == 59) {
@@ -288,7 +289,7 @@ public class Goat extends Animal {
          this.lowerHeadTick -= 2;
       }
 
-      this.lowerHeadTick = Mth.clamp(this.lowerHeadTick, 0, 20);
+      this.lowerHeadTick = Math.clamp(this.lowerHeadTick, 0, 20);
       super.aiStep();
    }
 

@@ -4,12 +4,15 @@ import com.google.common.annotations.VisibleForTesting;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
+import java.util.Optional;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.network.Filterable;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.WrittenBookContent;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public class SetWrittenBookPagesFunction extends LootItemConditionalFunction {
@@ -21,8 +24,10 @@ public class SetWrittenBookPagesFunction extends LootItemConditionalFunction {
    private final List<Filterable<Component>> pages;
    private final ListOperation pageOperation;
 
-   protected SetWrittenBookPagesFunction(final List<LootItemCondition> predicates, final List<Filterable<Component>> pages, final ListOperation pageOperation) {
-      super(predicates);
+   protected SetWrittenBookPagesFunction(
+      final Optional<Holder<LootItemCondition>> condition, final List<Filterable<Component>> pages, final ListOperation pageOperation
+   ) {
+      super(condition);
       this.pages = pages;
       this.pageOperation = pageOperation;
    }
@@ -42,5 +47,9 @@ public class SetWrittenBookPagesFunction extends LootItemConditionalFunction {
    @Override
    public MapCodec<SetWrittenBookPagesFunction> codec() {
       return MAP_CODEC;
+   }
+
+   @Override
+   protected void validateCustom(final ValidationContext context) {
    }
 }

@@ -7,6 +7,7 @@ import com.google.common.collect.ImmutableMultimap.Builder;
 import java.util.Collection;
 import java.util.Map;
 import java.util.stream.Stream;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
@@ -21,15 +22,14 @@ public class RecipeMap {
       this.byKey = byKey;
    }
 
-   public static RecipeMap create(final Iterable<RecipeHolder<?>> recipes) {
+   public static RecipeMap create(final HolderLookup<Recipe<?>> recipes) {
       Builder<RecipeType<?>, RecipeHolder<?>> byType = ImmutableMultimap.builder();
       com.google.common.collect.ImmutableMap.Builder<ResourceKey<Recipe<?>>, RecipeHolder<?>> byKey = ImmutableMap.builder();
-
-      for (RecipeHolder<?> recipe : recipes) {
-         byType.put(recipe.value().getType(), recipe);
-         byKey.put(recipe.id(), recipe);
-      }
-
+      recipes.listElements().forEach(recipe -> {
+         RecipeHolder<? extends Recipe<?>> legacyRecipeHolder = new RecipeHolder<>(recipe.key(), recipe.value());
+         byType.put(recipe.value().getType(), legacyRecipeHolder);
+         byKey.put(recipe.key(), legacyRecipeHolder);
+      });
       return new RecipeMap(byType.build(), byKey.build());
    }
 

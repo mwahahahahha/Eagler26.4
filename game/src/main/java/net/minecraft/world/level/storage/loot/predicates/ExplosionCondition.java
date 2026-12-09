@@ -1,11 +1,11 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
 import com.mojang.serialization.MapCodec;
-import java.util.Set;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import org.jspecify.annotations.Nullable;
 
 public class ExplosionCondition implements LootItemCondition {
    private static final ExplosionCondition INSTANCE = new ExplosionCondition();
@@ -20,12 +20,16 @@ public class ExplosionCondition implements LootItemCondition {
    }
 
    @Override
-   public Set<ContextKey<?>> getReferencedContextParams() {
-      return Set.of(LootContextParams.EXPLOSION_RADIUS);
+   public @Nullable Boolean constantValue(final LootItemCondition.ConstantConditionEvaluationContext context) {
+      return !context.contextKeySet().allowed().contains(LootContextParams.EXPLOSION_RADIUS) ? true : null;
+   }
+
+   @Override
+   public void validate(final ValidationContext context) {
    }
 
    public boolean test(final LootContext context) {
-      Float explosionRadius = context.getOptionalParameter(LootContextParams.EXPLOSION_RADIUS);
+      Float explosionRadius = context.getOptional(LootContextParams.EXPLOSION_RADIUS);
       if (explosionRadius != null) {
          RandomSource random = context.getRandom();
          float probability = 1.0F / explosionRadius;

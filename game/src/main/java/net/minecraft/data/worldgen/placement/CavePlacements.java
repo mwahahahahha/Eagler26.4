@@ -8,20 +8,22 @@ import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.data.worldgen.features.CaveFeatures;
 import net.minecraft.data.worldgen.features.VegetationFeatures;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.valueproviders.ClampedNormalInt;
 import net.minecraft.util.valueproviders.ConstantInt;
 import net.minecraft.util.valueproviders.UniformInt;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
-import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.placement.BiomeFilter;
 import net.minecraft.world.level.levelgen.placement.CountPlacement;
 import net.minecraft.world.level.levelgen.placement.EnvironmentScanPlacement;
 import net.minecraft.world.level.levelgen.placement.HeightRangePlacement;
 import net.minecraft.world.level.levelgen.placement.InSquarePlacement;
+import net.minecraft.world.level.levelgen.placement.OffsetPlacement;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
-import net.minecraft.world.level.levelgen.placement.RandomOffsetPlacement;
 import net.minecraft.world.level.levelgen.placement.RarityFilter;
 import net.minecraft.world.level.levelgen.placement.SurfaceRelativeThresholdFilter;
 
@@ -32,7 +34,9 @@ public class CavePlacements {
    public static final ResourceKey<PlacedFeature> FOSSIL_LOWER = PlacementUtils.createKey("fossil_lower");
    public static final ResourceKey<PlacedFeature> DRIPSTONE_CLUSTER = PlacementUtils.createKey("dripstone_cluster");
    public static final ResourceKey<PlacedFeature> SULFUR_SPIKE_CLUSTER = PlacementUtils.createKey("sulfur_spike_cluster");
+   public static final ResourceKey<PlacedFeature> ICICLE_CLUSTER = PlacementUtils.createKey("icicle_cluster");
    public static final ResourceKey<PlacedFeature> LARGE_DRIPSTONE = PlacementUtils.createKey("large_dripstone");
+   public static final ResourceKey<PlacedFeature> LARGE_ICICLE = PlacementUtils.createKey("large_icicle");
    public static final ResourceKey<PlacedFeature> POINTED_DRIPSTONE = PlacementUtils.createKey("pointed_dripstone");
    public static final ResourceKey<PlacedFeature> SULFUR_SPIKE = PlacementUtils.createKey("sulfur_spike");
    public static final ResourceKey<PlacedFeature> UNDERWATER_MAGMA = PlacementUtils.createKey("underwater_magma");
@@ -46,34 +50,42 @@ public class CavePlacements {
    public static final ResourceKey<PlacedFeature> SPORE_BLOSSOM = PlacementUtils.createKey("spore_blossom");
    public static final ResourceKey<PlacedFeature> CLASSIC_VINES = PlacementUtils.createKey("classic_vines_cave_feature");
    public static final ResourceKey<PlacedFeature> AMETHYST_GEODE = PlacementUtils.createKey("amethyst_geode");
+   public static final ResourceKey<PlacedFeature> SNOW_LAYERS = PlacementUtils.createKey("snow_layers");
+   public static final ResourceKey<PlacedFeature> ICE_CRYSTALS = PlacementUtils.createKey("ice_crystals");
+   public static final ResourceKey<PlacedFeature> ICE_CREVASSE = PlacementUtils.createKey("ice_crevasse");
    public static final ResourceKey<PlacedFeature> SCULK_PATCH_DEEP_DARK = PlacementUtils.createKey("sculk_patch_deep_dark");
    public static final ResourceKey<PlacedFeature> SCULK_PATCH_ANCIENT_CITY = PlacementUtils.createKey("sculk_patch_ancient_city");
    public static final ResourceKey<PlacedFeature> SCULK_VEIN = PlacementUtils.createKey("sculk_vein");
 
    public static void bootstrap(final BootstrapContext<PlacedFeature> context) {
-      HolderGetter<ConfiguredFeature<?, ?>> configuredFeatures = context.lookup(Registries.CONFIGURED_FEATURE);
-      Holder<ConfiguredFeature<?, ?>> monsterRoom = configuredFeatures.getOrThrow(CaveFeatures.MONSTER_ROOM);
-      Holder<ConfiguredFeature<?, ?>> fossilCoal = configuredFeatures.getOrThrow(CaveFeatures.FOSSIL_COAL);
-      Holder<ConfiguredFeature<?, ?>> fossilDiamonds = configuredFeatures.getOrThrow(CaveFeatures.FOSSIL_DIAMONDS);
-      Holder<ConfiguredFeature<?, ?>> dripstoneCluster = configuredFeatures.getOrThrow(CaveFeatures.DRIPSTONE_CLUSTER);
-      Holder<ConfiguredFeature<?, ?>> sulfurSpikeCluster = configuredFeatures.getOrThrow(CaveFeatures.SULFUR_SPIKE_CLUSTER);
-      Holder<ConfiguredFeature<?, ?>> largeDripstone = configuredFeatures.getOrThrow(CaveFeatures.LARGE_DRIPSTONE);
-      Holder<ConfiguredFeature<?, ?>> pointedDripstone = configuredFeatures.getOrThrow(CaveFeatures.POINTED_DRIPSTONE);
-      Holder<ConfiguredFeature<?, ?>> sulfurSpike = configuredFeatures.getOrThrow(CaveFeatures.SULFUR_SPIKE);
-      Holder<ConfiguredFeature<?, ?>> underwaterMagma = configuredFeatures.getOrThrow(CaveFeatures.UNDERWATER_MAGMA);
-      Holder<ConfiguredFeature<?, ?>> glowLichen = configuredFeatures.getOrThrow(CaveFeatures.GLOW_LICHEN);
-      Holder<ConfiguredFeature<?, ?>> rootedAzaleaTree = configuredFeatures.getOrThrow(CaveFeatures.ROOTED_AZALEA_TREE);
-      Holder<ConfiguredFeature<?, ?>> rootedSulfurSpring = configuredFeatures.getOrThrow(CaveFeatures.ROOTED_SULFUR_SPRING);
-      Holder<ConfiguredFeature<?, ?>> caveVine = configuredFeatures.getOrThrow(CaveFeatures.CAVE_VINE);
-      Holder<ConfiguredFeature<?, ?>> mossPatch = configuredFeatures.getOrThrow(CaveFeatures.MOSS_PATCH);
-      Holder<ConfiguredFeature<?, ?>> lushCavesClay = configuredFeatures.getOrThrow(CaveFeatures.LUSH_CAVES_CLAY);
-      Holder<ConfiguredFeature<?, ?>> mossPatchCeiling = configuredFeatures.getOrThrow(CaveFeatures.MOSS_PATCH_CEILING);
-      Holder<ConfiguredFeature<?, ?>> sporeBlossom = configuredFeatures.getOrThrow(CaveFeatures.SPORE_BLOSSOM);
-      Holder<ConfiguredFeature<?, ?>> vines = configuredFeatures.getOrThrow(VegetationFeatures.VINES);
-      Holder<ConfiguredFeature<?, ?>> amethystGeode = configuredFeatures.getOrThrow(CaveFeatures.AMETHYST_GEODE);
-      Holder<ConfiguredFeature<?, ?>> sculkPatchDeepDark = configuredFeatures.getOrThrow(CaveFeatures.SCULK_PATCH_DEEP_DARK);
-      Holder<ConfiguredFeature<?, ?>> sculkPatchAncientCity = configuredFeatures.getOrThrow(CaveFeatures.SCULK_PATCH_ANCIENT_CITY);
-      Holder<ConfiguredFeature<?, ?>> sculkVein = configuredFeatures.getOrThrow(CaveFeatures.SCULK_VEIN);
+      HolderGetter<Feature> configuredFeatures = context.lookup(Registries.FEATURE);
+      Holder<Feature> monsterRoom = configuredFeatures.getOrThrow(CaveFeatures.MONSTER_ROOM);
+      Holder<Feature> fossilCoal = configuredFeatures.getOrThrow(CaveFeatures.FOSSIL_COAL);
+      Holder<Feature> fossilDiamonds = configuredFeatures.getOrThrow(CaveFeatures.FOSSIL_DIAMONDS);
+      Holder<Feature> dripstoneCluster = configuredFeatures.getOrThrow(CaveFeatures.DRIPSTONE_CLUSTER);
+      Holder<Feature> sulfurSpikeCluster = configuredFeatures.getOrThrow(CaveFeatures.SULFUR_SPIKE_CLUSTER);
+      Holder<Feature> icicleCluster = configuredFeatures.getOrThrow(CaveFeatures.ICICLE_CLUSTER);
+      Holder<Feature> largeDripstone = configuredFeatures.getOrThrow(CaveFeatures.LARGE_DRIPSTONE);
+      Holder<Feature> largeIcicle = configuredFeatures.getOrThrow(CaveFeatures.LARGE_ICICLE);
+      Holder<Feature> pointedDripstone = configuredFeatures.getOrThrow(CaveFeatures.POINTED_DRIPSTONE);
+      Holder<Feature> sulfurSpike = configuredFeatures.getOrThrow(CaveFeatures.SULFUR_SPIKE);
+      Holder<Feature> snowLayer = configuredFeatures.getOrThrow(CaveFeatures.SNOW_LAYER);
+      Holder<Feature> iceCrystal = configuredFeatures.getOrThrow(CaveFeatures.ICE_CRYSTAL);
+      Holder<Feature> iceCrevasse = configuredFeatures.getOrThrow(CaveFeatures.ICE_CREVASSE);
+      Holder<Feature> underwaterMagma = configuredFeatures.getOrThrow(CaveFeatures.UNDERWATER_MAGMA);
+      Holder<Feature> glowLichen = configuredFeatures.getOrThrow(CaveFeatures.GLOW_LICHEN);
+      Holder<Feature> rootedAzaleaTree = configuredFeatures.getOrThrow(CaveFeatures.ROOTED_AZALEA_TREE);
+      Holder<Feature> rootedSulfurSpring = configuredFeatures.getOrThrow(CaveFeatures.ROOTED_SULFUR_SPRING);
+      Holder<Feature> caveVine = configuredFeatures.getOrThrow(CaveFeatures.CAVE_VINE);
+      Holder<Feature> mossPatch = configuredFeatures.getOrThrow(CaveFeatures.MOSS_PATCH);
+      Holder<Feature> lushCavesClay = configuredFeatures.getOrThrow(CaveFeatures.LUSH_CAVES_CLAY);
+      Holder<Feature> mossPatchCeiling = configuredFeatures.getOrThrow(CaveFeatures.MOSS_PATCH_CEILING);
+      Holder<Feature> sporeBlossom = configuredFeatures.getOrThrow(CaveFeatures.SPORE_BLOSSOM);
+      Holder<Feature> vines = configuredFeatures.getOrThrow(VegetationFeatures.VINES);
+      Holder<Feature> amethystGeode = configuredFeatures.getOrThrow(CaveFeatures.AMETHYST_GEODE);
+      Holder<Feature> sculkPatchDeepDark = configuredFeatures.getOrThrow(CaveFeatures.SCULK_PATCH_DEEP_DARK);
+      Holder<Feature> sculkPatchAncientCity = configuredFeatures.getOrThrow(CaveFeatures.SCULK_PATCH_ANCIENT_CITY);
+      Holder<Feature> sculkVein = configuredFeatures.getOrThrow(CaveFeatures.SCULK_VEIN);
       PlacementUtils.register(
          context,
          MONSTER_ROOM,
@@ -130,6 +142,15 @@ public class CavePlacements {
       );
       PlacementUtils.register(
          context,
+         ICICLE_CLUSTER,
+         icicleCluster,
+         CountPlacement.of(UniformInt.of(24, 64)),
+         InSquarePlacement.spread(),
+         PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
+         BiomeFilter.biome()
+      );
+      PlacementUtils.register(
+         context,
          LARGE_DRIPSTONE,
          largeDripstone,
          CountPlacement.of(UniformInt.of(10, 48)),
@@ -145,7 +166,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          CountPlacement.of(UniformInt.of(1, 5)),
-         RandomOffsetPlacement.of(ClampedNormalInt.of(0.0F, 3.0F, -10, 10), ClampedNormalInt.of(0.0F, 0.6F, -2, 2)),
+         OffsetPlacement.of(ClampedNormalInt.of(0.0F, 3.0F, -10, 10), ClampedNormalInt.of(0.0F, 0.6F, -2, 2)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -156,7 +177,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          CountPlacement.of(UniformInt.of(1, 5)),
-         RandomOffsetPlacement.of(ClampedNormalInt.of(0.0F, 3.0F, -10, 10), ClampedNormalInt.of(0.0F, 0.6F, -2, 2)),
+         OffsetPlacement.of(ClampedNormalInt.of(0.0F, 3.0F, -10, 10), ClampedNormalInt.of(0.0F, 0.6F, -2, 2)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -187,7 +208,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          EnvironmentScanPlacement.scanningFor(Direction.UP, BlockPredicate.solid(), BlockPredicate.ONLY_IN_AIR_PREDICATE, 12),
-         RandomOffsetPlacement.vertical(ConstantInt.of(-1)),
+         OffsetPlacement.vertical(ConstantInt.of(-1)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -198,7 +219,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          EnvironmentScanPlacement.scanningFor(Direction.UP, BlockPredicate.solid(), BlockPredicate.ONLY_IN_AIR_PREDICATE, 12),
-         RandomOffsetPlacement.vertical(ConstantInt.of(-1)),
+         OffsetPlacement.vertical(ConstantInt.of(-1)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -209,7 +230,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          EnvironmentScanPlacement.scanningFor(Direction.UP, BlockPredicate.hasSturdyFace(Direction.DOWN), BlockPredicate.ONLY_IN_AIR_PREDICATE, 12),
-         RandomOffsetPlacement.vertical(ConstantInt.of(-1)),
+         OffsetPlacement.vertical(ConstantInt.of(-1)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -220,7 +241,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          EnvironmentScanPlacement.scanningFor(Direction.DOWN, BlockPredicate.solid(), BlockPredicate.ONLY_IN_AIR_PREDICATE, 12),
-         RandomOffsetPlacement.vertical(ConstantInt.of(1)),
+         OffsetPlacement.vertical(ConstantInt.of(1)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -231,7 +252,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          EnvironmentScanPlacement.scanningFor(Direction.DOWN, BlockPredicate.solid(), BlockPredicate.ONLY_IN_AIR_PREDICATE, 12),
-         RandomOffsetPlacement.vertical(ConstantInt.of(1)),
+         OffsetPlacement.vertical(ConstantInt.of(1)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -242,7 +263,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          EnvironmentScanPlacement.scanningFor(Direction.UP, BlockPredicate.solid(), BlockPredicate.ONLY_IN_AIR_PREDICATE, 12),
-         RandomOffsetPlacement.vertical(ConstantInt.of(-1)),
+         OffsetPlacement.vertical(ConstantInt.of(-1)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -253,7 +274,7 @@ public class CavePlacements {
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
          EnvironmentScanPlacement.scanningFor(Direction.UP, BlockPredicate.solid(), BlockPredicate.ONLY_IN_AIR_PREDICATE, 12),
-         RandomOffsetPlacement.vertical(ConstantInt.of(-1)),
+         OffsetPlacement.vertical(ConstantInt.of(-1)),
          BiomeFilter.biome()
       );
       PlacementUtils.register(
@@ -291,6 +312,53 @@ public class CavePlacements {
          CountPlacement.of(UniformInt.of(204, 250)),
          InSquarePlacement.spread(),
          PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
+         BiomeFilter.biome()
+      );
+      PlacementUtils.register(
+         context,
+         SNOW_LAYERS,
+         snowLayer,
+         CountPlacement.of(UniformInt.of(16, 24)),
+         InSquarePlacement.spread(),
+         PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
+         CountPlacement.of(32),
+         OffsetPlacement.ofTriangle(4, 0),
+         EnvironmentScanPlacement.scanningFor(Direction.DOWN, BlockPredicate.solid(), BlockPredicate.ONLY_IN_AIR_PREDICATE, 32),
+         OffsetPlacement.vertical(ConstantInt.of(1)),
+         BiomeFilter.biome()
+      );
+      PlacementUtils.register(
+         context,
+         ICE_CRYSTALS,
+         iceCrystal,
+         CountPlacement.of(UniformInt.of(48, 64)),
+         InSquarePlacement.spread(),
+         PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
+         CountPlacement.of(2),
+         OffsetPlacement.ofTriangle(2, 0),
+         EnvironmentScanPlacement.scanningFor(Direction.DOWN, BlockPredicate.matchesBlocks(Blocks.PACKED_ICE), BlockPredicate.ONLY_IN_AIR_PREDICATE, 32),
+         OffsetPlacement.vertical(ConstantInt.of(1)),
+         BiomeFilter.biome()
+      );
+      PlacementUtils.register(
+         context,
+         LARGE_ICICLE,
+         largeIcicle,
+         CountPlacement.of(UniformInt.of(48, 64)),
+         InSquarePlacement.spread(),
+         PlacementUtils.RANGE_BOTTOM_TO_MAX_TERRAIN_HEIGHT,
+         BiomeFilter.biome()
+      );
+      PlacementUtils.register(
+         context,
+         ICE_CREVASSE,
+         iceCrevasse,
+         CountPlacement.of(ConstantInt.of(16)),
+         InSquarePlacement.spread(),
+         HeightRangePlacement.uniform(VerticalAnchor.aboveBottom(24), VerticalAnchor.belowTop(64)),
+         EnvironmentScanPlacement.scanningFor(
+            Direction.DOWN, BlockPredicate.matchesTag(BlockTags.ICE_CREVASSE_REPLACEABLES), BlockPredicate.ONLY_IN_AIR_PREDICATE, 8
+         ),
          BiomeFilter.biome()
       );
    }

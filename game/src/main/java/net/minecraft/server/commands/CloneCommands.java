@@ -10,10 +10,11 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.function.Predicate;
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.DimensionArgument;
@@ -24,6 +25,7 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.ArrayListDeque;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -45,33 +47,33 @@ public class CloneCommands {
    private static final SimpleCommandExceptionType ERROR_FAILED = new SimpleCommandExceptionType(Component.translatable("commands.clone.failed"));
    public static final Predicate<BlockInWorld> FILTER_AIR = b -> !b.getState().isAir();
 
-   public static void register(final CommandDispatcher<CommandSourceStack> dispatcher, final CommandBuildContext context) {
+   public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
          (LiteralArgumentBuilder)((LiteralArgumentBuilder)((LiteralArgumentBuilder)Commands.literal("clone")
-                  .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)))
-               .then(beginEndDestinationAndModeSuffix(context, c -> ((CommandSourceStack)c.getSource()).getLevel())))
+                  .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)))
+               .then(beginEndDestinationAndModeSuffix(c -> ((CommandSourceStack)c.getSource()).getLevel())))
             .then(
                Commands.literal("from")
                   .then(
                      Commands.argument("sourceDimension", DimensionArgument.dimension())
-                        .then(beginEndDestinationAndModeSuffix(context, c -> DimensionArgument.getDimension(c, "sourceDimension")))
+                        .then(beginEndDestinationAndModeSuffix(c -> DimensionArgument.getDimension(c, "sourceDimension")))
                   )
             )
       );
    }
 
    private static ArgumentBuilder<CommandSourceStack, ?> beginEndDestinationAndModeSuffix(
-      final CommandBuildContext context, final InCommandFunction<CommandContext<CommandSourceStack>, ServerLevel> fromDimension
+      final InCommandFunction<CommandContext<CommandSourceStack>, ServerLevel> fromDimension
    ) {
       return Commands.argument("begin", BlockPosArgument.blockPos())
          .then(
             ((RequiredArgumentBuilder)Commands.argument("end", BlockPosArgument.blockPos())
-                  .then(destinationAndStrictSuffix(context, fromDimension, c -> ((CommandSourceStack)c.getSource()).getLevel())))
+                  .then(destinationAndStrictSuffix(fromDimension, c -> ((CommandSourceStack)c.getSource()).getLevel())))
                .then(
                   Commands.literal("to")
                      .then(
                         Commands.argument("targetDimension", DimensionArgument.dimension())
-                           .then(destinationAndStrictSuffix(context, fromDimension, c -> DimensionArgument.getDimension(c, "targetDimension")))
+                           .then(destinationAndStrictSuffix(fromDimension, c -> DimensionArgument.getDimension(c, "targetDimension")))
                      )
                )
          );
@@ -85,7 +87,6 @@ public class CloneCommands {
    }
 
    private static ArgumentBuilder<CommandSourceStack, ?> destinationAndStrictSuffix(
-      final CommandBuildContext context,
       final InCommandFunction<CommandContext<CommandSourceStack>, ServerLevel> fromDimension,
       final InCommandFunction<CommandContext<CommandSourceStack>, ServerLevel> toDimension
    ) {
@@ -98,12 +99,11 @@ public class CloneCommands {
       InCommandFunction<CommandContext<CommandSourceStack>, CloneCommands.DimensionAndPosition> destinationPos = c -> getLoadedDimensionAndPosition(
          c, toDimension.apply(c), "destination"
       );
-      return modeSuffix(context, beginPos, endPos, destinationPos, false, Commands.argument("destination", BlockPosArgument.blockPos()))
-         .then(modeSuffix(context, beginPos, endPos, destinationPos, true, Commands.literal("strict")));
+      return modeSuffix(beginPos, endPos, destinationPos, false, Commands.argument("destination", BlockPosArgument.blockPos()))
+         .then(modeSuffix(beginPos, endPos, destinationPos, true, Commands.literal("strict")));
    }
 
    private static ArgumentBuilder<CommandSourceStack, ?> modeSuffix(
-      final CommandBuildContext context,
       final InCommandFunction<CommandContext<CommandSourceStack>, CloneCommands.DimensionAndPosition> beginPos,
       final InCommandFunction<CommandContext<CommandSourceStack>, CloneCommands.DimensionAndPosition> endPos,
       final InCommandFunction<CommandContext<CommandSourceStack>, CloneCommands.DimensionAndPosition> destinationPos,
@@ -126,7 +126,7 @@ public class CloneCommands {
                      destinationPos,
                      c -> BlockPredicateArgument.getBlockPredicate(c, "filter"),
                      strict,
-                     Commands.argument("filter", BlockPredicateArgument.blockPredicate(context))
+                     Commands.argument("filter", BlockPredicateArgument.blockPredicate())
                   )
                )
          );
@@ -222,122 +222,118 @@ public class CloneCommands {
          throw ERROR_AREA_TOO_LARGE.create(limit, area);
       }
 
-      if (!fromDimension.hasChunksAt(startPos, endPos) || !toDimension.hasChunksAt(destPos, destEndPos)) {
-         throw BlockPosArgument.ERROR_NOT_LOADED.create();
-      }
+      if (fromDimension.hasChunksAt(startPos, endPos) && toDimension.hasChunksAt(destPos, destEndPos)) {
+         List<CloneCommands.CloneBlockInfo> solidList = new ArrayList<>();
+         List<CloneCommands.CloneBlockInfo> blockEntitiesList = new ArrayList<>();
+         List<CloneCommands.CloneBlockInfo> otherBlocksList = new ArrayList<>();
+         Deque<BlockPos> clearBlocksList = new ArrayListDeque<>();
+         int count = 0;
+         ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(LOGGER);
 
-      if (toDimension.isDebug()) {
-         throw ERROR_FAILED.create();
-      }
+         try {
+            BlockPos offset = new BlockPos(destination.minX() - from.minX(), destination.minY() - from.minY(), destination.minZ() - from.minZ());
 
-      List<CloneCommands.CloneBlockInfo> solidList = Lists.newArrayList();
-      List<CloneCommands.CloneBlockInfo> blockEntitiesList = Lists.newArrayList();
-      List<CloneCommands.CloneBlockInfo> otherBlocksList = Lists.newArrayList();
-      Deque<BlockPos> clearBlocksList = Lists.newLinkedList();
-      int count = 0;
-      ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(LOGGER);
-
-      try {
-         BlockPos offset = new BlockPos(destination.minX() - from.minX(), destination.minY() - from.minY(), destination.minZ() - from.minZ());
-
-         for (int z = from.minZ(); z <= from.maxZ(); z++) {
-            for (int y = from.minY(); y <= from.maxY(); y++) {
-               for (int x = from.minX(); x <= from.maxX(); x++) {
-                  BlockPos sourcePos = new BlockPos(x, y, z);
-                  BlockPos destinationPos = sourcePos.offset(offset);
-                  BlockInWorld block = new BlockInWorld(fromDimension, sourcePos, false);
-                  BlockState blockState = block.getState();
-                  if (predicate.test(block)) {
-                     BlockEntity blockEntity = fromDimension.getBlockEntity(sourcePos);
-                     if (blockEntity != null) {
-                        TagValueOutput output = TagValueOutput.createWithContext(reporter.forChild(blockEntity.problemPath()), source.registryAccess());
-                        blockEntity.saveCustomOnly(output);
-                        CloneCommands.CloneBlockEntityInfo blockEntityInfo = new CloneCommands.CloneBlockEntityInfo(
-                           output.buildResult(), blockEntity.components()
-                        );
-                        blockEntitiesList.add(
-                           new CloneCommands.CloneBlockInfo(destinationPos, blockState, blockEntityInfo, toDimension.getBlockState(destinationPos))
-                        );
-                        clearBlocksList.addLast(sourcePos);
-                     } else if (!blockState.isSolidRender() && !blockState.isCollisionShapeFullBlock(fromDimension, sourcePos)) {
-                        otherBlocksList.add(new CloneCommands.CloneBlockInfo(destinationPos, blockState, null, toDimension.getBlockState(destinationPos)));
-                        clearBlocksList.addFirst(sourcePos);
-                     } else {
-                        solidList.add(new CloneCommands.CloneBlockInfo(destinationPos, blockState, null, toDimension.getBlockState(destinationPos)));
-                        clearBlocksList.addLast(sourcePos);
+            for (int z = from.minZ(); z <= from.maxZ(); z++) {
+               for (int y = from.minY(); y <= from.maxY(); y++) {
+                  for (int x = from.minX(); x <= from.maxX(); x++) {
+                     BlockPos sourcePos = new BlockPos(x, y, z);
+                     BlockPos destinationPos = sourcePos.offset(offset);
+                     BlockInWorld block = new BlockInWorld(fromDimension, sourcePos, false);
+                     BlockState blockState = block.getState();
+                     if (predicate.test(block)) {
+                        BlockEntity blockEntity = fromDimension.getBlockEntity(sourcePos);
+                        if (blockEntity != null) {
+                           TagValueOutput output = TagValueOutput.createWithContext(reporter.forChild(blockEntity.problemPath()), source.holderGetters());
+                           blockEntity.saveCustomOnly(output);
+                           CloneCommands.CloneBlockEntityInfo blockEntityInfo = new CloneCommands.CloneBlockEntityInfo(
+                              output.buildResult(), blockEntity.components()
+                           );
+                           blockEntitiesList.add(
+                              new CloneCommands.CloneBlockInfo(destinationPos, blockState, blockEntityInfo, toDimension.getBlockState(destinationPos))
+                           );
+                           clearBlocksList.addLast(sourcePos);
+                        } else if (!blockState.isSolidRender() && !blockState.isCollisionShapeFullBlock(fromDimension, sourcePos)) {
+                           otherBlocksList.add(new CloneCommands.CloneBlockInfo(destinationPos, blockState, null, toDimension.getBlockState(destinationPos)));
+                           clearBlocksList.addFirst(sourcePos);
+                        } else {
+                           solidList.add(new CloneCommands.CloneBlockInfo(destinationPos, blockState, null, toDimension.getBlockState(destinationPos)));
+                           clearBlocksList.addLast(sourcePos);
+                        }
                      }
                   }
                }
             }
-         }
 
-         int defaultUpdateFlags = 2 | (strict ? 816 : 0);
-         if (mode == CloneCommands.Mode.MOVE) {
-            for (BlockPos pos : clearBlocksList) {
-               fromDimension.setBlock(pos, Blocks.BARRIER.defaultBlockState(), defaultUpdateFlags | 816);
+            int defaultUpdateFlags = 2 | (strict ? 816 : 0);
+            if (mode == CloneCommands.Mode.MOVE) {
+               for (BlockPos pos : clearBlocksList) {
+                  fromDimension.setBlock(pos, Blocks.BARRIER.defaultBlockState(), defaultUpdateFlags | 816);
+               }
+
+               int standardUpdateFlags = strict ? defaultUpdateFlags : 3;
+
+               for (BlockPos pos : clearBlocksList) {
+                  fromDimension.setBlock(pos, Blocks.AIR.defaultBlockState(), standardUpdateFlags);
+               }
             }
 
-            int standardUpdateFlags = strict ? defaultUpdateFlags : 3;
+            List<CloneCommands.CloneBlockInfo> blockInfoList = new ArrayList<>();
+            blockInfoList.addAll(solidList);
+            blockInfoList.addAll(blockEntitiesList);
+            blockInfoList.addAll(otherBlocksList);
+            List<CloneCommands.CloneBlockInfo> reverse = Lists.reverse(blockInfoList);
 
-            for (BlockPos pos : clearBlocksList) {
-               fromDimension.setBlock(pos, Blocks.AIR.defaultBlockState(), standardUpdateFlags);
-            }
-         }
-
-         List<CloneCommands.CloneBlockInfo> blockInfoList = Lists.newArrayList();
-         blockInfoList.addAll(solidList);
-         blockInfoList.addAll(blockEntitiesList);
-         blockInfoList.addAll(otherBlocksList);
-         List<CloneCommands.CloneBlockInfo> reverse = Lists.reverse(blockInfoList);
-
-         for (CloneCommands.CloneBlockInfo cloneInfo : reverse) {
-            toDimension.setBlock(cloneInfo.pos, Blocks.BARRIER.defaultBlockState(), defaultUpdateFlags | 816);
-         }
-
-         for (CloneCommands.CloneBlockInfo cloneInfo : blockInfoList) {
-            if (toDimension.setBlock(cloneInfo.pos, cloneInfo.state, defaultUpdateFlags)) {
-               count++;
-            }
-         }
-
-         for (CloneCommands.CloneBlockInfo cloneInfo : blockEntitiesList) {
-            BlockEntity newBlockEntity = toDimension.getBlockEntity(cloneInfo.pos);
-            if (cloneInfo.blockEntityInfo != null && newBlockEntity != null) {
-               newBlockEntity.loadCustomOnly(
-                  TagValueInput.create(reporter.forChild(newBlockEntity.problemPath()), toDimension.registryAccess(), cloneInfo.blockEntityInfo.tag)
-               );
-               newBlockEntity.setComponents(cloneInfo.blockEntityInfo.components);
-               newBlockEntity.setChanged();
-            }
-
-            toDimension.setBlock(cloneInfo.pos, cloneInfo.state, defaultUpdateFlags);
-         }
-
-         if (!strict) {
             for (CloneCommands.CloneBlockInfo cloneInfo : reverse) {
-               toDimension.updateNeighboursOnBlockSet(cloneInfo.pos, cloneInfo.previousStateAtDestination);
+               toDimension.setBlock(cloneInfo.pos, Blocks.BARRIER.defaultBlockState(), defaultUpdateFlags | 816);
             }
+
+            for (CloneCommands.CloneBlockInfo cloneInfo : blockInfoList) {
+               if (toDimension.setBlock(cloneInfo.pos, cloneInfo.state, defaultUpdateFlags)) {
+                  count++;
+               }
+            }
+
+            for (CloneCommands.CloneBlockInfo cloneInfo : blockEntitiesList) {
+               BlockEntity newBlockEntity = toDimension.getBlockEntity(cloneInfo.pos);
+               if (cloneInfo.blockEntityInfo != null && newBlockEntity != null) {
+                  newBlockEntity.loadCustomOnly(
+                     TagValueInput.create(reporter.forChild(newBlockEntity.problemPath()), toDimension.registryAccess(), cloneInfo.blockEntityInfo.tag)
+                  );
+                  newBlockEntity.setComponents(cloneInfo.blockEntityInfo.components);
+                  newBlockEntity.setChanged();
+               }
+
+               toDimension.setBlock(cloneInfo.pos, cloneInfo.state, defaultUpdateFlags);
+            }
+
+            if (!strict) {
+               for (CloneCommands.CloneBlockInfo cloneInfo : reverse) {
+                  toDimension.updateNeighboursOnBlockSet(cloneInfo.pos, cloneInfo.previousStateAtDestination);
+               }
+            }
+
+            toDimension.getBlockTicks().copyAreaFrom(fromDimension.getBlockTicks(), from, offset);
+         } catch (Throwable var36) {
+            try {
+               reporter.close();
+            } catch (Throwable var35) {
+               var36.addSuppressed(var35);
+            }
+
+            throw var36;
          }
 
-         toDimension.getBlockTicks().copyAreaFrom(fromDimension.getBlockTicks(), from, offset);
-      } catch (Throwable var36) {
-         try {
-            reporter.close();
-         } catch (Throwable var35) {
-            var36.addSuppressed(var35);
+         reporter.close();
+         if (count == 0) {
+            throw ERROR_FAILED.create();
          }
 
-         throw var36;
+         int finalCount = count;
+         source.sendSuccess(() -> Component.translatable("commands.clone.success", finalCount), true);
+         return count;
+      } else {
+         throw BlockPosArgument.ERROR_NOT_LOADED.create();
       }
-
-      reporter.close();
-      if (count == 0) {
-         throw ERROR_FAILED.create();
-      }
-
-      int finalCount = count;
-      source.sendSuccess(() -> Component.translatable("commands.clone.success", finalCount), true);
-      return count;
    }
 
    private record CloneBlockEntityInfo(CompoundTag tag, DataComponentMap components) {

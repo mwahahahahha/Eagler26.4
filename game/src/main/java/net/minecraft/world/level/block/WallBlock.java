@@ -1,8 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
-import com.mojang.serialization.MapCodec;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Function;
@@ -31,25 +28,19 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class WallBlock extends Block implements SimpleWaterloggedBlock {
-   public static final MapCodec<WallBlock> CODEC = simpleCodec(WallBlock::new);
    public static final BooleanProperty UP = BlockStateProperties.UP;
    public static final EnumProperty<WallSide> EAST = BlockStateProperties.EAST_WALL;
    public static final EnumProperty<WallSide> NORTH = BlockStateProperties.NORTH_WALL;
    public static final EnumProperty<WallSide> SOUTH = BlockStateProperties.SOUTH_WALL;
    public static final EnumProperty<WallSide> WEST = BlockStateProperties.WEST_WALL;
-   public static final Map<Direction, EnumProperty<WallSide>> PROPERTY_BY_DIRECTION = ImmutableMap.copyOf(
-      Maps.newEnumMap(Map.of(Direction.NORTH, NORTH, Direction.EAST, EAST, Direction.SOUTH, SOUTH, Direction.WEST, WEST))
+   public static final Map<Direction, EnumProperty<WallSide>> PROPERTY_BY_DIRECTION = Map.of(
+      Direction.NORTH, NORTH, Direction.EAST, EAST, Direction.SOUTH, SOUTH, Direction.WEST, WEST
    );
    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
    private final Function<BlockState, VoxelShape> shapes;
    private final Function<BlockState, VoxelShape> collisionShapes;
    private static final VoxelShape TEST_SHAPE_POST = Block.column(2.0, 0.0, 16.0);
    private static final Map<Direction, VoxelShape> TEST_SHAPES_WALL = Shapes.rotateHorizontal(Block.boxZ(2.0, 16.0, 0.0, 9.0));
-
-   @Override
-   public MapCodec<WallBlock> codec() {
-      return CODEC;
-   }
 
    public WallBlock(final BlockBehaviour.Properties properties) {
       super(properties);
@@ -112,7 +103,7 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
       LevelReader level = context.getLevel();
       BlockPos pos = context.getClickedPos();
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState replacedFluidState = context.getClickedFluidState();
       BlockPos northPos = pos.north();
       BlockPos eastPos = pos.east();
       BlockPos southPos = pos.south();
@@ -127,7 +118,7 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
       boolean east = this.connectsTo(eastState, eastState.isFaceSturdy(level, eastPos, Direction.WEST), Direction.WEST);
       boolean south = this.connectsTo(southState, southState.isFaceSturdy(level, southPos, Direction.NORTH), Direction.NORTH);
       boolean west = this.connectsTo(westState, westState.isFaceSturdy(level, westPos, Direction.EAST), Direction.EAST);
-      BlockState state = this.defaultBlockState().setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+      BlockState state = this.defaultBlockState().setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
       return this.updateShape(level, state, topPos, topState, north, east, south, west);
    }
 
@@ -202,9 +193,16 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
       final boolean south,
       final boolean west
    ) {
-      VoxelShape aboveShape = topNeighbour.getCollisionShape(level, topPos).getFaceShape(Direction.DOWN);
-      BlockState sidesUpdatedState = this.updateSides(state, north, east, south, west, aboveShape);
-      return sidesUpdatedState.setValue(UP, this.shouldRaisePost(sidesUpdatedState, topNeighbour, aboveShape));
+      VoxelShape aboveShape;
+      if (topNeighbour.is(BlockTags.WALL_SIDE_SHAPE_OVERRIDE)) {
+         aboveShape = topNeighbour.getShape(level, topPos);
+      } else {
+         aboveShape = topNeighbour.getCollisionShape(level, topPos);
+      }
+
+      VoxelShape testShape = aboveShape.getFaceShape(Direction.DOWN);
+      BlockState sidesUpdatedState = this.updateSides(state, north, east, south, west, testShape);
+      return sidesUpdatedState.setValue(UP, this.shouldRaisePost(sidesUpdatedState, topNeighbour, testShape));
    }
 
    private boolean shouldRaisePost(final BlockState state, final BlockState topNeighbour, final VoxelShape aboveShape) {
@@ -254,7 +252,7 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
 
    @Override
    protected FluidState getFluidState(final BlockState state) {
-      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    @Override

@@ -4,31 +4,20 @@ import com.google.common.collect.MapMaker;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.UnaryOperator;
-import net.lax1dude.eaglercraft.v1_8.EagRuntime;
-import net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.StreamCodec;
 
 public class ResourceKey<T> {
-   private static final ConcurrentMap<ResourceKey.InternKey, ResourceKey<?>> VALUES = createInterner();
+   public static final Codec<ResourceKey<? extends Registry<?>>> REGISTRY_CODEC = Identifier.CODEC
+      .xmap(ResourceKey::createRegistryKey, ResourceKey::identifier);
+   public static final StreamCodec<ByteBuf, ResourceKey<? extends Registry<?>>> REGISTRY_STREAM_CODEC = Identifier.STREAM_CODEC
+      .map(ResourceKey::createRegistryKey, ResourceKey::identifier);
+   private static final ConcurrentMap<ResourceKey.InternKey, ResourceKey<?>> VALUES = new MapMaker().weakValues().makeMap();
    private final Identifier registryName;
    private final Identifier identifier;
-
-   private static ConcurrentMap<ResourceKey.InternKey, ResourceKey<?>> createInterner() {
-      // TeaVM Wasm-GC's java.lang.ref queue can be drained while a cooperative
-      // worldgen fiber is resumed from IndexedDB. Guava's weak-value MapMaker then
-      // dereferences a cleared queue entry and aborts STRUCTURE_STARTS generation.
-      // ResourceKey identity is part of the registry contract, so a strong interner
-      // is the safe browser fallback. Keep Mojang's weak interner unchanged on the
-      // desktop target, whose JVM reference queues are reliable.
-      return EagRuntime.getPlatformType() == EnumPlatformType.DESKTOP
-         ? new MapMaker().weakValues().makeMap()
-         : new ConcurrentHashMap<>();
-   }
 
    public static <T> Codec<ResourceKey<T>> codec(final ResourceKey<? extends Registry<T>> registryName) {
       return Identifier.CODEC.xmap(name -> create(registryName, name), ResourceKey::identifier);
@@ -38,12 +27,16 @@ public class ResourceKey<T> {
       return Identifier.STREAM_CODEC.map(name -> create(registryName, name), ResourceKey::identifier);
    }
 
-   public static <T> ResourceKey<T> create(final ResourceKey<? extends Registry<T>> registryName, final Identifier location) {
+   public static <T> ResourceKey<T> create(final ResourceKey<? extends Registry<? extends T>> registryName, final Identifier location) {
       return create(registryName.identifier, location);
    }
 
+   public static <T> ResourceKey<Registry<T>> createRegistryKey(final Identifier root, final Identifier identifier) {
+      return create(root, identifier);
+   }
+
    public static <T> ResourceKey<Registry<T>> createRegistryKey(final Identifier identifier) {
-      return create(Registries.ROOT_REGISTRY_NAME, identifier);
+      return createRegistryKey(Registries.ROOT_REGISTRY_NAME, identifier);
    }
 
    private static <T> ResourceKey<T> create(final Identifier registryName, final Identifier identifier) {

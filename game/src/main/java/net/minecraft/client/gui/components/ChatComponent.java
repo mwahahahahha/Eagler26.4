@@ -54,18 +54,11 @@ public class ChatComponent {
       .withClickEvent(new ClickEvent.Custom(QUEUE_EXPAND_ID, Optional.empty()))
       .withHoverEvent(new HoverEvent.ShowText(Component.translatable("chat.queue.tooltip")));
    public static final Identifier GO_TO_RESTRICTIONS_SCREEN = Identifier.withDefaultNamespace("internal/go_to_restrictions_screen");
-   private static final Component RESTRICTED_CHAT_MESSAGE = Component.translatable("chat_screen.restricted")
-      .withStyle(
-         Style.EMPTY.withColor(ChatFormatting.RED).withUnderlined(true).withClickEvent(new ClickEvent.Custom(GO_TO_RESTRICTIONS_SCREEN, Optional.empty()))
-      );
-   private static final Component RESTRICTED_CHAT_MESSAGE_WITH_HOVER = ComponentUtils.mergeStyles(
-      RESTRICTED_CHAT_MESSAGE, Style.EMPTY.withHoverEvent(new HoverEvent.ShowText(Component.translatable("chat_screen.restricted")))
-   );
    private final Minecraft minecraft;
    private final CommandHistory commandHistory;
    private final ArrayListDeque<String> recentChat = new ArrayListDeque<>(100);
-   private final List<GuiMessage> allMessages = Lists.newArrayList();
-   private final List<GuiMessage.Line> trimmedMessages = Lists.newArrayList();
+   private final List<GuiMessage> allMessages = new ArrayList<>();
+   private final List<GuiMessage.Line> trimmedMessages = new ArrayList<>();
    private int chatScrollbarPos;
    private boolean newMessageSinceScroll;
    private ChatComponent.@Nullable Draft latestDraft;
@@ -111,15 +104,13 @@ public class ChatComponent {
       final GuiGraphicsExtractor graphics,
       final Font font,
       final int ticks,
-      final int mouseX,
-      final int mouseY,
       final ChatComponent.DisplayMode displayMode,
       final boolean changeCursorOnInsertions
    ) {
       graphics.pose().pushMatrix();
       this.extractRenderState(
          displayMode.foreground
-            ? new ChatComponent.DrawingFocusedGraphicsAccess(graphics, font, mouseX, mouseY, changeCursorOnInsertions)
+            ? new ChatComponent.DrawingFocusedGraphicsAccess(graphics, font, graphics.mouseX(), graphics.mouseY(), changeCursorOnInsertions)
             : new ChatComponent.DrawingBackgroundGraphicsAccess(graphics),
          graphics.guiHeight(),
          ticks,
@@ -138,9 +129,9 @@ public class ChatComponent {
       final ChatComponent.ChatGraphicsAccess graphics, final int screenHeight, final int ticks, final ChatComponent.DisplayMode displayMode
    ) {
       boolean isForeground = displayMode.foreground;
-      boolean isRestricted = displayMode.showRestrictedPrompt;
+      ChatComponent.RestrictedPrompt restrictedPrompt = displayMode.restrictedPrompt;
       int total = this.trimmedMessages.size();
-      if (total > 0 || isRestricted) {
+      if (total != 0 || restrictedPrompt != null) {
          ProfilerFiller profiler = Profiler.get();
          profiler.push("chat");
          float scale = (float)this.getScale();
@@ -171,7 +162,7 @@ public class ChatComponent {
             graphics.fill(-2, chatBottom, maxWidth + 4, chatBottom + messageHeight, ARGB.black(backgroundOpacity));
          }
 
-         if (isRestricted) {
+         if (restrictedPrompt != null) {
             graphics.fill(-2, lineAboveMessagesY, maxWidth + 4 + 4, lineAboveMessagesY + entryHeight, ARGB.black(backgroundOpacity));
          }
 
@@ -210,11 +201,11 @@ public class ChatComponent {
             graphics.handleMessage(queueLineBottom - 8, 0.5F * textOpacity, queueMessage.getVisualOrderText());
          }
 
-         if (isRestricted) {
-            int restrictedMessageWidth = this.minecraft.font.width(RESTRICTED_CHAT_MESSAGE);
+         if (restrictedPrompt != null) {
+            int restrictedMessageWidth = this.minecraft.font.width(restrictedPrompt.message);
             FormattedCharSequence restrictedMessage = restrictedMessageWidth > maxWidth
-               ? ComponentRenderUtils.clipText(RESTRICTED_CHAT_MESSAGE_WITH_HOVER, this.minecraft.font, maxWidth)
-               : RESTRICTED_CHAT_MESSAGE.getVisualOrderText();
+               ? ComponentRenderUtils.clipText(restrictedPrompt.messageWithHover, this.minecraft.font, maxWidth)
+               : restrictedPrompt.message.getVisualOrderText();
             graphics.handleMessage(lineAboveMessagesY + entryHeight - entryBottomToMessageY - 1, textOpacity, restrictedMessage);
          }
 
@@ -494,7 +485,7 @@ public class ChatComponent {
             double t = tickDelta / 200.0;
             t = 1.0 - t;
             t *= 10.0;
-            t = Mth.clamp(t, 0.0, 1.0);
+            t = Math.clamp(t, 0.0, 1.0);
             t *= t;
             return (float)t;
          };
@@ -580,16 +571,24 @@ public class ChatComponent {
    }
 
    public enum DisplayMode {
-      BACKGROUND(false, false),
-      FOREGROUND(true, false),
-      FOREGROUND_RESTRICTED(true, true);
+      BACKGROUND(false, null),
+      FOREGROUND(true, null),
+      FOREGROUND_RESTRICTED(
+         true, new ChatComponent.RestrictedPrompt(Component.translatable("chat_screen.restricted"), Component.translatable("chat_screen.restricted.narration"))
+      ),
+      FOREGROUND_RESTRICTED_FRIENDS_ONLY(
+         true,
+         new ChatComponent.RestrictedPrompt(
+            Component.translatable("chat_screen.restricted_friends_only"), Component.translatable("chat_screen.restricted_friends_only.narration")
+         )
+      );
 
       public final boolean foreground;
-      public final boolean showRestrictedPrompt;
+      public final ChatComponent.@Nullable RestrictedPrompt restrictedPrompt;
 
-      DisplayMode(final boolean foreground, final boolean showRestrictedPrompt) {
+      DisplayMode(final boolean foreground, final ChatComponent.@Nullable RestrictedPrompt restrictedPrompt) {
          this.foreground = foreground;
-         this.showRestrictedPrompt = showRestrictedPrompt;
+         this.restrictedPrompt = restrictedPrompt;
       }
    }
 
@@ -727,6 +726,19 @@ public class ChatComponent {
    @FunctionalInterface
    private interface LineConsumer {
       void accept(GuiMessage.Line line, int lineIndex, float alpha);
+   }
+
+   public record RestrictedPrompt(Component message, Component messageWithHover, Component narration) {
+      public RestrictedPrompt(final Component message, final Component narration) {
+         Component styledMessage = message.copy()
+            .withStyle(
+               Style.EMPTY
+                  .withColor(ChatFormatting.RED)
+                  .withUnderlined(true)
+                  .withClickEvent(new ClickEvent.Custom(ChatComponent.GO_TO_RESTRICTIONS_SCREEN, Optional.empty()))
+            );
+         this(styledMessage, ComponentUtils.mergeStyles(styledMessage.copy(), Style.EMPTY.withHoverEvent(new HoverEvent.ShowText(message))), narration);
+      }
    }
 
    public static class State {

@@ -1,6 +1,6 @@
 package net.minecraft.data;
 
-import com.google.common.collect.Maps;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.util.StringUtil;
@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 public class BlockFamily {
    private final Block baseBlock;
-   private final Map<BlockFamily.Variant, Block> variants = Maps.newHashMap();
+   private final Map<BlockFamily.Variant, Block> variants = new HashMap<>();
    private boolean generateModel = true;
    private boolean generateCraftingRecipe = true;
    private boolean generateSmeltingRecipe = true;
@@ -70,6 +70,11 @@ public class BlockFamily {
 
       public BlockFamily.Builder button(final Block button) {
          this.family.variants.put(BlockFamily.Variant.BUTTON, button);
+         return this;
+      }
+
+      public BlockFamily.Builder carpet(final Block carpet) {
+         this.family.variants.put(BlockFamily.Variant.CARPET, carpet);
          return this;
       }
 
@@ -229,6 +234,7 @@ public class BlockFamily {
 
    public enum Variant {
       BUTTON("button"),
+      CARPET("carpet"),
       CHISELED("chiseled") {
          @Override
          public BlockFamily.Variant getBaseVariantForCrafting() {

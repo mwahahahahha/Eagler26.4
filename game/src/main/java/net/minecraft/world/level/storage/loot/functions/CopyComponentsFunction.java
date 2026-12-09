@@ -25,7 +25,7 @@ import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootContextArg;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
-public class CopyComponentsFunction extends LootItemConditionalFunction {
+public class CopyComponentsFunction extends LootItemConditionalFunction.ContextUser {
    private static final Codec<LootContextArg<DataComponentGetter>> GETTER_CODEC = LootContextArg.createArgCodec(
       builder -> builder.anyEntity(CopyComponentsFunction.DirectSource::new)
          .anyBlockEntity(CopyComponentsFunction.BlockEntitySource::new)
@@ -48,12 +48,12 @@ public class CopyComponentsFunction extends LootItemConditionalFunction {
    private final Predicate<DataComponentType<?>> bakedPredicate;
 
    private CopyComponentsFunction(
-      final List<LootItemCondition> predicates,
+      final Optional<Holder<LootItemCondition>> condition,
       final LootContextArg<DataComponentGetter> source,
       final Optional<List<DataComponentType<?>>> include,
       final Optional<List<DataComponentType<?>>> exclude
    ) {
-      super(predicates);
+      super(condition);
       this.source = source;
       this.include = include.map(List::copyOf);
       this.exclude = exclude.map(List::copyOf);
@@ -69,7 +69,7 @@ public class CopyComponentsFunction extends LootItemConditionalFunction {
    }
 
    @Override
-   public Set<ContextKey<?>> getReferencedContextParams() {
+   public Set<ContextKey<?>> getRequiredParams() {
       return Set.of(this.source.contextParam());
    }
 
@@ -143,7 +143,7 @@ public class CopyComponentsFunction extends LootItemConditionalFunction {
       @Override
       public LootItemFunction build() {
          return new CopyComponentsFunction(
-            this.getConditions(),
+            this.getCondition(),
             this.source,
             this.include.map(com.google.common.collect.ImmutableList.Builder::build),
             this.exclude.map(com.google.common.collect.ImmutableList.Builder::build)

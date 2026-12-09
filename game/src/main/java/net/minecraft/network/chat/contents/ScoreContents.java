@@ -46,7 +46,7 @@ public record ScoreContents(Either<CompilableString<EntitySelector>, String> nam
             if (entities.size() != 1) {
                throw EntityArgument.ERROR_NOT_SINGLE_ENTITY.create();
             } else {
-               return (ScoreHolder)entities.getFirst();
+               return entities.getFirst();
             }
          } else {
             return ScoreHolder.forNameOnly(selector.get().source());

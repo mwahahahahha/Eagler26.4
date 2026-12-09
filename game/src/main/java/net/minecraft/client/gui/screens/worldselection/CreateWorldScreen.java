@@ -24,6 +24,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.AbstractCycleButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
@@ -43,7 +45,6 @@ import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.core.registries.Registries;
@@ -58,6 +59,7 @@ import net.minecraft.server.WorldLoader;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.FileUtil;
 import net.minecraft.util.Util;
 import net.minecraft.world.Difficulty;
@@ -122,7 +124,7 @@ public class CreateWorldScreen extends Screen {
          cookie.worldGenSettings(), registries, managers, cookie.dataConfiguration()
       );
       Function<WorldLoader.DataLoadContext, WorldGenSettings> worldGenSettings = context -> new WorldGenSettings(
-         WorldOptions.defaultWithRandomSeed(), WorldPresets.createNormalWorldDimensions(context.datapackWorldgen())
+         WorldOptions.defaultWithRandomSeed(), WorldPresets.createNormalWorldDimensions(context.datapackWorldRegistries())
       );
       openCreateWorldScreen(minecraft, onClose, worldGenSettings, worldCreationContext, WorldPresets.NORMAL, createWorld);
    }
@@ -141,7 +143,7 @@ public class CreateWorldScreen extends Screen {
          )
       );
       Function<WorldLoader.DataLoadContext, WorldGenSettings> worldGenSettings = context -> new WorldGenSettings(
-         WorldOptions.testWorldWithRandomSeed(), WorldPresets.createTestWorldDimensions(context.datapackWorldgen())
+         WorldOptions.testWorldWithRandomSeed(), WorldPresets.createTestWorldDimensions(context.datapackWorldRegistries())
       );
       openCreateWorldScreen(
          minecraft,
@@ -166,7 +168,7 @@ public class CreateWorldScreen extends Screen {
       queueLoadScreen(minecraft, PREPARING_WORLD_DATA);
       long start = Util.getMillis();
       PackRepository vanillaOnlyPackRepository = new PackRepository(new ServerPacksSource(minecraft.directoryValidator()));
-      WorldDataConfiguration dataConfig = SharedConstants.IS_RUNNING_IN_IDE
+      WorldDataConfiguration dataConfig = DevUtil.IS_RUNNING_IN_IDE
          ? new WorldDataConfiguration(new DataPackConfig(List.of("vanilla", "tests"), List.of()), FeatureFlags.DEFAULT_FLAGS)
          : WorldDataConfiguration.DEFAULT;
       WorldLoader.InitConfig loadConfig = createDefaultLoadConfig(vanillaOnlyPackRepository, dataConfig);
@@ -244,7 +246,9 @@ public class CreateWorldScreen extends Screen {
    @Override
    protected void init() {
       this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width)
-         .addTabs(new CreateWorldScreen.GameTab(), new CreateWorldScreen.WorldTab(), new CreateWorldScreen.MoreTab())
+         .addTab(CreateWorldScreen.GameTab.TITLE, new CreateWorldScreen.GameTab())
+         .addTab(CreateWorldScreen.WorldTab.TITLE, new CreateWorldScreen.WorldTab())
+         .addTab(CreateWorldScreen.MoreTab.TITLE, new CreateWorldScreen.MoreTab())
          .build();
       this.addRenderableWidget(this.tabNavigationBar);
       LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
@@ -394,14 +398,14 @@ public class CreateWorldScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
+      graphics.blit(GuiPipeline.TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
    }
 
    @Override
    protected void extractMenuBackground(final GuiGraphicsExtractor graphics) {
-      graphics.blit(RenderPipelines.GUI_TEXTURED, TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
+      graphics.blit(GuiPipeline.TEXTURED, TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
       this.extractMenuBackground(graphics, 0, this.layout.getHeaderHeight(), this.width, this.height);
    }
 
@@ -478,11 +482,11 @@ public class CreateWorldScreen extends Screen {
       WorldLoader.<DataPackReloadCookie, WorldCreationContext>load(
             config,
             context -> {
-               if (context.datapackWorldgen().lookupOrThrow(Registries.WORLD_PRESET).listElements().findAny().isEmpty()) {
+               if (context.datapackWorldRegistries().lookupOrThrow(Registries.WORLD_PRESET).listElements().findAny().isEmpty()) {
                   throw new IllegalStateException("Needs at least one world preset to continue");
                }
 
-               if (context.datapackWorldgen().lookupOrThrow(Registries.BIOME).listElements().findAny().isEmpty()) {
+               if (context.datapackWorldRegistries().lookupOrThrow(Registries.BIOME).listElements().findAny().isEmpty()) {
                   throw new IllegalStateException("Needs at least one biome continue");
                }
 
@@ -491,7 +495,7 @@ public class CreateWorldScreen extends Screen {
                DataResult<JsonElement> encoded = WorldGenSettings.CODEC
                   .encodeStart(writeOps, new WorldGenSettings(existingContext.options(), existingContext.selectedDimensions()))
                   .setLifecycle(Lifecycle.stable());
-               DynamicOps<JsonElement> readOps = context.datapackWorldgen().createSerializationContext(JsonOps.INSTANCE);
+               DynamicOps<JsonElement> readOps = context.datapackWorldRegistries().createSerializationContext(JsonOps.INSTANCE);
                WorldGenSettings settings = (WorldGenSettings)encoded.flatMap(r -> WorldGenSettings.CODEC.parse(readOps, r))
                   .getOrThrow(error -> new IllegalStateException("Error parsing worldgen settings after loading data packs: " + error));
                return new WorldLoader.DataLoadOutput<>(new DataPackReloadCookie(settings, context.dataConfiguration()), context.datapackDimensions());
@@ -664,7 +668,6 @@ public class CreateWorldScreen extends Screen {
       private final EditBox nameEdit;
 
       private GameTab() {
-         super(TITLE);
          GridLayout.RowHelper helper = this.layout.rowSpacing(8).createRowHelper(1);
          LayoutSettings buttonLayoutSettings = helper.newCellSettings();
          this.nameEdit = new EditBox(CreateWorldScreen.this.font, 208, 20, Component.translatable("selectWorld.enterName"));
@@ -740,7 +743,6 @@ public class CreateWorldScreen extends Screen {
       private static final Component DATA_PACKS_LABEL = Component.translatable("selectWorld.dataPacks");
 
       private MoreTab() {
-         super(TITLE);
          GridLayout.RowHelper helper = this.layout.rowSpacing(8).createRowHelper(1);
          helper.addChild(Button.builder(GAME_RULES_LABEL, b -> this.openGameRulesScreen()).width(210).build());
          helper.addChild(
@@ -788,7 +790,6 @@ public class CreateWorldScreen extends Screen {
       private final Button customizeTypeButton;
 
       private WorldTab() {
-         super(TITLE);
          GridLayout.RowHelper helper = this.layout.columnSpacing(10).rowSpacing(8).createRowHelper(2);
          CycleButton<WorldCreationUiState.WorldTypeEntry> typeButton = helper.addChild(
             CycleButton.builder(WorldCreationUiState.WorldTypeEntry::describePreset, CreateWorldScreen.this.uiState.getWorldType())
@@ -841,11 +842,11 @@ public class CreateWorldScreen extends Screen {
          }
       }
 
-      private CycleButton.ValueListSupplier<WorldCreationUiState.WorldTypeEntry> createWorldTypeValueSupplier() {
-         return new CycleButton.ValueListSupplier<WorldCreationUiState.WorldTypeEntry>() {
+      private AbstractCycleButton.ValueListSupplier<WorldCreationUiState.WorldTypeEntry> createWorldTypeValueSupplier() {
+         return new AbstractCycleButton.ValueListSupplier<WorldCreationUiState.WorldTypeEntry>() {
             @Override
             public List<WorldCreationUiState.WorldTypeEntry> getSelectedList() {
-               return CycleButton.DEFAULT_ALT_LIST_SELECTOR.getAsBoolean()
+               return AbstractCycleButton.DEFAULT_ALT_LIST_SELECTOR.getAsBoolean()
                   ? CreateWorldScreen.this.uiState.getAltPresetList()
                   : CreateWorldScreen.this.uiState.getNormalPresetList();
             }

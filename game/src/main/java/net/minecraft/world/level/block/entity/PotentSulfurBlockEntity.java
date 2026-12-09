@@ -103,7 +103,7 @@ public class PotentSulfurBlockEntity extends BlockEntity {
                PotentSulfurState stateToSet = state.getValue(PotentSulfurBlock.STATE) == PotentSulfurState.DORMANT
                   ? PotentSulfurState.ERUPTING
                   : PotentSulfurState.DORMANT;
-               level.setBlock(pos, state.setValue(PotentSulfurBlock.STATE, stateToSet), 3);
+               level.setBlockAndUpdate(pos, state.setValue(PotentSulfurBlock.STATE, stateToSet));
                if (stateToSet == PotentSulfurState.DORMANT) {
                   level.gameEvent(GameEvent.BLOCK_DEACTIVATE, pos, GameEvent.Context.of(state));
                }
@@ -128,7 +128,6 @@ public class PotentSulfurBlockEntity extends BlockEntity {
                && !entityToBeLaunched.is(EntityTypeTags.NOT_AFFECTED_BY_GEYSERS)
                && entityVelocity.y < 0.3F + waterBlocks * 0.1) {
                entityToBeLaunched.addDeltaMovement(new Vec3(0.0, 0.2F, 0.0));
-               entityToBeLaunched.needsSync = true;
             }
          }
       }

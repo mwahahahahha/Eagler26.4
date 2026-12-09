@@ -31,8 +31,7 @@ public abstract class EnergySwirlLayer<S extends EntityRenderState, M extends En
                OverlayTexture.NO_OVERLAY,
                -8355712,
                null,
-               state.outlineColor,
-               null
+               state.outlineColor
             );
       }
    }

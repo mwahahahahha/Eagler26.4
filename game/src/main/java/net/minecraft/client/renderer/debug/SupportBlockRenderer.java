@@ -20,7 +20,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class SupportBlockRenderer implements DebugRenderer.SimpleDebugRenderer {
    private final Minecraft minecraft;
-   private double lastUpdateTime = Double.MIN_VALUE;
+   private double lastUpdateTime = Double.NEGATIVE_INFINITY;
    private List<Entity> surroundEntities = Collections.emptyList();
 
    public SupportBlockRenderer(final Minecraft minecraft) {
@@ -44,7 +44,7 @@ public class SupportBlockRenderer implements DebugRenderer.SimpleDebugRenderer {
       }
 
       for (Entity entity : this.surroundEntities) {
-         if (entity != player) {
+         if (entity != player && !entity.isInvisible()) {
             this.drawHighlights(entity, () -> this.getBias(entity), -16711936);
          }
       }
