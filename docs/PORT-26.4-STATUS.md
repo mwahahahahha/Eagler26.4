@@ -4,71 +4,59 @@ Branch `port/26.4`. The `main` branch keeps the working 26.2 build.
 
 ## Applied
 
-- The merged 26.4 Java tree is installed in `game/src/main/java`: 7,623 files,
-  from the decompiled 26.4 client and the Eaglercraft delta.
-- Every conflict is resolved. There are no conflict markers in the tree.
+- The merged 26.4 Java tree is installed in `game/src/main/java`: 7,623 files.
+- Every conflict is resolved. There are no conflict markers.
 - `game/build.gradle.kts` uses the exact 26.4 library set from Mojang's 26.4
   version JSON: authlib 13.0.85, datafixerupper 11.0.22, netty 4.2.19.Final,
-  fastutil 8.5.19, LWJGL 3.4.3-mojang, SDL instead of GLFW, and the matching
-  gson, guava, commons, joml, jspecify, slf4j and jtracy versions.
-- The compile target is Java 25, as 26.4 requires.
+  fastutil 8.5.19, LWJGL 3.4.3-mojang, SDL instead of GLFW.
+- `gradle.properties` sets `eaglerJavaRelease=25`, so a plain
+  `./gradlew :game:compileJava` resolves the 26.4 libraries.
+- The 26.4 assets and data packs are not installed.
 
-## How the conflicts were resolved
+## Conflicts
 
-`tools/mc-port/resolve-conflicts.mjs` resolved 354 conflicts in 168 files:
-
-| Outcome | Count |
-| --- | --- |
-| Import-only unions | 27 |
-| Eaglercraft-only block kept (26.4 side empty) | 20 |
-| 26.4 upstream block kept (including 31 upstream restorations) | 307 |
-| Eaglercraft hunks dropped in favour of 26.4 | 276 |
-
-The mix still did not parse, because a conflict can split a method body. The
-168 conflicted files were then replaced with their pure 26.4 source. That tree
-parses. Their Eaglercraft changes must be re-applied by hand.
-
-`docs/port-26.4-resolution.json` lists the counts and the files with dropped
-hunks. `docs/port-26.4-replaced-files.txt` lists the 168 files that were wholly
-replaced; copy the pure 26.4 source for each path to reproduce that step.
+`tools/mc-port/resolve-conflicts.mjs` resolved 354 conflicts in 168 files, then
+the 168 files were replaced with pure 26.4 source so the tree parses. Their
+Eaglercraft changes are being re-applied by hand. The dropped hunks are listed
+in `docs/port-26.4-resolution.json`; the replaced paths are in
+`docs/port-26.4-replaced-files.txt`.
 
 ## Compile state
 
-`:game:compileJava` now reaches semantic analysis and stops with **292 unique
-errors in 135 files** (previously it did not parse at all). A plain
-`./gradlew :game:compileJava` reproduces this: this branch sets
-`eaglerJavaRelease=25` in `gradle.properties`, as 26.4 requires.
+`:game:compileJava` reaches semantic analysis and stops with **129 reported
+errors in 84 files**.
 
-Largest groups (unique errors):
-
-| File | Errors |
+| Area | Errors |
 | --- | --- |
-| `net/minecraft/server/commands/LootCommand.java` | 10 |
-| `net/lax1dude/eaglercraft/v1_8/mesh/MeshResultCodec.java` | 9 |
-| `net/minecraft/util/datafix/DataFixers.java` | 8 |
-| `net/lax1dude/eaglercraft/v1_8/sp/gui/RelaySettingsScreen.java` | 8 |
-| `net/lax1dude/eaglercraft/v1_8/touch_gui/TouchControls26.java` | 7 |
-| `net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModPackResources.java` | 7 |
+| Vanilla 26.4 decompiler output (generics, `var` locals, codecs) | 98 |
+| Eaglercraft seams and screens | 21 |
+| `com.mojang.renderpearl` decompiler output | 10 |
 
-Main error kinds: 109 `cannot find symbol`, 27 `method does not override`,
-16 invalid method references. Two causes:
+Fixed in this pass:
 
-1. Eaglercraft code still calls 26.2 APIs that 26.4 changed or removed.
-2. Vineflower produced a few generic-inference errors in 26.4 vanilla files.
+- Eagler transport and touch seams in `Connection`, `MouseHandler`,
+  `KeyMapping`, `MinecraftServer`, `IntegratedServer`, `ClientPacketListener`.
+- The integrated-server host split (`IntegratedServer` has a
+  `Minecraft` constructor and an `EaglerIntegratedServerHost` constructor).
+- The mod resource pack and EPK pack on the 26.4 `PackResources` /
+  `ResourcesSupplier` API, including the protected in-memory constructor on
+  `FixedPathPackResources`.
+- Skin and cape textures through `TextureResources` and
+  `ExternalTextureProvider`, with release on cleanup.
+- GUI screens on `GuiGraphicsExtractor` and `GuiPipeline.TEXTURED`.
+- Lost `RecordCodecBuilder` type witnesses and several decompiler casts.
 
-Two decompiler artifacts were repaired by hand: `VecDeltaCodec.tryEncode`
-and the uniform loop in `GlCommandEncoder`.
+Not fixed:
 
-## Not done
-
-- The 168 replaced files lost their Eaglercraft patches; they need a manual
-  re-apply.
-- 26.4 resources, data packs and the asset overlay are not installed.
-- `platform-teavm` still targets the 26.2 GPU API. 26.4 builds shaders to
-  SPIR-V with native shaderc, which a browser cannot run. The renderer needs
-  the shader path described in `docs/MIGRATION-26.4.md` section 3.3.
-- `source/version.json` still describes the 26.2 vanilla baseline (it is the
-  port tool's comparison base). The built game metadata is
-  `game/src/main/resources/version.json`, now 26.4.
+- 129 errors remain. The largest groups are renderpearl pipeline decompiler
+  output, Brigadier generics, datafixer `TaggedChoiceType` casts, and a few
+  GUI widgets.
+- `EaglerCapedSkinWidget26` draws the body but not the cape: the 26.4
+  `GuiGraphicsExtractor.skin` overload has no cape parameter. A real cape
+  render state is still needed.
+- Relay publish uses `setWorldGameType`/`setWorldAllowCommands`, which write
+  the saved world; the 26.2 guest-policy methods must be restored.
+- `platform-teavm` still targets the 26.2 GPU API; 26.4 needs a browser
+  GLSL to SPIR-V path (see `docs/MIGRATION-26.4.md`).
 - The tree is not pushed to a remote. The destination repository needs a
   runner-side transfer, as with the 26.2 import.

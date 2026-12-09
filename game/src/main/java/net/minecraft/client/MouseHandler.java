@@ -52,7 +52,9 @@ public class MouseHandler {
 
    public void eaglerTouchPointer(final double x, final double y, final @Nullable Boolean pressed) {
       long handle = this.minecraft.getWindow().handle();
-      this.onMove(handle, x, y, 0.0, 0.0);
+      double xrel = x - this.xpos;
+      double yrel = y - this.ypos;
+      this.onMove(handle, x, y, xrel, yrel);
       if (pressed != null) {
          this.onButton(handle, new MouseButtonInfo(0, 0), pressed ? 1 : 0);
       }
