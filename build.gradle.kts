@@ -14,7 +14,18 @@ subprojects {
 		}
 	}
 
+	// Forked javac keeps the compiler heap out of the Gradle daemon: the memory is
+	// returned to the OS after every module, and a module that needs a larger heap
+	// can be raised alone with -PeaglerJavacHeap. The default is safe on a 4 GiB
+	// build host; tools/build/gradlew-adaptive.sh raises it on larger machines.
 	tasks.withType<JavaCompile>().configureEach {
+		options.isFork = true
+		options.isIncremental = true
+		options.forkOptions.memoryMaximumSize =
+			providers.gradleProperty("eaglerJavacHeap").orElse("1536m").get()
+		// javac's shared constant table duplicates a large amount of state on a
+		// 7,000-file tree. The unshared table is javac's low-memory mode.
+		options.compilerArgs.add("-XDuseUnsharedTable=true")
 		options.encoding = "UTF-8"
 		// The Eagler TeaVM 0.12 WasmGC compiler supports classfiles through Java
 		// 24, while this snapshot is built with JDK 25. Emit the oldest bytecode

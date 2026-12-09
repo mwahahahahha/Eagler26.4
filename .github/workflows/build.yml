@@ -1,0 +1,194 @@
+name: Eaglercraft 26.4 Build
+
+# Builds the browser client as WebAssembly first (the release target), then
+# packages and verifies the hosted launcher. The JavaScript client is an explicit
+# manual option and never replaces the Wasm job.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_js_client:
+        description: "Also link the JavaScript client (:target_teavm)"
+        type: boolean
+        required: false
+        default: false
+      fast_package:
+        description: "Use faster lossless compression for the standalone HTML"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eaglercraft-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The release Wasm link runs in its own JVM. On a 16 GiB runner 10 GiB leaves
+  # room for the Gradle daemon, Node and the OS; the linker rejects < 8 GiB.
+  EAGLER_LINK_HEAP_MIB: "10240"
+  EAGLER_SERVER_LINK_HEAP_MIB: "10240"
+  # Keep Node inside a predictable heap while it brotli-compresses ~120 MB images.
+  NODE_OPTIONS: "--max-old-space-size=3072"
+  # One Gradle JVM at a time: the linker scripts start their own.
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+
+jobs:
+  wasm:
+    name: WebAssembly client, mesh and server
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Report machine and build plan
+        run: |
+          free -m
+          df -h .
+          java -version
+          node --version
+          node tools/build/plan-memory.mjs
+
+      - name: Report Minecraft source version
+        run: |
+          if [ -f source/version.json ]; then
+            echo "Minecraft client version in source/version.json: $(node -p "require('./source/version.json').id")"
+          fi
+          if [ -f receipt.json ]; then
+            node -e "const r=require('./receipt.json'); console.log('patch bundle status:', r.status); console.log('patched Java files:', r.final_java_file_count);"
+          fi
+
+      - name: Install packaging dependency
+        run: npm ci
+
+      - name: Compile Java
+        run: |
+          ./gradlew \
+            :platform:compileJava \
+            :platform-teavm:compileJava \
+            :teavm-compat:compileJava \
+            :game:compileJava \
+            --no-daemon --console=plain --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3g -Xss8m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC" \
+            -PeaglerJavacHeap=3g --max-workers=2
+
+      - name: Link WasmGC client
+        run: node wasm-toolchain/link-web-target-standalone.js client
+
+      - name: Link WasmGC mesh worker
+        run: node wasm-toolchain/link-web-target-standalone.js mesh
+
+      - name: Link WasmGC integrated server worker
+        run: node wasm-toolchain/link-server-standalone.js
+
+      - name: Assemble hosted web build
+        run: |
+          ./gradlew :target_lwjgl_desktop:buildAssetsEPK \
+            --no-daemon --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx3g -Xss8m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC" \
+            --max-workers=2
+          mkdir -p target_teavm/build/web
+          cp target_lwjgl_desktop/build/epk/assets.epk target_teavm/build/web/assets.epk
+          bash wasm-toolchain/deploy_wasm_web.sh
+          bash wasm-toolchain/precompress-web.sh
+
+      - name: Verify WebAssembly output
+        run: bash tools/build/verify-web-build.sh
+
+      - name: Package standalone HTML when audio packs exist
+        run: |
+          # build-single-html.js inlines sounds.epk and (optionally) music.epk.
+          # A source workspace without the patcher's audio kit cannot produce
+          # those archives, so the hosted web build stays the artifact and this
+          # step says so instead of failing the whole build.
+          if [ -s target_teavm/build/web/sounds.epk ]; then
+            extra=""
+            if [ "${{ inputs.fast_package }}" = "true" ]; then extra="--fast-package"; fi
+            node wasm-toolchain/build-single-html.js \
+              --reuse-client --reuse-mesh --reuse-server $extra
+          else
+            echo "::warning::target_teavm/build/web/sounds.epk is absent; skipping the single-file HTML packaging step. The hosted WebAssembly client is still complete."
+          fi
+
+      - name: Verify standalone HTML
+        run: bash tools/build/verify-web-build.sh
+
+      - name: Upload WebAssembly web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: eaglercraft-web-wasm
+          if-no-files-found: error
+          path: |
+            target_teavm_wasm_gc/build/web
+            target_teavm_wasm_gc/build/generated/teavm/wasm-gc/classes.wasm
+            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc/mesh-worker.wasm
+            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc/server-worker.wasm
+
+      - name: Upload standalone HTML
+        uses: actions/upload-artifact@v4
+        with:
+          name: eaglercraft-standalone-html
+          if-no-files-found: warn
+          path: |
+            eaglercraft-*-single.html
+            eaglercraft-*-optional-music.zip
+
+  javascript:
+    name: JavaScript client (manual, not the release target)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_js_client }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Link JavaScript client
+        run: |
+          ./gradlew :target_teavm:generateJavaScript \
+            --no-daemon --console=plain --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx4g -Xss8m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC" \
+            -PeaglerJavacHeap=3g --max-workers=2
+
+      - name: Upload JavaScript client
+        uses: actions/upload-artifact@v4
+        with:
+          name: eaglercraft-client-js
+          if-no-files-found: error
+          path: |
+            target_teavm/build/generated/teavm/js
+            target_teavm/build/libs

@@ -1,5 +1,11 @@
 # Building Eaglercraft 26.2
 
+## Migration and build records
+
+- `docs/MIGRATION-26.4.md` - the executed Minecraft 26.4 migration: source acquisition, measured diffs, merge results and the remaining blockers.
+- `docs/BUILD.md` - build commands, memory plan, measured compile results and the CI workflow.
+- `tools/mc-port/mc-port.mjs` - fetch, decompile and three-way merge tool for the next Minecraft version.
+
 ## Choose an output
 
 - Source project extracts and patches the Java source without compiling the client.

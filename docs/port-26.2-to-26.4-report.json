@@ -1,0 +1,1132 @@
+{
+ "tool": "tools/mc-port/mc-port.mjs",
+ "from": "26.2",
+ "to": "26.4",
+ "baselines": {
+  "from": "source",
+  "to": ".mc-port-cache/26.4/src"
+ },
+ "vanillaChanges": {
+  "javaFiles": {
+   "from": 7055,
+   "to": 7536
+  },
+  "added": 809,
+  "removed": 328,
+  "modified": 2982
+ },
+ "eaglerDelta": {
+  "additions": 90,
+  "modifications": 572,
+  "deletions": 3,
+  "modifiedFilesAlsoChangedUpstream": 381,
+  "modifiedFilesGoneFromNewVersion": 20
+ },
+ "merge": {
+  "copied": 7536,
+  "clean": 384,
+  "added": 90,
+  "deleted": 3,
+  "conflictedFiles": 168,
+  "conflicts": 354,
+  "removedUpstream": 328,
+  "failed": 0
+ },
+ "conflictedFiles": [
+  {
+   "file": "com/mojang/blaze3d/pipeline/RenderTarget.java",
+   "conflicts": 3
+  },
+  {
+   "file": "com/mojang/blaze3d/platform/Window.java",
+   "conflicts": 7
+  },
+  {
+   "file": "com/mojang/blaze3d/vertex/PoseStack.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/SystemReport.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/advancements/predicates/MinMaxBounds.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/advancements/triggers/EnterBlockTrigger.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/advancements/triggers/SlideDownBlockTrigger.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/GraphicsPreset.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/KeyMapping.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/KeyboardHandler.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/Minecraft.java",
+   "conflicts": 19
+  },
+  {
+   "file": "net/minecraft/client/MouseHandler.java",
+   "conflicts": 4
+  },
+  {
+   "file": "net/minecraft/client/OptionInstance.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/Options.java",
+   "conflicts": 8
+  },
+  {
+   "file": "net/minecraft/client/gui/Gui.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/gui/GuiGraphicsExtractor.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/components/CommandSuggestions.java",
+   "conflicts": 8
+  },
+  {
+   "file": "net/minecraft/client/gui/components/DebugScreenOverlay.java",
+   "conflicts": 5
+  },
+  {
+   "file": "net/minecraft/client/gui/components/debug/DebugEntryMemory.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/components/debug/DebugEntrySystemSpecs.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/gui/render/GuiRenderer.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/gui/render/pip/GuiSkinRenderer.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/ConnectScreen.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/DeathScreen.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/DirectJoinServerScreen.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/LoadingOverlay.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/ManageServerScreen.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/PauseScreen.java",
+   "conflicts": 9
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/TitleScreen.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/friends/AddFriendWidget.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/friends/FriendsOverlayScreen.java",
+   "conflicts": 9
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/multiplayer/JoinMultiplayerScreen.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/multiplayer/ServerSelectionList.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/options/OnlineOptionsScreen.java",
+   "conflicts": 5
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/options/VideoSettingsScreen.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/options/controls/ControlsScreen.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/packs/PackSelectionScreen.java",
+   "conflicts": 7
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/packs/TransferableSelectionList.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/reporting/ReportPlayerScreen.java",
+   "conflicts": 4
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/social/PlayerEntry.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/social/PresenceHandler.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/social/SocialInteractionsPlayerList.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/social/SocialInteractionsScreen.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/worldselection/EditWorldScreen.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/gui/screens/worldselection/WorldSelectionList.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/model/geom/ModelPart.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl.java",
+   "conflicts": 4
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/ClientLevel.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/ClientPacketListener.java",
+   "conflicts": 6
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/CommonListenerCookie.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/LevelLoadTracker.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/ServerStatusPinger.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/chat/report/ReportEnvironment.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/multiplayer/resolver/ServerAddress.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/player/LocalPlayer.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/renderer/GameRenderer.java",
+   "conflicts": 9
+  },
+  {
+   "file": "net/minecraft/client/renderer/LevelEventHandler.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/renderer/LevelRenderer.java",
+   "conflicts": 6
+  },
+  {
+   "file": "net/minecraft/client/renderer/PostChain.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/renderer/PostPass.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/renderer/ShaderManager.java",
+   "conflicts": 6
+  },
+  {
+   "file": "net/minecraft/client/renderer/WeatherEffectRenderer.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/renderer/block/FluidRenderer.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/renderer/chunk/SectionCompiler.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/renderer/chunk/SectionCopy.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/renderer/chunk/SectionRenderDispatcher.java",
+   "conflicts": 13
+  },
+  {
+   "file": "net/minecraft/client/renderer/chunk/SectionTaskDynamicQueue.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/renderer/extract/LevelExtractor.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/renderer/feature/RenderTypeFeatureRenderer.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/renderer/state/gui/GlyphRenderState.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/client/renderer/texture/SkinTextureDownloader.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/renderer/texture/TextureManager.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/resources/model/ModelManager.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/server/IntegratedServer.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/client/sounds/SoundBufferLibrary.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/client/sounds/SoundEngine.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/client/sounds/SoundManager.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/commands/arguments/ArgumentSignatures.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/commands/arguments/ResourceOrIdArgument.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/core/HolderLookup.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/core/RegistrySetBuilder.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/core/component/DataComponentPatch.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/core/registries/BuiltInRegistries.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/data/recipes/RecipeProvider.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/locale/Language.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/nbt/NbtUtils.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/network/Connection.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/network/FriendlyByteBuf.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/network/PacketProcessor.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/network/chat/LastSeenMessages.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/network/protocol/configuration/ClientboundUpdateEnabledFeaturesPacket.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/network/protocol/login/ClientboundLoginFinishedPacket.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/network/syncher/SynchedEntityData.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/resources/RegistryDataLoader.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/resources/RegistryOps.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/resources/ResourceKey.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/MinecraftServer.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/commands/LootCommand.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/commands/ReturnCommand.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/commands/TeleportCommand.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/server/commands/TimeCommand.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/level/ChunkMap.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/server/level/ChunkTaskPriorityQueue.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/server/level/DistanceManager.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/server/level/GenerationChunkHolder.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/level/ServerLevel.java",
+   "conflicts": 4
+  },
+  {
+   "file": "net/minecraft/server/network/PlayerChunkSender.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/network/ServerCommonPacketListenerImpl.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/network/ServerConnectionListener.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/network/ServerGamePacketListenerImpl.java",
+   "conflicts": 5
+  },
+  {
+   "file": "net/minecraft/server/network/ServerLoginPacketListenerImpl.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/server/packs/PathPackResources.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/server/packs/VanillaPackResources.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/stats/ServerStatsCounter.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/CubicSpline.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/util/FileUtil.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/PlaceholderLookupProvider.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/ProblemReporter.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/DataFixers.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/BlockEntityIdFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/ChunkPalettedStorageFix.java",
+   "conflicts": 6
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/EntityAttributeBaseValueFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/EntityBlockStateFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/EntityEquipmentToArmorAndHandFix.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/EntityIdFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/EntityPaintingMotiveFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/EntityRenameFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/ItemStackSpawnEggFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/ItemStackTheFlatteningFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/ParticleUnflatteningFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/fixes/TextComponentHoverAndClickEventFix.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/datafix/schemas/V99.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/util/filefix/access/FileAccess.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/attribute/modifier/ColorModifier.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/entity/Entity.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/entity/npc/villager/Villager.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/world/entity/player/Player.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/entity/variant/StructureCheck.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/world/level/biome/Climate.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/biome/MobSpawnSettings.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/block/state/BlockBehaviour.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/block/state/StateDefinition.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/chunk/ChunkGeneratorStructureState.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/chunk/LevelChunk.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/chunk/LevelChunkSection.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/chunk/status/ChunkStep.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/chunk/storage/IOWorker.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/world/level/chunk/storage/SectionStorage.java",
+   "conflicts": 2
+  },
+  {
+   "file": "net/minecraft/world/level/entity/EntitySection.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/entity/PersistentEntitySectionManager.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/NoiseChunk.java",
+   "conflicts": 7
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/NoiseSettings.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/blending/BlendingData.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/feature/MultifaceGrowthFeature.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/placement/PlacedFeature.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/structure/StructureCheck.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/structure/placement/RandomSpreadStructurePlacement.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/synth/NormalNoise.java",
+   "conflicts": 4
+  },
+  {
+   "file": "net/minecraft/world/level/levelgen/synth/PerlinNoise.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/storage/LevelStorageSource.java",
+   "conflicts": 3
+  },
+  {
+   "file": "net/minecraft/world/level/storage/SavedDataStorage.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/storage/loot/ValidationContext.java",
+   "conflicts": 1
+  },
+  {
+   "file": "net/minecraft/world/level/storage/loot/functions/SetCustomModelDataFunction.java",
+   "conflicts": 1
+  }
+ ],
+ "removedByUpstream": [
+  "com/mojang/blaze3d/GLFWErrorCapture.java",
+  "com/mojang/blaze3d/GLFWErrorScope.java",
+  "com/mojang/blaze3d/GpuDeviceLossException.java",
+  "com/mojang/blaze3d/GpuFormat.java",
+  "com/mojang/blaze3d/GpuOutOfMemoryException.java",
+  "com/mojang/blaze3d/IndexType.java",
+  "com/mojang/blaze3d/PrimitiveTopology.java",
+  "com/mojang/blaze3d/buffers/GpuBuffer.java",
+  "com/mojang/blaze3d/buffers/GpuBufferSlice.java",
+  "com/mojang/blaze3d/buffers/GpuFence.java",
+  "com/mojang/blaze3d/opengl/BufferStorage.java",
+  "com/mojang/blaze3d/opengl/DirectStateAccess.java",
+  "com/mojang/blaze3d/opengl/FrameBufferAttachment.java",
+  "com/mojang/blaze3d/opengl/FrameBufferCache.java",
+  "com/mojang/blaze3d/opengl/GlBackend.java",
+  "com/mojang/blaze3d/opengl/GlBuffer.java",
+  "com/mojang/blaze3d/opengl/GlCommandEncoder.java",
+  "com/mojang/blaze3d/opengl/GlConst.java",
+  "com/mojang/blaze3d/opengl/GlDebug.java",
+  "com/mojang/blaze3d/opengl/GlDebugLabel.java",
+  "com/mojang/blaze3d/opengl/GlDevice.java",
+  "com/mojang/blaze3d/opengl/GlFence.java",
+  "com/mojang/blaze3d/opengl/GlHeuristics.java",
+  "com/mojang/blaze3d/opengl/GlProgram.java",
+  "com/mojang/blaze3d/opengl/GlQueryPool.java",
+  "com/mojang/blaze3d/opengl/GlRenderPass.java",
+  "com/mojang/blaze3d/opengl/GlRenderPipeline.java",
+  "com/mojang/blaze3d/opengl/GlSampler.java",
+  "com/mojang/blaze3d/opengl/GlShaderModule.java",
+  "com/mojang/blaze3d/opengl/GlStateManager.java",
+  "com/mojang/blaze3d/opengl/GlSurface.java",
+  "com/mojang/blaze3d/opengl/GlTexture.java",
+  "com/mojang/blaze3d/opengl/GlTextureView.java",
+  "com/mojang/blaze3d/opengl/GlTransientMemory.java",
+  "com/mojang/blaze3d/opengl/GlUtil.java",
+  "com/mojang/blaze3d/opengl/Uniform.java",
+  "com/mojang/blaze3d/opengl/VertexArrayCache.java",
+  "com/mojang/blaze3d/opengl/package-info.java",
+  "com/mojang/blaze3d/pipeline/BindGroupLayout.java",
+  "com/mojang/blaze3d/pipeline/BlendEquation.java",
+  "com/mojang/blaze3d/pipeline/BlendFunction.java",
+  "com/mojang/blaze3d/pipeline/ColorTargetState.java",
+  "com/mojang/blaze3d/pipeline/CompiledRenderPipeline.java",
+  "com/mojang/blaze3d/pipeline/DepthStencilState.java",
+  "com/mojang/blaze3d/platform/BlendFactor.java",
+  "com/mojang/blaze3d/platform/BlendOp.java",
+  "com/mojang/blaze3d/platform/CompareOp.java",
+  "com/mojang/blaze3d/platform/GLX.java",
+  "com/mojang/blaze3d/platform/PolygonMode.java",
+  "com/mojang/blaze3d/preprocessor/GlslPreprocessor.java",
+  "com/mojang/blaze3d/preprocessor/package-info.java",
+  "com/mojang/blaze3d/shaders/GpuDebugOptions.java",
+  "com/mojang/blaze3d/shaders/ShaderSource.java",
+  "com/mojang/blaze3d/shaders/ShaderType.java",
+  "com/mojang/blaze3d/shaders/UniformType.java",
+  "com/mojang/blaze3d/shaders/package-info.java",
+  "com/mojang/blaze3d/systems/BackendCreationException.java",
+  "com/mojang/blaze3d/systems/CommandEncoder.java",
+  "com/mojang/blaze3d/systems/CommandEncoderBackend.java",
+  "com/mojang/blaze3d/systems/DeviceFeatures.java",
+  "com/mojang/blaze3d/systems/DeviceInfo.java",
+  "com/mojang/blaze3d/systems/DeviceLimits.java",
+  "com/mojang/blaze3d/systems/DeviceType.java",
+  "com/mojang/blaze3d/systems/GpuBackend.java",
+  "com/mojang/blaze3d/systems/GpuDevice.java",
+  "com/mojang/blaze3d/systems/GpuDeviceBackend.java",
+  "com/mojang/blaze3d/systems/GpuQuery.java",
+  "com/mojang/blaze3d/systems/GpuQueryPool.java",
+  "com/mojang/blaze3d/systems/GpuSurface.java",
+  "com/mojang/blaze3d/systems/GpuSurfaceBackend.java",
+  "com/mojang/blaze3d/systems/HintsAndWorkarounds.java",
+  "com/mojang/blaze3d/systems/RenderPass.java",
+  "com/mojang/blaze3d/systems/RenderPassBackend.java",
+  "com/mojang/blaze3d/systems/RenderPassDescriptor.java",
+  "com/mojang/blaze3d/systems/ScissorState.java",
+  "com/mojang/blaze3d/systems/SurfaceException.java",
+  "com/mojang/blaze3d/systems/TracyGpuProfiler.java",
+  "com/mojang/blaze3d/systems/TransientMemory.java",
+  "com/mojang/blaze3d/textures/AddressMode.java",
+  "com/mojang/blaze3d/textures/FilterMode.java",
+  "com/mojang/blaze3d/textures/GpuSampler.java",
+  "com/mojang/blaze3d/textures/GpuTexture.java",
+  "com/mojang/blaze3d/textures/GpuTextureView.java",
+  "com/mojang/blaze3d/textures/package-info.java",
+  "com/mojang/blaze3d/util/TransientBlockAllocator.java",
+  "com/mojang/blaze3d/util/package-info.java",
+  "com/mojang/blaze3d/vulkan/Destroyable.java",
+  "com/mojang/blaze3d/vulkan/DestructionQueue.java",
+  "com/mojang/blaze3d/vulkan/VulkanBackend.java",
+  "com/mojang/blaze3d/vulkan/VulkanBindGroupLayout.java",
+  "com/mojang/blaze3d/vulkan/VulkanCommandEncoder.java",
+  "com/mojang/blaze3d/vulkan/VulkanCommandPool.java",
+  "com/mojang/blaze3d/vulkan/VulkanConst.java",
+  "com/mojang/blaze3d/vulkan/VulkanDebug.java",
+  "com/mojang/blaze3d/vulkan/VulkanDevice.java",
+  "com/mojang/blaze3d/vulkan/VulkanGpuBuffer.java",
+  "com/mojang/blaze3d/vulkan/VulkanGpuSampler.java",
+  "com/mojang/blaze3d/vulkan/VulkanGpuSurface.java",
+  "com/mojang/blaze3d/vulkan/VulkanGpuTexture.java",
+  "com/mojang/blaze3d/vulkan/VulkanGpuTextureView.java",
+  "com/mojang/blaze3d/vulkan/VulkanInstance.java",
+  "com/mojang/blaze3d/vulkan/VulkanPhysicalDevice.java",
+  "com/mojang/blaze3d/vulkan/VulkanQueryPool.java",
+  "com/mojang/blaze3d/vulkan/VulkanQueue.java",
+  "com/mojang/blaze3d/vulkan/VulkanRenderPass.java",
+  "com/mojang/blaze3d/vulkan/VulkanRenderPipeline.java",
+  "com/mojang/blaze3d/vulkan/VulkanTransientMemory.java",
+  "com/mojang/blaze3d/vulkan/VulkanUtils.java",
+  "com/mojang/blaze3d/vulkan/checkpoints/AbstractCheckpointStorage.java",
+  "com/mojang/blaze3d/vulkan/checkpoints/AmdCheckpointExtension.java",
+  "com/mojang/blaze3d/vulkan/checkpoints/CheckpointExtension.java",
+  "com/mojang/blaze3d/vulkan/checkpoints/NoopCheckpointExtension.java",
+  "com/mojang/blaze3d/vulkan/checkpoints/NvidiaCheckpointExtension.java",
+  "com/mojang/blaze3d/vulkan/checkpoints/package-info.java",
+  "com/mojang/blaze3d/vulkan/glsl/GlslCompiler.java",
+  "com/mojang/blaze3d/vulkan/glsl/IntermediaryShaderModule.java",
+  "com/mojang/blaze3d/vulkan/glsl/ShaderCompileException.java",
+  "com/mojang/blaze3d/vulkan/glsl/SpvSampler.java",
+  "com/mojang/blaze3d/vulkan/glsl/SpvUniformBuffer.java",
+  "com/mojang/blaze3d/vulkan/glsl/SpvVariable.java",
+  "com/mojang/blaze3d/vulkan/glsl/SpvcUtil.java",
+  "com/mojang/blaze3d/vulkan/glsl/package-info.java",
+  "com/mojang/blaze3d/vulkan/init/VulkanFeature.java",
+  "com/mojang/blaze3d/vulkan/init/VulkanPNextStruct.java",
+  "com/mojang/blaze3d/vulkan/init/package-info.java",
+  "com/mojang/blaze3d/vulkan/package-info.java",
+  "com/mojang/realmsclient/gui/screens/AddRealmPopupScreen.java",
+  "net/minecraft/advancements/predicates/ContextAwarePredicate.java",
+  "net/minecraft/client/color/item/MapColor.java",
+  "net/minecraft/client/gui/components/debug/DebugEntryPostEffect.java",
+  "net/minecraft/client/gui/font/TextFieldHelper.java",
+  "net/minecraft/client/gui/screens/MultiplayerOptionsScreen.java",
+  "net/minecraft/client/gui/screens/options/DifficultyButtons.java",
+  "net/minecraft/client/gui/screens/options/WorldOptionsScreen.java",
+  "net/minecraft/client/gui/screens/recipebook/RecipeBookTabButton.java",
+  "net/minecraft/client/model/BabyModelTransform.java",
+  "net/minecraft/client/model/monster/zombie/AbstractZombieModel.java",
+  "net/minecraft/client/multiplayer/ClientSuggestionProvider.java",
+  "net/minecraft/client/particle/SoulParticle.java",
+  "net/minecraft/client/renderer/DynamicUniformStorage.java",
+  "net/minecraft/client/renderer/DynamicUniforms.java",
+  "net/minecraft/client/renderer/ItemInHandRenderer.java",
+  "net/minecraft/client/renderer/RenderPipelines.java",
+  "net/minecraft/client/renderer/feature/NameTagFeatureRenderer.java",
+  "net/minecraft/client/renderer/rendertype/OutputTarget.java",
+  "net/minecraft/client/renderer/texture/AbstractTexture.java",
+  "net/minecraft/client/renderer/texture/CubeMapTexture.java",
+  "net/minecraft/client/renderer/texture/Dumpable.java",
+  "net/minecraft/client/renderer/texture/DynamicTexture.java",
+  "net/minecraft/client/renderer/texture/ReloadableTexture.java",
+  "net/minecraft/client/renderer/texture/SimpleTexture.java",
+  "net/minecraft/client/renderer/texture/TickableTexture.java",
+  "net/minecraft/client/resources/sounds/UnderwaterAmbientSoundInstances.java",
+  "net/minecraft/commands/SharedSuggestionProvider.java",
+  "net/minecraft/commands/arguments/ResourceKeyArgument.java",
+  "net/minecraft/commands/arguments/ResourceOrTagKeyArgument.java",
+  "net/minecraft/commands/synchronization/ArgumentTypeInfo.java",
+  "net/minecraft/commands/synchronization/ArgumentTypeInfos.java",
+  "net/minecraft/commands/synchronization/ArgumentUtils.java",
+  "net/minecraft/commands/synchronization/SingletonArgumentInfo.java",
+  "net/minecraft/commands/synchronization/SuggestionProviders.java",
+  "net/minecraft/commands/synchronization/brigadier/DoubleArgumentInfo.java",
+  "net/minecraft/commands/synchronization/brigadier/FloatArgumentInfo.java",
+  "net/minecraft/commands/synchronization/brigadier/IntegerArgumentInfo.java",
+  "net/minecraft/commands/synchronization/brigadier/LongArgumentInfo.java",
+  "net/minecraft/commands/synchronization/brigadier/StringArgumentSerializer.java",
+  "net/minecraft/commands/synchronization/brigadier/package-info.java",
+  "net/minecraft/commands/synchronization/package-info.java",
+  "net/minecraft/core/Direction8.java",
+  "net/minecraft/core/RegistryCodecs.java",
+  "net/minecraft/core/dispenser/BoatDispenseItemBehavior.java",
+  "net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java",
+  "net/minecraft/core/dispenser/DispenseItemBehavior.java",
+  "net/minecraft/core/dispenser/EquipmentDispenseItemBehavior.java",
+  "net/minecraft/core/dispenser/FlintAndSteelDispenseItemBehavior.java",
+  "net/minecraft/core/dispenser/MinecartDispenseItemBehavior.java",
+  "net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java",
+  "net/minecraft/core/dispenser/ProjectileDispenseBehavior.java",
+  "net/minecraft/core/dispenser/ShearsDispenseItemBehavior.java",
+  "net/minecraft/core/dispenser/ShulkerBoxDispenseBehavior.java",
+  "net/minecraft/core/dispenser/SpawnEggItemBehavior.java",
+  "net/minecraft/core/dispenser/SulfurCubeBlockDispenseItemBehavior.java",
+  "net/minecraft/data/worldgen/SurfaceRuleData.java",
+  "net/minecraft/network/protocol/game/ServerPacketListener.java",
+  "net/minecraft/network/protocol/game/ServerboundSwingPacket.java",
+  "net/minecraft/network/protocol/login/ClientboundHelloPacket.java",
+  "net/minecraft/network/protocol/login/ClientboundLoginCompressionPacket.java",
+  "net/minecraft/resources/HolderSetCodec.java",
+  "net/minecraft/resources/RegistryFileCodec.java",
+  "net/minecraft/resources/RegistryFixedCodec.java",
+  "net/minecraft/server/ConsoleInput.java",
+  "net/minecraft/server/commands/ItemCommands.java",
+  "net/minecraft/server/packs/AbstractPackResources.java",
+  "net/minecraft/server/packs/CompositePackResources.java",
+  "net/minecraft/server/packs/DownloadCacheCleaner.java",
+  "net/minecraft/server/packs/DownloadQueue.java",
+  "net/minecraft/util/Crypt.java",
+  "net/minecraft/util/CryptException.java",
+  "net/minecraft/util/KeyDispatchDataCodec.java",
+  "net/minecraft/util/datafix/fixes/AbstractBlockPropertyFix.java",
+  "net/minecraft/util/datafix/fixes/AddFieldFix.java",
+  "net/minecraft/util/datafix/fixes/BlockPropertyRenameAndFix.java",
+  "net/minecraft/util/datafix/fixes/BlockRenameFix.java",
+  "net/minecraft/util/datafix/fixes/CarvingStepRemoveFix.java",
+  "net/minecraft/util/datafix/fixes/JigsawRotationFix.java",
+  "net/minecraft/util/parsing/packrat/SuggestionSupplier.java",
+  "net/minecraft/util/parsing/packrat/commands/ResourceSuggestion.java",
+  "net/minecraft/world/damagesource/FallLocation.java",
+  "net/minecraft/world/entity/ai/behavior/TryFindLandNearWater.java",
+  "net/minecraft/world/entity/ai/behavior/TryFindWater.java",
+  "net/minecraft/world/entity/ai/goal/CatLieOnBedGoal.java",
+  "net/minecraft/world/entity/ai/goal/TryFindWaterGoal.java",
+  "net/minecraft/world/entity/monster/EnderMan.java",
+  "net/minecraft/world/item/AxeItem.java",
+  "net/minecraft/world/item/BedItem.java",
+  "net/minecraft/world/item/HoeItem.java",
+  "net/minecraft/world/item/PlaceOnWaterBlockItem.java",
+  "net/minecraft/world/item/ShovelItem.java",
+  "net/minecraft/world/item/SignItem.java",
+  "net/minecraft/world/item/alchemy/PotionBrewing.java",
+  "net/minecraft/world/item/component/MapItemColor.java",
+  "net/minecraft/world/item/equipment/trim/MaterialAssetGroup.java",
+  "net/minecraft/world/level/NoiseColumn.java",
+  "net/minecraft/world/level/block/BlockTypes.java",
+  "net/minecraft/world/level/block/DirtPathBlock.java",
+  "net/minecraft/world/level/block/RedStoneWireBlock.java",
+  "net/minecraft/world/level/block/SoundType.java",
+  "net/minecraft/world/level/block/entity/FuelValues.java",
+  "net/minecraft/world/level/levelgen/BelowZeroRetrogen.java",
+  "net/minecraft/world/level/levelgen/DensityFunction.java",
+  "net/minecraft/world/level/levelgen/DensityFunctions.java",
+  "net/minecraft/world/level/levelgen/OreVeinifier.java",
+  "net/minecraft/world/level/levelgen/SurfaceRules.java",
+  "net/minecraft/world/level/levelgen/SurfaceSystem.java",
+  "net/minecraft/world/level/levelgen/WorldGenerationContext.java",
+  "net/minecraft/world/level/levelgen/carver/CanyonCarverConfiguration.java",
+  "net/minecraft/world/level/levelgen/carver/CarverConfiguration.java",
+  "net/minecraft/world/level/levelgen/carver/CarverDebugSettings.java",
+  "net/minecraft/world/level/levelgen/carver/CarvingContext.java",
+  "net/minecraft/world/level/levelgen/carver/CaveCarverConfiguration.java",
+  "net/minecraft/world/level/levelgen/carver/ConfiguredWorldCarver.java",
+  "net/minecraft/world/level/levelgen/carver/NetherWorldCarver.java",
+  "net/minecraft/world/level/levelgen/feature/BasaltColumnsFeature.java",
+  "net/minecraft/world/level/levelgen/feature/BasaltPillarFeature.java",
+  "net/minecraft/world/level/levelgen/feature/ConfiguredFeature.java",
+  "net/minecraft/world/level/levelgen/feature/CoralFeature.java",
+  "net/minecraft/world/level/levelgen/feature/CoralMushroomFeature.java",
+  "net/minecraft/world/level/levelgen/feature/DesertWellFeature.java",
+  "net/minecraft/world/level/levelgen/feature/FeaturePlaceContext.java",
+  "net/minecraft/world/level/levelgen/feature/FossilFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/GlowstoneFeature.java",
+  "net/minecraft/world/level/levelgen/feature/HugeFungusConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/KelpFeature.java",
+  "net/minecraft/world/level/levelgen/feature/LargeDripstoneFeature.java",
+  "net/minecraft/world/level/levelgen/feature/NetherForestVegetationFeature.java",
+  "net/minecraft/world/level/levelgen/feature/SeaPickleFeature.java",
+  "net/minecraft/world/level/levelgen/feature/SeagrassFeature.java",
+  "net/minecraft/world/level/levelgen/feature/TwistingVinesFeature.java",
+  "net/minecraft/world/level/levelgen/feature/WeepingVinesFeature.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/BlockBlobConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/BlockColumnConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/BlockPileConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/BlockStateConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/ColumnFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/CompositeFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/CountConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/DeltaFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/DiskConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/EndGatewayConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/EndSpikeConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/FallenTreeConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/FeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/GeodeConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/HugeMushroomFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/LargeDripstoneConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/LayerConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/MultifaceGrowthConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/NetherForestVegetationConfig.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/NoneFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/OreConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/ProbabilityFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/RandomBooleanFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/RandomFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/ReplaceBlockConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/ReplaceSphereConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/RootSystemConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/SculkPatchConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/SimpleBlockConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/SpeleothemClusterConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/SpeleothemConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/SpikeConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/SpringConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/TemplateFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/TreeConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/TwistingVinesConfig.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/UnderwaterMagmaConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/VegetationPatchConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/WeightedRandomFeatureConfiguration.java",
+  "net/minecraft/world/level/levelgen/feature/configurations/package-info.java",
+  "net/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProviderType.java",
+  "net/minecraft/world/level/levelgen/material/MaterialRuleList.java",
+  "net/minecraft/world/level/levelgen/placement/PlacementModifierType.java",
+  "net/minecraft/world/level/levelgen/placement/RandomOffsetPlacement.java",
+  "net/minecraft/world/level/levelgen/structure/StructurePieceAccessor.java",
+  "net/minecraft/world/level/levelgen/structure/pieces/PieceGenerator.java",
+  "net/minecraft/world/level/levelgen/structure/pieces/PieceGeneratorSupplier.java",
+  "net/minecraft/world/level/levelgen/structure/placement/StructurePlacementType.java",
+  "net/minecraft/world/level/levelgen/structure/templatesystem/RuleTestType.java",
+  "net/minecraft/world/level/levelgen/synth/ImprovedNoise.java",
+  "net/minecraft/world/level/levelgen/synth/PerlinSimplexNoise.java",
+  "net/minecraft/world/level/storage/loot/IntRange.java",
+  "net/minecraft/world/level/storage/loot/entries/LootPoolSingletonContainer.java",
+  "net/minecraft/world/level/storage/loot/functions/FunctionReference.java",
+  "net/minecraft/world/level/storage/loot/predicates/ConditionReference.java",
+  "net/minecraft/world/level/storage/loot/predicates/LootItemBlockStatePropertyCondition.java",
+  "net/minecraft/world/level/storage/loot/predicates/LootItemConditions.java",
+  "net/minecraft/world/level/storage/loot/predicates/ValueCheckCondition.java",
+  "net/minecraft/world/level/storage/loot/providers/number/BinomialDistributionGenerator.java",
+  "net/minecraft/world/level/storage/loot/providers/number/ConstantValue.java",
+  "net/minecraft/world/level/storage/loot/providers/number/EnchantmentLevelProvider.java",
+  "net/minecraft/world/level/storage/loot/providers/number/EnvironmentAttributeValue.java",
+  "net/minecraft/world/level/storage/loot/providers/number/NumberProvider.java",
+  "net/minecraft/world/level/storage/loot/providers/number/NumberProviders.java",
+  "net/minecraft/world/level/storage/loot/providers/number/ScoreboardValue.java",
+  "net/minecraft/world/level/storage/loot/providers/number/StorageValue.java",
+  "net/minecraft/world/level/storage/loot/providers/number/Sum.java",
+  "net/minecraft/world/level/storage/loot/providers/number/UniformGenerator.java",
+  "net/minecraft/world/level/validation/ForbiddenSymlinkInfo.java"
+ ],
+ "addedByEagler": [
+  "net/lax1dude/eaglercraft/v1_8/mesh/MeshJobCodec.java",
+  "net/lax1dude/eaglercraft/v1_8/mesh/MeshResultCodec.java",
+  "net/lax1dude/eaglercraft/v1_8/mesh/MeshWorkerCompiler.java",
+  "net/lax1dude/eaglercraft/v1_8/mesh/MeshWorkerRuntime.java",
+  "net/lax1dude/eaglercraft/v1_8/mesh/ModelTableCodec.java",
+  "net/lax1dude/eaglercraft/v1_8/mesh/SectionSnapshot.java",
+  "net/lax1dude/eaglercraft/v1_8/mesh/SectionSnapshotBuilder.java",
+  "net/lax1dude/eaglercraft/v1_8/mesh/WorkerRenderSectionRegion.java",
+  "net/lax1dude/eaglercraft/v1_8/minecraft/BrowserResourceReloadExecutor.java",
+  "net/lax1dude/eaglercraft/v1_8/minecraft/EaglerClientPerf.java",
+  "net/lax1dude/eaglercraft/v1_8/minecraft/EaglerEPKPackResources.java",
+  "net/lax1dude/eaglercraft/v1_8/minecraft/EaglerHosted.java",
+  "net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModDeclaredBlockStates.java",
+  "net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModPackResources.java",
+  "net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModResolvedLanguageListener.java",
+  "net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModResourceBridge.java",
+  "net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModResourceModelProbe.java",
+  "net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModResourceMountRequests.java",
+  "net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModResourcePackSource.java",
+  "net/lax1dude/eaglercraft/v1_8/mods/resources/EaglerModResourceSnapshot.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/CapePackets.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/CustomCape.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/CustomSkin.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/DefaultCapes.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/DefaultSkins.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerBorderBoxWidget26.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerCapeScreen26.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerCapedSkinWidget26.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerDefaultUsernameNoteScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerDropdownWidget26.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerImportExportScreen26.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerProfile.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerProfileScreen26.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/EaglerSkinCache26.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/ProfileExporter.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/ProfileImporter.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/SkinConverter.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/SkinModel.java",
+  "net/lax1dude/eaglercraft/v1_8/profile/SkinPackets.java",
+  "net/lax1dude/eaglercraft/v1_8/socket/AddressResolver.java",
+  "net/lax1dude/eaglercraft/v1_8/socket/EaglerXHandshake.java",
+  "net/lax1dude/eaglercraft/v1_8/socket/EaglerXStatusQuery.java",
+  "net/lax1dude/eaglercraft/v1_8/socket/WebSocketPacketBridge.java",
+  "net/lax1dude/eaglercraft/v1_8/socket/WebSocketPumpPolicy.java",
+  "net/lax1dude/eaglercraft/v1_8/socket/WispSocketClient.java",
+  "net/lax1dude/eaglercraft/v1_8/socket/WispcraftAccount.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/SingleplayerInboundPumpPolicy.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/SingleplayerServerController26.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerBackupWorldScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerCreateWorldSelectionScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerIntegratedServerBusyScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerIntegratedServerStartupScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerLocalProgressScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerNameWorldImportScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerServerCrashedScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/IsolatedAppGuideScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/IsolatedAppLink.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/RelayEditScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/RelaySettingsLink.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/gui/RelaySettingsScreen.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/relay/RelaySettings.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerBoundedTickProfiler.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerChunkIOExecutor.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerIntegratedServerHost.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerIntegratedServerWorker26.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerProgressListener.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerServerPerf.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerServerState.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerVFSChunkStorage.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerVFSTemplateSource.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerVFSWorldStorage.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerWorkerHandoff.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerWorldgenExecutor.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/EaglerWorldgenYield.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/MinecraftBackedHost.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/ServerWorkerProtocol.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/WorkerIntegratedServerHost.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/WorkerPacketBridge.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/WorkerWorldLoader.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/export/EaglerConvertProgress.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/export/WorldConverterEPK26.java",
+  "net/lax1dude/eaglercraft/v1_8/sp/server/export/WorldConverterMCA26.java",
+  "net/lax1dude/eaglercraft/v1_8/touch_gui/TouchControls26.java",
+  "net/minecraft/client/gui/screens/EaglerCreditsScreen.java",
+  "net/minecraft/client/main/WebTypeTokens.java",
+  "net/minecraft/client/main/WebValueConverters.java",
+  "net/minecraft/client/multiplayer/ParticleAdmissionController.java",
+  "net/minecraft/client/multiplayer/ServerPingAdmission.java",
+  "net/minecraft/network/BrowserParticlePacketGate.java",
+  "net/minecraft/world/entity/projectile/FireworkRocketBoostGuard.java"
+ ],
+ "note": "Paths only. No Mojang source text is stored here. Regenerate the full tree with: node tools/mc-port/mc-port.mjs port --from 26.2 --to 26.4"
+}

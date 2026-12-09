@@ -1,0 +1,32 @@
+# Gradle state and generated output.
+# Only the root build directory and the one-level Gradle module build
+# directories are ignored. `tools/build/` is source code, not build output.
+.gradle/
+/build/
+/game/build/
+/platform/build/
+/platform-lwjgl/build/
+/platform-teavm/build/
+/teavm-compat/build/
+/target_*/build/
+
+# Local toolchain output
+node_modules/
+wasm-toolchain/generated/
+run/
+natives/
+*.log
+
+# Minecraft source migration workspace (official jars + decompiled trees).
+# The patcher never commits Mojang's jar or the unpatched decompiled trees.
+.mc-port-cache/
+.work/
+
+# Build products that are large and reproducible
+*.epk
+*.wasm
+*.wasm.br
+*.wasm.gz
+*-worker.wasm
+*.swbn
+eaglercraft-*.html
