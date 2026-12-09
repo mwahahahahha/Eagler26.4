@@ -786,5 +786,7 @@
       "count": 1
     }
   ],
-  "unresolvedMarkers": []
+  "unresolvedMarkers": [],
+  "replacedCount": 168,
+  "replacedFiles": "docs/port-26.4-replaced-files.txt"
 }

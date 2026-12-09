@@ -7,8 +7,10 @@
 //   3. anything else -> keep the 26.4 upstream side and record the dropped
 //      Eaglercraft hunk so it can be re-ported by hand.
 //
-// The output is a compilable base, not a finished port. Every dropped hunk is
-// listed in the report.
+// The output is a starting base, not a finished port. A conflict that splits a
+// method can still leave invalid code, so the port step also replaces every
+// conflicted file with the pure new-version source (see
+// docs/port-26.4-replaced-files.txt). Every dropped hunk is listed in the report.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -57,7 +59,6 @@ function resolveFile(file) {
   if (!text.includes("<<<<<<< ")) return null;
   const lines = text.split("\n");
   const out = [];
-  let droppedHere = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -97,7 +98,6 @@ function resolveFile(file) {
       chosen = theirs;
       stats.keptTheirs++;
       stats.dropped++;
-      droppedHere++;
       stats.droppedByFile[rel] = (stats.droppedByFile[rel] || 0) + 1;
     }
     out.push(...chosen);
@@ -105,7 +105,7 @@ function resolveFile(file) {
 
   fs.writeFileSync(file, out.join("\n"));
   stats.files++;
-  return droppedHere;
+  return true;
 }
 
 for (const file of walk(root)) resolveFile(file);
