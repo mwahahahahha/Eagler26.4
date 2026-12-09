@@ -146,7 +146,7 @@ withOperationLock(path.join(generated, "standalone-link-cache"), cacheOwner => {
   // code. Including the Java-only jars here preserves the existing web behavior
   // while allowing strict missing-class validation to remain enabled.
   programClasspath.push(
-    findGradleModuleJar("com.mojang", "jtracy", "1.0.37", "jtracy-1.0.37.jar"),
+    findGradleModuleJar("com.mojang", "jtracy", "1.14.42", "jtracy-1.14.42.jar"),
     findGradleModuleJar("io.netty", "netty-transport-classes-epoll", "4.2.19.Final",
         "netty-transport-classes-epoll-4.2.19.Final.jar"),
     findGradleModuleJar("io.netty", "netty-transport-classes-kqueue", "4.2.19.Final",
