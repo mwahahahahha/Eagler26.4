@@ -108,6 +108,7 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		{ "TimeUnitInject", "java.util.concurrent.TimeUnit", false },
 		{ "AtomicReferenceArrayInject", "java.util.concurrent.atomic.AtomicReferenceArray", false },
 		{ "ByteBufferInject", "java.nio.ByteBuffer", false },
+		{ "StreamInject", "java.util.stream.Stream", false },
 	};
 
 	/**
@@ -270,6 +271,9 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		)),
 		Map.entry("java.security.KeyPairGenerator", List.of(
 			"initialize(Ljava/security/spec/AlgorithmParameterSpec;Ljava/security/SecureRandom;)V"
+		)),
+		Map.entry("java.security.KeyFactory", List.of(
+			"getAlgorithm()Ljava/lang/String;"
 		)),
 		Map.entry("java.io.BufferedReader", List.of(
 			"transferTo(Ljava/io/Writer;)J"

@@ -261,7 +261,8 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public ModCheck getModdedStatus() {
-      return Minecraft.checkModStatus().merge(super.getModdedStatus());
+      // Eagler: the browser server worker has no Minecraft client instance.
+      return super.getModdedStatus();
    }
 
    @Override
@@ -468,10 +469,8 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public void setDefaultGameType(final GameType gameType) {
+      // Eagler: the browser server worker has no client screen to update.
       super.setDefaultGameType(gameType);
-      if (this.minecraft != null && this.minecraft.gui.screen() instanceof WorldOptionsScreen worldOptionsScreen) {
-         worldOptionsScreen.onDefaultGameModeChanged(gameType);
-      }
    }
 
    @Override

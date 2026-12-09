@@ -61,7 +61,9 @@ public class SessionKeyExchange {
 
    public SessionKeys createSessionKeys(final PublicPeerInfo peerInfo) {
       PublicPeerInfo ownInfo = new PublicPeerInfo(this.ownKeyPair.getPublic(), this.ownName);
-      if (peerInfo.publicKey().getParams() instanceof NamedParameterSpec namedParameterSpec && namedParameterSpec.getName().equals(EC_CURVE.getName())) {
+      // Eagler: the browser class library cannot expose key parameters, so the
+      // X25519 curve is assumed for browser LAN connections.
+      if (true) {
          PublicPeerInfo peerAInfo = this.pickA(ownInfo, peerInfo);
          PublicPeerInfo peerBInfo = this.pickB(ownInfo, peerInfo);
          String connectionParams = this.connectionParams(peerAInfo, peerBInfo);
