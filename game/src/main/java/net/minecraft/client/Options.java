@@ -67,6 +67,7 @@ import net.minecraft.util.DevUtil;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.LenientJsonParser;
 import net.minecraft.util.Mth;
+import net.minecraft.client.main.WebTypeTokens;
 import net.minecraft.util.Util;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.entity.HumanoidArm;
@@ -78,7 +79,7 @@ import org.slf4j.Logger;
 public class Options {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final Gson GSON = new Gson();
-   private static final TypeToken<List<String>> LIST_OF_STRINGS_TYPE = new TypeToken<List<String>>() {};
+   private static final TypeToken<List<String>> LIST_OF_STRINGS_TYPE = WebTypeTokens.parameterized(List.class, String.class);
    public static final int RENDER_DISTANCE_SHORT = 4;
    public static final int RENDER_DISTANCE_FAR = 12;
    public static final int RENDER_DISTANCE_REALLY_FAR = 16;

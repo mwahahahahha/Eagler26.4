@@ -15,6 +15,7 @@ import java.util.Map.Entry;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.debug.DebugFact;
+import net.minecraft.client.main.WebTypeTokens;
 import net.minecraft.client.resources.sounds.Sound;
 import net.minecraft.client.resources.sounds.SoundEventRegistration;
 import net.minecraft.client.resources.sounds.SoundEventRegistrationSerializer;
@@ -41,7 +42,7 @@ public class SoundManager extends SimplePreparableReloadListener<SoundManager.Pr
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final String SOUNDS_PATH = "sounds.json";
    private static final Gson GSON = new GsonBuilder().registerTypeAdapter(SoundEventRegistration.class, new SoundEventRegistrationSerializer()).create();
-   private static final TypeToken<Map<String, SoundEventRegistration>> SOUND_EVENT_REGISTRATION_TYPE = new TypeToken<Map<String, SoundEventRegistration>>() {};
+   private static final TypeToken<Map<String, SoundEventRegistration>> SOUND_EVENT_REGISTRATION_TYPE = WebTypeTokens.parameterized(Map.class, String.class, SoundEventRegistration.class);
    private final Map<Identifier, WeighedSoundEvents> registry = new HashMap<>();
    private final SoundEngine soundEngine;
    private final Map<Identifier, Resource> soundCache = new HashMap<>();
