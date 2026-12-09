@@ -354,7 +354,7 @@ public final class NormalNoise {
       private static final Codec<DoubleList> AMPLITUDE_MODIFIERS_CODEC = Codec.doubleRange(0.0, 1000000.0)
          .listOf(0, 32)
          .xmap(DoubleArrayList::new, Function.identity());
-      public static final Codec<NormalNoise.Parameters> CODEC = RecordCodecBuilder.create(
+      public static final Codec<NormalNoise.Parameters> CODEC = RecordCodecBuilder.<NormalNoise.Parameters>create(
             i -> i.group(
                   Codec.doubleRange(1.0E-5F, 1000000.0).optionalFieldOf("base_amplitude", 1.0).forGetter(NormalNoise.Parameters::baseAmplitude),
                   Codec.intRange(-32, 32).fieldOf("base_octave").forGetter(NormalNoise.Parameters::baseOctave),

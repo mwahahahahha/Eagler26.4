@@ -42,8 +42,8 @@ public class CreditsAndAttributionScreen extends Screen {
    }
 
    @Override
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()) {
          graphics.centeredText(this.font, Component.translatableWithFallback("eagler.credits.brand", "Eaglercraft %s",
                net.lax1dude.eaglercraft.v1_8.EaglercraftVersion.projectForkVersion), this.width / 2, 32, -1);

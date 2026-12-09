@@ -161,7 +161,7 @@ public record EquipmentClientInfo(
    }
 
    public record TrimOverride(EquipmentClientInfo.TrimPredicate predicate, Optional<Identifier> textureId, Optional<Identifier> paletteId) {
-      public static final Codec<EquipmentClientInfo.TrimOverride> CODEC = RecordCodecBuilder.create(
+      public static final Codec<EquipmentClientInfo.TrimOverride> CODEC = RecordCodecBuilder.<EquipmentClientInfo.TrimOverride>create(
             i -> i.group(
                   EquipmentClientInfo.TrimPredicate.CODEC.fieldOf("when").forGetter(EquipmentClientInfo.TrimOverride::predicate),
                   Identifier.CODEC.optionalFieldOf("texture").forGetter(EquipmentClientInfo.TrimOverride::textureId),
@@ -179,7 +179,7 @@ public record EquipmentClientInfo(
    }
 
    public record TrimPredicate(Optional<ResourceKey<TrimMaterial>> material, Optional<ResourceKey<TrimPattern>> pattern) {
-      public static final Codec<EquipmentClientInfo.TrimPredicate> CODEC = RecordCodecBuilder.create(
+      public static final Codec<EquipmentClientInfo.TrimPredicate> CODEC = RecordCodecBuilder.<EquipmentClientInfo.TrimPredicate>create(
             i -> i.group(
                   ResourceKey.codec(Registries.TRIM_MATERIAL).optionalFieldOf("material").forGetter(EquipmentClientInfo.TrimPredicate::material),
                   ResourceKey.codec(Registries.TRIM_PATTERN).optionalFieldOf("pattern").forGetter(EquipmentClientInfo.TrimPredicate::pattern)

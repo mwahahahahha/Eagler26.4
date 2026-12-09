@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -63,7 +63,9 @@ public class EaglerDropdownWidget26 extends AbstractWidget {
 	}
 
 	@Override
-	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
 		int x = this.getX();
 		int y = this.getY();
 
@@ -71,7 +73,7 @@ public class EaglerDropdownWidget26 extends AbstractWidget {
 		graphics.fill(x, y, x + DROPDOWN_WIDTH, y + DROPDOWN_HEIGHT, 0xFFA0A0A0);
 		graphics.fill(x + 1, y + 1, x + DROPDOWN_WIDTH - 21, y + DROPDOWN_HEIGHT - 1, 0xFF000000);
 		graphics.fill(x + DROPDOWN_WIDTH - 20, y + 1, x + DROPDOWN_WIDTH - 1, y + DROPDOWN_HEIGHT - 1, 0xFF000000);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, EAGLER_GUI, x + DROPDOWN_WIDTH - 18, y + 3, 0.0F, 0.0F, 16, 16,
+		graphics.blit(GuiPipeline.TEXTURED, EAGLER_GUI, x + DROPDOWN_WIDTH - 18, y + 3, 0.0F, 0.0F, 16, 16,
 				256, 256);
 		if(selectedSlot >= 0 && selectedSlot < options.size()) {
 			// clip long names to the text area (box minus arrow button minus padding)

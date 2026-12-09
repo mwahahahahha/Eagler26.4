@@ -53,7 +53,8 @@ public class IntegratedServer extends MinecraftServer {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final int MIN_SIM_DISTANCE = 2;
    public static final int MAX_PLAYERS = 8;
-   private final Minecraft minecraft;
+   private Minecraft minecraft;
+   private final net.lax1dude.eaglercraft.v1_8.sp.server.EaglerIntegratedServerHost host;
    private boolean paused = true;
    private int publishedPort = -1;
    private @Nullable LanServerPinger lanPinger;
@@ -75,24 +76,47 @@ public class IntegratedServer extends MinecraftServer {
       final Services services,
       final LevelLoadListener levelLoadListener
    ) {
+      this(
+         serverThread,
+         new net.lax1dude.eaglercraft.v1_8.sp.server.MinecraftBackedHost(minecraft),
+         levelStorageAccess,
+         packRepository,
+         worldStem,
+         gameRules,
+         services,
+         levelLoadListener
+      );
+      this.minecraft = minecraft;
+   }
+
+   public IntegratedServer(
+      final Thread serverThread,
+      final net.lax1dude.eaglercraft.v1_8.sp.server.EaglerIntegratedServerHost host,
+      final LevelStorageSource.LevelStorageAccess levelStorageAccess,
+      final PackRepository packRepository,
+      final WorldStem worldStem,
+      final Optional<GameRules> gameRules,
+      final Services services,
+      final LevelLoadListener levelLoadListener
+   ) {
       super(
          serverThread,
          levelStorageAccess,
          packRepository,
          worldStem,
          gameRules,
-         minecraft.getProxy(),
-         minecraft.getFixerUpper(),
+         host.getProxy(),
+         host.getFixerUpper(),
          services,
          levelLoadListener,
          false,
          new NotificationManager(),
          DEFAULT_MIN_REKEY_TIME_MS
       );
-      this.setSingleplayerProfile(minecraft.getGameProfile());
-      this.setDemo(minecraft.isDemo());
+      this.setSingleplayerProfile(host.getGameProfile());
+      this.setDemo(host.isDemo());
       this.setPlayerList(new IntegratedPlayerList(this, this.registries(), this.playerDataStorage));
-      this.minecraft = minecraft;
+      this.host = host;
    }
 
    @Override
@@ -126,7 +150,7 @@ public class IntegratedServer extends MinecraftServer {
    @Override
    protected void tickServer(final BooleanSupplier haveTime) {
       boolean wasPaused = this.paused;
-      this.paused = Minecraft.getInstance().isPaused() || this.getPlayerList().getPlayers().isEmpty();
+      this.paused = this.host.isPauseRequested() || this.getPlayerList().getPlayers().isEmpty();
       ProfilerFiller profiler = Profiler.get();
       if (!wasPaused && this.paused) {
          profiler.push("autoSave");
@@ -143,13 +167,13 @@ public class IntegratedServer extends MinecraftServer {
          }
 
          super.tickServer(haveTime);
-         int serverViewDistance = Math.max(2, this.minecraft.options.renderDistance().get());
+         int serverViewDistance = Math.max(2, this.host.getRenderDistance());
          if (serverViewDistance != this.getPlayerList().getViewDistance()) {
             LOGGER.info("Changing view distance to {}, from {}", serverViewDistance, this.getPlayerList().getViewDistance());
             this.getPlayerList().setViewDistance(serverViewDistance);
          }
 
-         int serverSimulationDistance = Math.max(2, this.minecraft.options.simulationDistance().get());
+         int serverSimulationDistance = Math.max(2, this.host.getSimulationDistance());
          if (serverSimulationDistance != this.previousSimulationDistance) {
             LOGGER.info("Changing simulation distance to {}, from {}", serverSimulationDistance, this.previousSimulationDistance);
             this.getPlayerList().setSimulationDistance(serverSimulationDistance);
@@ -159,7 +183,7 @@ public class IntegratedServer extends MinecraftServer {
    }
 
    protected LocalSampleLogger getTickTimeLogger() {
-      return this.minecraft.getDebugOverlay().getTickTimeLogger();
+      return this.host.getTickTimeLogger();
    }
 
    @Override
@@ -194,7 +218,7 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public Path getServerDirectory() {
-      return this.minecraft.gameDirectory.toPath();
+      return this.host.getServerDirectory();
    }
 
    @Override
@@ -219,7 +243,7 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public boolean useNativeTransport() {
-      return this.minecraft.options.useNativeTransport();
+      return this.host.useNativeTransport();
    }
 
    @Override
@@ -231,7 +255,7 @@ public class IntegratedServer extends MinecraftServer {
    public SystemReport fillServerSystemReport(final SystemReport systemReport) {
       systemReport.setDetail("Type", "Integrated Server");
       systemReport.setDetail("Is Modded", () -> this.getModdedStatus().fullDescription());
-      systemReport.setDetail("Launched Version", this.minecraft::getLaunchedVersion);
+      systemReport.setDetail("Launched Version", this.host::getLaunchedVersion);
       return systemReport;
    }
 
@@ -249,8 +273,8 @@ public class IntegratedServer extends MinecraftServer {
    public boolean publishServer(final MinecraftServer.MultiplayerScope scope, final int port) {
       if (scope != MinecraftServer.MultiplayerScope.OFF && !this.isPublished()) {
          try {
-            this.minecraft.prepareForMultiplayer();
-            this.minecraft.getConnection().prepareKeyPair();
+            this.host.prepareForMultiplayer();
+            this.host.prepareClientKeyPair();
             this.getConnection().startTcpServerListener(null, port);
             LOGGER.info("Published LAN server on port {}", port);
             this.publishedPort = port;
@@ -272,8 +296,9 @@ public class IntegratedServer extends MinecraftServer {
    }
 
    public void setPersonalGameType(final GameType gameMode) {
-      if (this.minecraft.player != null) {
-         ServerPlayer serverPlayer = this.getPlayerList().getPlayer(this.minecraft.player.getUUID());
+      net.minecraft.server.players.NameAndId localPlayer = this.host.getLocalPlayerNameAndId();
+      if (localPlayer != null) {
+         ServerPlayer serverPlayer = this.getPlayerList().getPlayer(localPlayer.id());
          if (serverPlayer != null) {
             serverPlayer.setGameMode(gameMode);
          }
@@ -292,11 +317,12 @@ public class IntegratedServer extends MinecraftServer {
    }
 
    public @Nullable GameType getPersonalGameMode() {
-      if (this.minecraft.player == null) {
+      net.minecraft.server.players.NameAndId localPlayer = this.host.getLocalPlayerNameAndId();
+      if (localPlayer == null) {
          return null;
       }
 
-      ServerPlayer serverPlayer = this.getPlayerList().getPlayer(this.minecraft.player.getUUID());
+      ServerPlayer serverPlayer = this.getPlayerList().getPlayer(localPlayer.id());
       return serverPlayer == null ? null : serverPlayer.gameMode();
    }
 
@@ -411,7 +437,31 @@ public class IntegratedServer extends MinecraftServer {
       this.stopLanPinger();
    }
 
-   @Override
+   /**
+    * Eagler browser LAN publishes through an authenticated WebSocket relay rather than a TCP
+    * listening socket. The page owns the room socket; the server worker still owns all vanilla
+    * login/game connections and only needs the published policy state.
+    */
+   public boolean eaglerPublishRelayServer(final @Nullable GameType gameMode, final boolean allowCommands) {
+      if (gameMode != null) {
+         this.setWorldGameType(gameMode);
+      }
+
+      this.setWorldAllowCommands(allowCommands);
+      // Browser workers do not have the RSA KeyPairGenerator used by vanilla's online-mode login.
+      // Relay LAN is code-gated and supports offline clients, so keep the browser's null keypair
+      // out of the encryption/session-server branch.
+      this.setUsesAuthentication(false);
+      if (this.isPublished()) {
+         return false;
+      } else {
+         this.publishedPort = 0;
+         this.setMultiplayerScope(MinecraftServer.MultiplayerScope.LAN);
+         LOGGER.info("Published integrated server through browser LAN relay");
+         return true;
+      }
+   }
+
    public boolean isPublished() {
       return this.multiplayerScope != MinecraftServer.MultiplayerScope.OFF;
    }
@@ -419,7 +469,7 @@ public class IntegratedServer extends MinecraftServer {
    @Override
    public void setDefaultGameType(final GameType gameType) {
       super.setDefaultGameType(gameType);
-      if (this.minecraft.gui.screen() instanceof WorldOptionsScreen worldOptionsScreen) {
+      if (this.minecraft != null && this.minecraft.gui.screen() instanceof WorldOptionsScreen worldOptionsScreen) {
          worldOptionsScreen.onDefaultGameModeChanged(gameType);
       }
    }
@@ -449,12 +499,12 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public int getScaledTrackingDistance(final int baseRange) {
-      return (int)(this.minecraft.options.entityDistanceScaling().get() * baseRange);
+      return (int)(this.host.getEntityDistanceScaling() * baseRange);
    }
 
    @Override
    public boolean forceSynchronousWrites() {
-      return this.minecraft.options.syncWrites;
+      return this.host.forceSynchronousWrites();
    }
 
    @Override
@@ -500,21 +550,21 @@ public class IntegratedServer extends MinecraftServer {
    @Override
    public void sendLowDiskSpaceWarning() {
       super.sendLowDiskSpaceWarning();
-      this.minecraft.sendLowDiskSpaceWarning();
+      this.host.sendLowDiskSpaceWarning();
    }
 
    @Override
    public void reportChunkLoadFailure(final Throwable throwable, final RegionStorageInfo storageInfo, final ChunkPos pos) {
       super.reportChunkLoadFailure(throwable, storageInfo, pos);
       this.warnOnLowDiskSpace();
-      this.minecraft.execute(() -> SystemToast.onChunkLoadFailure(this.minecraft, pos));
+      this.host.onChunkLoadFailure(pos);
    }
 
    @Override
    public void reportChunkSaveFailure(final Throwable throwable, final RegionStorageInfo storageInfo, final ChunkPos pos) {
       super.reportChunkSaveFailure(throwable, storageInfo, pos);
       this.warnOnLowDiskSpace();
-      this.minecraft.execute(() -> SystemToast.onChunkSaveFailure(this.minecraft, pos));
+      this.host.onChunkSaveFailure(pos);
    }
 
    @Override

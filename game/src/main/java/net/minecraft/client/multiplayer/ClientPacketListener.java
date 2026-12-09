@@ -387,6 +387,8 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
    private final List<WeakReference<CacheSlot<?, ?>>> cacheSlots = new ArrayList<>();
    private boolean clientLoaded;
 
+   private final net.lax1dude.eaglercraft.v1_8.profile.EaglerSkinCache26 eaglerSkinCache;
+
    public ClientPacketListener(final Minecraft minecraft, final Connection connection, final CommonListenerCookie cookie) {
       super(minecraft, connection, cookie);
       this.localGameProfile = cookie.localGameProfile();
@@ -405,6 +407,9 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
       this.restrictedSuggestionsProvider = new ClientSuggestionContext(this, minecraft, PermissionSet.NO_PERMISSIONS);
       this.pingDebugMonitor = new PingDebugMonitor(this, minecraft.getDebugOverlay().getPingLogger());
       this.debugSubscriber = new ClientDebugSubscriber(this, minecraft.getDebugOverlay());
+      this.eaglerSkinCache = connection.getEaglerHandshakeVersion() >= 5
+         ? new net.lax1dude.eaglercraft.v1_8.profile.EaglerSkinCache26(connection)
+         : null;
       if (cookie.chatState() != null) {
          minecraft.gui.hud.getChat().restoreState(cookie.chatState());
       }
@@ -419,8 +424,17 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
 
    public void close() {
       this.closed = true;
+      if (this.eaglerSkinCache != null) {
+         this.eaglerSkinCache.destroy();
+      }
       this.clearLevel();
       this.telemetryManager.onDisconnect();
+   }
+
+   public java.util.function.Supplier<net.minecraft.world.entity.player.PlayerSkin> createEaglerSkinLookup(final com.mojang.authlib.GameProfile profile) {
+      return this.eaglerSkinCache != null && !this.minecraft.isLocalPlayer(profile.id())
+         ? this.eaglerSkinCache.createLookup(profile.id())
+         : null;
    }
 
    public void clearLevel() {

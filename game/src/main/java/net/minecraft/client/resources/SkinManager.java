@@ -13,7 +13,6 @@ import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 import com.mojang.authlib.minecraft.MinecraftProfileTextures;
 import com.mojang.authlib.minecraft.MinecraftProfileTexture.Type;
 import com.mojang.authlib.properties.Property;
-import com.mojang.authlib.yggdrasil.TextureUrlChecker;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.nio.file.Path;
@@ -106,6 +105,19 @@ public class SkinManager implements AutoCloseable {
       }
    }
 
+   private static boolean isAllowedTextureDomain(final String url) {
+      try {
+         java.net.URI uri = new java.net.URI(url);
+         String scheme = uri.getScheme();
+         if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            return false;
+         }
+         return "textures.minecraft.net".equalsIgnoreCase(uri.getHost());
+      } catch (java.net.URISyntaxException ex) {
+         return false;
+      }
+   }
+
    private static @Nullable MinecraftProfileTexture parseHostedTexture(final JsonObject textures, final String type) {
       JsonElement textureElement = textures.get(type);
       if (textureElement == null || !textureElement.isJsonObject()) {
@@ -119,7 +131,7 @@ public class SkinManager implements AutoCloseable {
       }
 
       String url = urlElement.getAsString();
-      if (!TextureUrlChecker.isAllowedTextureDomain(url)) {
+      if (!isAllowedTextureDomain(url)) {
          return null;
       }
       // Mojang still sends HTTP texture URLs in player-info properties.

@@ -25,12 +25,16 @@ public class CommonButtons {
       return button;
    }
 
+   public static FriendsButton friends(final int width, final Button.OnPress onPress, final boolean friendsAvailable) {
+      return new FriendsButton(width, onPress, friendsAvailable);
+   }
+
    public static SpriteIconButton profile(final int width, final Button.OnPress onPress, final boolean iconOnly) {
       Component text = Component.translatableWithFallback("eagler.menu.profile", "Edit Profile");
       SpriteIconButton button = SpriteIconButton.builder(text, onPress, iconOnly)
          .width(width)
          .sprite(Identifier.withDefaultNamespace("spectator/teleport_to_player"), 16, 16)
-         .narration(var0 -> Component.translatableWithFallback("eagler.menu.profile.narration", "Edit Profile"))
+         .createNarration(narrationSupplier -> Component.translatableWithFallback("eagler.menu.profile.narration", "Edit Profile"))
          .build();
       button.setTooltip(Tooltip.create(Component.translatableWithFallback("eagler.menu.profile.tooltip", "Edit Profile")));
       return button;

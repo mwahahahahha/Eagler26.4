@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
+import com.mojang.authlib.services.MinecraftServicesDiscoveryService;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.serialization.Dynamic;
 
@@ -18,6 +18,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.Services;
 import net.minecraft.server.Services;
 import net.minecraft.server.WorldLoader;
 import net.minecraft.server.WorldStem;
@@ -113,7 +114,8 @@ public class WorkerWorldLoader {
 
 		access.saveDataTag(worldStem.worldDataAndGenSettings().data());
 
-		Services services = Services.create(YggdrasilAuthenticationService.createOffline(java.net.Proxy.NO_PROXY),
+		Services services = Services.create(
+				MinecraftServicesDiscoveryService.create(java.net.Proxy.NO_PROXY, net.minecraft.SharedConstants.getCurrentVersion().id()),
 				new File("."));
 		LevelLoadListener loadListener = LevelLoadListener.compose(LoggingLevelLoadListener.forSingleplayer(),
 				EaglerProgressListener.INSTANCE);
@@ -140,7 +142,7 @@ public class WorkerWorldLoader {
 		CompletableFuture<WorldStem> resourceLoad = WorldLoader.load(config, context -> {
 			Registry<LevelStem> datapackDimensions = context.datapackDimensions().lookupOrThrow(Registries.LEVEL_STEM);
 			LevelDataAndDimensions data = LevelStorageSource.getLevelDataAndDimensions(access, levelDataTag,
-					context.dataConfiguration(), datapackDimensions, context.datapackWorldgen());
+					context.dataConfiguration(), datapackDimensions, context.datapackWorldRegistries());
 			return new WorldLoader.DataLoadOutput<>(data.worldDataAndGenSettings(),
 					data.dimensions().dimensionsRegistryAccess());
 		}, WorldStem::new, Util.backgroundExecutor(), exec);

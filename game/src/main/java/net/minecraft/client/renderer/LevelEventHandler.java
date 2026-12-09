@@ -326,11 +326,11 @@ public class LevelEventHandler {
             break;
          case 2004:
             for (int i = 0; i < 20; i++) {
-               double x = pos.getX() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
-               double y = pos.getY() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
-               double z = pos.getZ() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
-               this.level.addParticle(ParticleTypes.SMOKE, x, y, z, 0.0, 0.0, 0.0);
-               this.level.addParticle(ParticleTypes.FLAME, x, y, z, 0.0, 0.0, 0.0);
+               double smokeX = pos.getX() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
+               double smokeY = pos.getY() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
+               double smokeZ = pos.getZ() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
+               this.level.addParticle(ParticleTypes.SMOKE, smokeX, smokeY, smokeZ, 0.0, 0.0, 0.0);
+               this.level.addParticle(ParticleTypes.FLAME, smokeX, smokeY, smokeZ, 0.0, 0.0, 0.0);
             }
             break;
          case 2006:
@@ -407,10 +407,10 @@ public class LevelEventHandler {
                float velocityX = (random.nextFloat() - 0.5F) * 0.2F;
                float velocityY = (random.nextFloat() - 0.5F) * 0.2F;
                float velocityZ = (random.nextFloat() - 0.5F) * 0.2F;
-               double x = Mth.lerp(randomDistance, toPos.getX(), pos.getX()) + (random.nextDouble() - 0.5) * bbWidth * 2.0;
-               double y = Mth.lerp(randomDistance, toPos.getY(), pos.getY()) + random.nextDouble() * bbHeight;
-               double z = Mth.lerp(randomDistance, toPos.getZ(), pos.getZ()) + (random.nextDouble() - 0.5) * bbWidth * 2.0;
-               this.level.addParticle(ParticleTypes.PORTAL, x, y, z, velocityX, velocityY, velocityZ);
+               double portalX = Mth.lerp(randomDistance, toPos.getX(), pos.getX()) + (random.nextDouble() - 0.5) * bbWidth * 2.0;
+               double portalY = Mth.lerp(randomDistance, toPos.getY(), pos.getY()) + random.nextDouble() * bbHeight;
+               double portalZ = Mth.lerp(randomDistance, toPos.getZ(), pos.getZ()) + (random.nextDouble() - 0.5) * bbWidth * 2.0;
+               this.level.addParticle(ParticleTypes.PORTAL, portalX, portalY, portalZ, velocityX, velocityY, velocityZ);
             }
             break;
          }

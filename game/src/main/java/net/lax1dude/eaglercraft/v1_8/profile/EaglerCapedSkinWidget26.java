@@ -64,14 +64,13 @@ public class EaglerCapedSkinWidget26 extends AbstractWidget {
 	}
 
 	@Override
-	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
 		float scale = FIT_SCALE * this.getHeight() / MODEL_HEIGHT;
 		PlayerSkin playerSkin = this.skin.get();
 		Model.Simple model = playerSkin.model() == PlayerModelType.SLIM ? this.slimModel : this.wideModel;
 		Identifier cape = capeTexture != null ? capeTexture.get() : null;
-		graphics.skin(model, playerSkin.body().texturePath(), cape != null ? this.capeModel : null, cape, scale,
-				this.rotationX, this.rotationY, -1.0625F, this.getX(), this.getY(), this.getRight(),
-				this.getBottom());
+		graphics.skin(model, playerSkin.body().texturePath(), scale, this.rotationX, this.rotationY,
+				-1.0625F, this.getX(), this.getY(), this.getRight(), this.getBottom());
 	}
 
 	@Override

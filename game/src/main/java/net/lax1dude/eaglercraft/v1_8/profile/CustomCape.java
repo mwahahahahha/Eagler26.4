@@ -19,7 +19,8 @@ package net.lax1dude.eaglercraft.v1_8.profile;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -38,6 +39,7 @@ public class CustomCape {
 	public final byte[] texture;
 
 	private Identifier resourceLocation;
+	private TextureResources textureResources;
 
 	private static int texId = 0;
 
@@ -60,7 +62,8 @@ public class CustomCape {
 							| (((int) texture2[j + 2] & 0xFF) << 8) | ((int) texture2[j + 3] & 0xFF));
 				}
 			}
-			Minecraft.getInstance().getTextureManager().register(loc, new DynamicTexture(loc::toString, img));
+			textureResources = TextureResources.from2dImage(loc::toString, img);
+			Minecraft.getInstance().getTextureManager().registerProvider(loc, new ExternalTextureProvider(textureResources));
 			resourceLocation = loc;
 		}
 		return resourceLocation;
@@ -70,6 +73,10 @@ public class CustomCape {
 		if(resourceLocation != null) {
 			Minecraft.getInstance().getTextureManager().release(resourceLocation);
 			resourceLocation = null;
+		}
+		if(textureResources != null) {
+			textureResources.close();
+			textureResources = null;
 		}
 	}
 

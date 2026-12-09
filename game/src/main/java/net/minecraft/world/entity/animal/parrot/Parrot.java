@@ -77,7 +77,7 @@ public class Parrot extends ShoulderRidingEntity {
          return !input.isSilent() && Parrot.MOB_SOUND_MAP.containsKey(input.getType());
       }
    };
-   private static final Map<EntityType<?>, SoundEvent> MOB_SOUND_MAP = ImmutableMap.builder()
+   private static final Map<EntityType<?>, SoundEvent> MOB_SOUND_MAP = ImmutableMap.<EntityType<?>, SoundEvent>builder()
       .put(EntityTypes.BLAZE, SoundEvents.PARROT_IMITATE_BLAZE)
       .put(EntityTypes.BOGGED, SoundEvents.PARROT_IMITATE_BOGGED)
       .put(EntityTypes.BREEZE, SoundEvents.PARROT_IMITATE_BREEZE)

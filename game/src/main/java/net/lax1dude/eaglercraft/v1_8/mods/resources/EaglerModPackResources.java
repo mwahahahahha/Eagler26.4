@@ -3,7 +3,7 @@ package net.lax1dude.eaglercraft.v1_8.mods.resources;
 import java.io.InputStream;
 import java.util.Set;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.AbstractPackResources;
+import net.minecraft.server.packs.AbstractPackMetadataResources;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
@@ -11,7 +11,7 @@ import net.minecraft.server.packs.resources.IoSupplier;
 import org.jspecify.annotations.Nullable;
 
 /** A sealed client resource pack backed by the validated injected-package registry. */
-final class EaglerModPackResources extends AbstractPackResources {
+final class EaglerModPackResources extends AbstractPackMetadataResources implements PackResources {
     private final EaglerModResourceSnapshot snapshot;
 
     EaglerModPackResources(PackLocationInfo location, EaglerModResourceSnapshot snapshot) {

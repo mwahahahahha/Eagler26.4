@@ -878,7 +878,7 @@ public class DataFixers {
             v2523,
             "Attribute renames",
             createRenamerNoNamespace(
-               ImmutableMap.builder()
+               ImmutableMap.<String, String>builder()
                   .put("generic.maxHealth", "minecraft:generic.max_health")
                   .put("Max Health", "minecraft:generic.max_health")
                   .put("zombie.spawnReinforcements", "minecraft:zombie.spawn_reinforcements")
@@ -973,7 +973,7 @@ public class DataFixers {
       fixerUpper.addFixer(new AddNewChoices(v2688, "Added Glow Squid", References.ENTITY));
       fixerUpper.addFixer(new AddNewChoices(v2688, "Added Glow Item Frame", References.ENTITY));
       Schema v2690 = fixerUpper.addSchema(2690, SAME_NAMESPACED);
-      ImmutableMap<String, String> copperBlocksToRename = ImmutableMap.builder()
+      ImmutableMap<String, String> copperBlocksToRename = ImmutableMap.<String, String>builder()
          .put("minecraft:weathered_copper_block", "minecraft:oxidized_copper_block")
          .put("minecraft:semi_weathered_copper_block", "minecraft:weathered_copper_block")
          .put("minecraft:lightly_weathered_copper_block", "minecraft:exposed_copper_block")
@@ -998,7 +998,7 @@ public class DataFixers {
       fixerUpper.addFixer(ItemRenameFix.create(v2690, "Renamed copper block items to new oxidized terms", createRenamer(copperBlocksToRename)));
       fixerUpper.addFixer(LegacyBlockRenameFix.create(v2690, "Renamed copper blocks to new oxidized terms", createRenamer(copperBlocksToRename)));
       Schema v2691 = fixerUpper.addSchema(2691, SAME_NAMESPACED);
-      ImmutableMap<String, String> waxedCopperRename = ImmutableMap.builder()
+      ImmutableMap<String, String> waxedCopperRename = ImmutableMap.<String, String>builder()
          .put("minecraft:waxed_copper", "minecraft:waxed_copper_block")
          .put("minecraft:oxidized_copper_block", "minecraft:oxidized_copper")
          .put("minecraft:weathered_copper_block", "minecraft:weathered_copper")
@@ -1009,7 +1009,7 @@ public class DataFixers {
       Schema v2693 = fixerUpper.addSchema(2693, SAME_NAMESPACED);
       fixerUpper.addFixer(new AddFlagIfNotPresentFix(v2693, References.WORLD_GEN_SETTINGS, "has_increased_height_already", false));
       Schema v2696 = fixerUpper.addSchema(2696, SAME_NAMESPACED);
-      ImmutableMap<String, String> grimstoneBlocksToRename = ImmutableMap.builder()
+      ImmutableMap<String, String> grimstoneBlocksToRename = ImmutableMap.<String, String>builder()
          .put("minecraft:grimstone", "minecraft:deepslate")
          .put("minecraft:grimstone_slab", "minecraft:cobbled_deepslate_slab")
          .put("minecraft:grimstone_stairs", "minecraft:cobbled_deepslate_stairs")
@@ -1127,7 +1127,7 @@ public class DataFixers {
             "game_event_renames_3084",
             References.GAME_EVENT_NAME,
             createRenamer(
-               ImmutableMap.builder()
+               ImmutableMap.<String, String>builder()
                   .put("minecraft:block_press", "minecraft:block_activate")
                   .put("minecraft:block_switch", "minecraft:block_activate")
                   .put("minecraft:block_unpress", "minecraft:block_deactivate")
@@ -1149,7 +1149,7 @@ public class DataFixers {
       );
       Schema v3086 = fixerUpper.addSchema(3086, SAME_NAMESPACED);
       fixerUpper.addFixer(
-         new EntityVariantFix(v3086, "Change cat variant type", References.ENTITY, "minecraft:cat", "CatType", Util.make(new Int2ObjectOpenHashMap(), m -> {
+         new EntityVariantFix(v3086, "Change cat variant type", References.ENTITY, "minecraft:cat", "CatType", Util.make(new Int2ObjectOpenHashMap<String>(), m -> {
             m.defaultReturnValue("minecraft:tabby");
             m.put(0, "minecraft:tabby");
             m.put(1, "minecraft:black");
@@ -1164,7 +1164,7 @@ public class DataFixers {
             m.put(10, "minecraft:all_black");
          })::get)
       );
-      ImmutableMap<String, String> catAdvancementMigrationMap = ImmutableMap.builder()
+      ImmutableMap<String, String> catAdvancementMigrationMap = ImmutableMap.<String, String>builder()
          .put("textures/entity/cat/tabby.png", "minecraft:tabby")
          .put("textures/entity/cat/black.png", "minecraft:black")
          .put("textures/entity/cat/red.png", "minecraft:red")
@@ -1184,7 +1184,7 @@ public class DataFixers {
       );
       Schema v3087 = fixerUpper.addSchema(3087, SAME_NAMESPACED);
       fixerUpper.addFixer(
-         new EntityVariantFix(v3087, "Change frog variant type", References.ENTITY, "minecraft:frog", "Variant", Util.make(new Int2ObjectOpenHashMap(), m -> {
+         new EntityVariantFix(v3087, "Change frog variant type", References.ENTITY, "minecraft:frog", "Variant", Util.make(new Int2ObjectOpenHashMap<String>(), m -> {
             m.put(0, "minecraft:temperate");
             m.put(1, "minecraft:warm");
             m.put(2, "minecraft:cold");

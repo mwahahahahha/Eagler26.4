@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.densityfunction.ScopedDensityBuffer;
 import net.minecraft.world.level.levelgen.densityfunction.generator.ConstantFunction;
 
 public record DomainWarpFunction(DensityFunction input, DensityFunction offsetX, DensityFunction offsetY, DensityFunction offsetZ) implements DensityFunction {
-   public static final MapCodec<DomainWarpFunction> CODEC = RecordCodecBuilder.mapCodec(
+   public static final MapCodec<DomainWarpFunction> CODEC = RecordCodecBuilder.<DomainWarpFunction>mapCodec(
          i -> i.group(
                DensityFunction.CODEC.fieldOf("input").forGetter(DomainWarpFunction::input),
                DensityFunction.CODEC.optionalFieldOf("offset_x", DensityFunctions.zero()).forGetter(DomainWarpFunction::offsetX),

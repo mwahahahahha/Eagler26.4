@@ -48,6 +48,21 @@ public class FixedPathPackResources implements PackResources {
       this.pathsForType = pathsForType;
    }
 
+   /**
+    * Creates an empty path-backed pack. Subclasses supply their own resource and listing
+    * implementations; the built-in metadata and namespaces still come from here.
+    */
+   protected FixedPathPackResources(final PackLocationInfo location, final ResourceMetadata metadata, final Set<String> namespaces) {
+      this.location = location;
+      this.builtInMetadata = metadata;
+      this.namespaces = namespaces;
+      this.rootPaths = List.of();
+      this.pathsForType = new EnumMap<>(PackType.class);
+      for (PackType type : PackType.values()) {
+         this.pathsForType.put(type, List.of());
+      }
+   }
+
    @Override
    public @Nullable IoSupplier<InputStream> getRootResource(final String... path) {
       FileUtil.validatePath(path);

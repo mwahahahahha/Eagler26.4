@@ -20,7 +20,7 @@ import net.minecraft.world.level.levelgen.densityfunction.TilingMode;
 public record GradientFunction(
    Direction.Axis axis, TilingMode tiling, GradientFunction.Coordinate fromCoordinate, GradientFunction.Coordinate toCoordinate, float fromValue, float toValue
 ) implements DensityFunction {
-   public static final MapCodec<GradientFunction> CODEC = RecordCodecBuilder.mapCodec(
+   public static final MapCodec<GradientFunction> CODEC = RecordCodecBuilder.<GradientFunction>mapCodec(
          i -> i.group(
                Direction.Axis.CODEC.fieldOf("axis").forGetter(GradientFunction::axis),
                TilingMode.CODEC.optionalFieldOf("tiling", TilingMode.CLAMP_TO_EDGE).forGetter(GradientFunction::tiling),

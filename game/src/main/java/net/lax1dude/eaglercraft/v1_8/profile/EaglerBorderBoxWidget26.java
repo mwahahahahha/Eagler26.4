@@ -19,7 +19,7 @@ public class EaglerBorderBoxWidget26 extends AbstractWidget {
 	}
 
 	@Override
-	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
 		int x = this.getX();
 		int y = this.getY();
 		graphics.fill(x, y, x + this.width, y + this.height, 0xFFA0A0A0);

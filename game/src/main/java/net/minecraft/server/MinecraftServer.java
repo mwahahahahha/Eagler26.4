@@ -214,6 +214,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    public static final String SERVER_THREAD_NAME = "Server thread";
    public static final Component SERVER_COMMAND_SENDER_NAME = Component.literal("Server");
    protected final LevelStorageSource.LevelStorageAccess storageSource;
+
+   public String eaglerLevelId() {
+      return this.storageSource.getLevelId();
+   }
    protected final PlayerDataStorage playerDataStorage;
    private final SavedDataStorage savedDataStorage;
    private final List<Runnable> tickables = new ArrayList<>();
@@ -236,6 +240,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    private final Map<ResourceKey<Level>, ServerLevel> levels = new LinkedHashMap<>();
    private PlayerList playerList;
    private volatile boolean running = true;
+
+   public final void eaglerForceStop() {
+      this.running = false;
+   }
    private boolean stopped;
    private int tickCount;
    private int ticksUntilAutosave = 6000;
@@ -1035,6 +1043,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
    }
 
    protected abstract SampleLogger getTickTimeLogger();
+
+   public final SampleLogger getTickTimeLoggerForEagler() {
+      return this.getTickTimeLogger();
+   }
 
    public abstract boolean isTickTimeLoggingEnabled();
 

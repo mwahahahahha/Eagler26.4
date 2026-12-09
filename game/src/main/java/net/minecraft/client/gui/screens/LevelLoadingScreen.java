@@ -148,7 +148,7 @@ public class LevelLoadingScreen extends Screen {
             // cells are opaque and non-overlapping. The default fill() path made this screen
             // dominate the frame on the web runtime and starve the integrated server so world
             // gen stalled at "Selecting global world spawn".
-            graphics.fillToCurrentLayer(xCellStart, yCellStart, xCellStart + size, yCellStart + size, ARGB.opaque(COLORS.getInt(status)));
+            graphics.fill(xCellStart, yCellStart, xCellStart + size, yCellStart + size, ARGB.opaque(COLORS.getInt(status)));
          }
       }
    }

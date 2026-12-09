@@ -23,7 +23,7 @@ import org.apache.commons.lang3.mutable.MutableBoolean;
 
 public record IntervalSelectFunction(DensityFunction input, FloatList thresholds, List<DensityFunction> functions) implements DensityFunction {
    private static final Codec<FloatList> THRESHOLDS_CODEC = DensityFunctions.NOISE_VALUE_CODEC.listOf().xmap(FloatArrayList::new, Function.identity());
-   public static final MapCodec<IntervalSelectFunction> CODEC = RecordCodecBuilder.mapCodec(
+   public static final MapCodec<IntervalSelectFunction> CODEC = RecordCodecBuilder.<IntervalSelectFunction>mapCodec(
          i -> i.group(
                DensityFunction.CODEC.fieldOf("input").forGetter(IntervalSelectFunction::input),
                THRESHOLDS_CODEC.fieldOf("thresholds").forGetter(IntervalSelectFunction::thresholds),

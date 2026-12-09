@@ -37,7 +37,7 @@ public record CornerConstraint(List<CornerConstraint.DensityPredicate> densityPr
       CornersToCheck corners,
       InclusiveRange<Integer> requiredCorners
    ) {
-      public static final Codec<CornerConstraint.DensityPredicate> CODEC = RecordCodecBuilder.create(
+      public static final Codec<CornerConstraint.DensityPredicate> CODEC = RecordCodecBuilder.<CornerConstraint.DensityPredicate>create(
             i -> i.group(
                   DensityFunction.REFERENCE_CODEC.fieldOf("density_function").forGetter(CornerConstraint.DensityPredicate::densityFunction),
                   InclusiveRange.codec(Codec.DOUBLE).fieldOf("acceptable_density").forGetter(CornerConstraint.DensityPredicate::acceptableDensity),

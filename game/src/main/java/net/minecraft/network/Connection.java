@@ -81,9 +81,77 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    private boolean handlingFault;
    private volatile @Nullable DisconnectionDetails delayedDisconnect;
    private @Nullable BandwidthDebugMonitor bandwidthDebugMonitor;
+   private @Nullable Runnable eaglerTransportPump;
+   private @Nullable Runnable eaglerTransportClose;
+   private @Nullable Runnable eaglerTransportFlush;
+   private int eaglerHandshakeVersion;
+   private @Nullable Consumer<byte[]> eaglerMessageSender;
+   private @Nullable Consumer<byte[]> eaglerMessageReceiver;
+   private boolean relayedLANConnection;
+   private boolean forcedMemoryConnection;
 
    public Connection(final PacketFlow receiving) {
       this.receiving = receiving;
+   }
+
+   /**
+    * Eagler serverWorker: mark this Connection as an in-memory (LAN/integrated) connection.
+    * The worker packet bridge builds a cross-worker EmbeddedChannel, so the channel type alone
+    * cannot decide the write path.
+    */
+   public void setForcedMemoryConnection(final boolean forced) {
+      this.forcedMemoryConnection = forced;
+   }
+
+   public void setRelayedLANConnection(final boolean relayed) {
+      this.relayedLANConnection = relayed;
+   }
+
+   public boolean isRelayedLANConnection() {
+      return this.relayedLANConnection;
+   }
+
+   public void setEaglerTransport(final Runnable pump, final Runnable close) {
+      this.setEaglerTransport(pump, close, null);
+   }
+
+   /**
+    * Installs a browser transport and, when supplied, a callback which forwards data that Netty
+    * has just flushed. Direct Eagler WebSockets use this to retain the 1.8 transport's immediate
+    * packet-send semantics; relays and direct TCP leave the flush callback null.
+    */
+   public void setEaglerTransport(final Runnable pump, final Runnable close, final @Nullable Runnable flush) {
+      this.eaglerTransportPump = pump;
+      this.eaglerTransportClose = close;
+      this.eaglerTransportFlush = flush;
+   }
+
+   /** Installs the out-of-band Eagler game-message path used by handshake v5. */
+   public void setEaglerMessageTransport(final int handshakeVersion, final Consumer<byte[]> sender) {
+      this.eaglerHandshakeVersion = handshakeVersion;
+      this.eaglerMessageSender = sender;
+   }
+
+   public int getEaglerHandshakeVersion() {
+      return this.eaglerHandshakeVersion;
+   }
+
+   public void setEaglerMessageReceiver(final @Nullable Consumer<byte[]> receiver) {
+      this.eaglerMessageReceiver = receiver;
+   }
+
+   public void sendEaglerMessage(final byte[] payload) {
+      Consumer<byte[]> sender = this.eaglerMessageSender;
+      if (sender != null) {
+         sender.accept(payload);
+      }
+   }
+
+   public void receiveEaglerMessage(final byte[] payload) {
+      Consumer<byte[]> receiver = this.eaglerMessageReceiver;
+      if (receiver != null) {
+         receiver.accept(payload);
+      }
    }
 
    public ChannelId channelId() {
@@ -318,6 +386,9 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       } else {
          this.channel.write(packet, this.channel.voidPromise());
       }
+      if (flush && this.eaglerTransportFlush != null) {
+         this.eaglerTransportFlush.run();
+      }
    }
 
    public void flushChannel() {
@@ -331,8 +402,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    private void flush() {
       if (this.channel.eventLoop().inEventLoop()) {
          this.channel.flush();
+         if (this.eaglerTransportFlush != null) {
+            this.eaglerTransportFlush.run();
+         }
       } else {
-         this.channel.eventLoop().execute(() -> this.channel.flush());
+         this.channel.eventLoop().execute(() -> {
+            this.channel.flush();
+            if (this.eaglerTransportFlush != null) {
+               this.eaglerTransportFlush.run();
+            }
+         });
       }
    }
 
@@ -348,7 +427,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    }
 
    public void tick() {
+      boolean eaglerPerfEnabled = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled();
+      long eaglerPhaseStarted = eaglerPerfEnabled ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
+      if (this.eaglerTransportPump != null) {
+         this.eaglerTransportPump.run();
+      }
+      long eaglerTransportFinished = eaglerPerfEnabled ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
       this.flushQueue();
+      long eaglerQueueFinished = eaglerPerfEnabled ? net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() : 0L;
       if (this.packetListener instanceof TickablePacketListener tickable) {
          tickable.tick();
       }
@@ -367,6 +453,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
 
       if (this.bandwidthDebugMonitor != null) {
          this.bandwidthDebugMonitor.tick();
+      }
+
+      if (eaglerPerfEnabled) {
+         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("connection.transport", eaglerTransportFinished - eaglerPhaseStarted);
+         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase("connection.queue", eaglerQueueFinished - eaglerTransportFinished);
+         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.slowPhase(
+            "connection.tail", net.lax1dude.eaglercraft.v1_8.EagRuntime.steadyTimeMillis() - eaglerQueueFinished
+         );
       }
    }
 
@@ -402,6 +496,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          this.channel.close().awaitUninterruptibly();
          this.disconnectionDetails = details;
       }
+
+      if (this.eaglerTransportClose != null) {
+         Runnable close = this.eaglerTransportClose;
+         this.eaglerTransportClose = null;
+         this.eaglerTransportPump = null;
+         this.eaglerTransportFlush = null;
+         close.run();
+      }
    }
 
    public void disconnectNonBlocking(final DisconnectionDetails details) {
@@ -416,7 +518,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    }
 
    public boolean isMemoryConnection() {
-      return this.channel instanceof LocalChannel || this.channel instanceof LocalServerChannel;
+      return this.forcedMemoryConnection || this.channel instanceof LocalChannel || this.channel instanceof LocalServerChannel;
    }
 
    public PacketFlow getReceiving() {

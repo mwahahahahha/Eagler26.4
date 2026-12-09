@@ -25,6 +25,10 @@ public class KeyMapping implements Comparable<KeyMapping> {
    protected InputConstants.Key key;
    private boolean isDown;
    private int clickCount;
+
+   public void eaglerTouchClick() {
+      this.clickCount++;
+   }
    private final int order;
 
    public static void click(final InputConstants.Key key) {

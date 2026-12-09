@@ -6,7 +6,7 @@ import com.mojang.serialization.Dynamic;
 import java.util.Map;
 
 public class LegacyJigsawRotationFix extends LegacyAbstractBlockPropertyFix {
-   private static final Map<String, String> RENAMES = ImmutableMap.builder()
+   private static final Map<String, String> RENAMES = ImmutableMap.<String, String>builder()
       .put("down", "down_south")
       .put("up", "up_north")
       .put("north", "north_up")

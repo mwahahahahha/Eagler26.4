@@ -11,7 +11,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.network.Connection;
@@ -35,6 +36,7 @@ public final class EaglerSkinCache26 {
    private final Connection connection;
    private final Map<UUID, Entry> entries = new HashMap<>();
    private final Map<Integer, UUID> pending = new HashMap<>();
+   private static final Map<Identifier, TextureResources> OWNED_TEXTURES = new HashMap<>();
    private int nextRequestId;
    private int ticksUntilCleanup = 200;
 
@@ -253,7 +255,9 @@ public final class EaglerSkinCache26 {
       Identifier location = Identifier.parse("eagler:multiplayer/skin_" + textureSequence++);
       NativeImage image = new NativeImage(model.width, model.height, false);
       copyRGBA(image, rgba, model.width, model.height);
-      Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(location::toString, image));
+      TextureResources resources = TextureResources.from2dImage(location::toString, image);
+      Minecraft.getInstance().getTextureManager().registerProvider(location, new ExternalTextureProvider(resources));
+      OWNED_TEXTURES.put(location, resources);
       return location;
    }
 
@@ -263,7 +267,9 @@ public final class EaglerSkinCache26 {
       Identifier location = Identifier.parse("eagler:multiplayer/cape_" + textureSequence++);
       NativeImage image = new NativeImage(64, 32, true);
       copyRGBA(image, rgba, 32, 32);
-      Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(location::toString, image));
+      TextureResources resources = TextureResources.from2dImage(location::toString, image);
+      Minecraft.getInstance().getTextureManager().registerProvider(location, new ExternalTextureProvider(resources));
+      OWNED_TEXTURES.put(location, resources);
       return location;
    }
 
@@ -316,12 +322,21 @@ public final class EaglerSkinCache26 {
          this.dynamicCape = ownsCape ? capeLocation : null;
       }
 
+      private static void closeTexture(final Identifier location) {
+         TextureResources resources = OWNED_TEXTURES.remove(location);
+         if (resources != null) {
+            resources.close();
+         }
+      }
+
       private void release() {
          if (this.dynamicSkin != null) {
             Minecraft.getInstance().getTextureManager().release(this.dynamicSkin);
+            closeTexture(this.dynamicSkin);
          }
          if (this.dynamicCape != null) {
             Minecraft.getInstance().getTextureManager().release(this.dynamicCape);
+            closeTexture(this.dynamicCape);
          }
          this.dynamicSkin = null;
          this.dynamicCape = null;

@@ -19,7 +19,8 @@ package net.lax1dude.eaglercraft.v1_8.profile;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -35,6 +36,7 @@ public class CustomSkin {
 	public SkinModel model;
 
 	private Identifier resourceLocation;
+	private TextureResources textureResources;
 
 	private static int texId = 0;
 
@@ -56,7 +58,8 @@ public class CustomSkin {
 							| (((int) texture[j + 2] & 0xFF) << 8) | ((int) texture[j + 3] & 0xFF));
 				}
 			}
-			Minecraft.getInstance().getTextureManager().register(loc, new DynamicTexture(loc::toString, img));
+			textureResources = TextureResources.from2dImage(loc::toString, img);
+			Minecraft.getInstance().getTextureManager().registerProvider(loc, new ExternalTextureProvider(textureResources));
 			resourceLocation = loc;
 		}
 		return resourceLocation;
@@ -66,6 +69,10 @@ public class CustomSkin {
 		if(resourceLocation != null) {
 			Minecraft.getInstance().getTextureManager().release(resourceLocation);
 			resourceLocation = null;
+		}
+		if(textureResources != null) {
+			textureResources.close();
+			textureResources = null;
 		}
 	}
 

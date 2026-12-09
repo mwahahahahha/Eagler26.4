@@ -7,7 +7,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.util.RandomSource;
 
 public record VeryBiasedToBottomInt(int minInclusive, int maxInclusive) implements IntProvider {
-   public static final MapCodec<VeryBiasedToBottomInt> MAP_CODEC = RecordCodecBuilder.mapCodec(
+   public static final MapCodec<VeryBiasedToBottomInt> MAP_CODEC = RecordCodecBuilder.<VeryBiasedToBottomInt>mapCodec(
          i -> i.group(
                Codec.INT.fieldOf("min_inclusive").forGetter(VeryBiasedToBottomInt::minInclusive),
                Codec.INT.fieldOf("max_inclusive").forGetter(VeryBiasedToBottomInt::maxInclusive)

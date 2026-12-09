@@ -16,7 +16,7 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -132,7 +132,9 @@ public class RelaySettingsScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+			public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
 				if(this.profile == null) {
 					int x = this.getContentX() + 6, y = this.getContentY();
 					int right = this.getContentRight();
@@ -153,7 +155,7 @@ public class RelaySettingsScreen extends Screen {
 				}
 				int x = this.getContentX();
 				int y = this.getContentY();
-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.profile.privateRelay ? LOCKED : UNLOCKED, x + 2, y + 11, 20, 20);
+				graphics.blitSprite(GuiPipeline.TEXTURED, this.profile.privateRelay ? LOCKED : UNLOCKED, x + 2, y + 11, 20, 20);
 				boolean lanDefault = RelaySettings.primaryLAN() == this.profile;
 				boolean multiplayerDefault = RelaySettings.primary() == this.profile;
 				String prefix = lanDefault && multiplayerDefault
@@ -188,14 +190,14 @@ public class RelaySettingsScreen extends Screen {
 			private void drawIconAction(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
 					int x, int y, Identifier icon) {
 				boolean over = mouseX >= x && mouseX < x + 26 && mouseY >= y && mouseY < y + 24;
-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, over ? BUTTON_HOVER : BUTTON, x, y, 26, 24);
+				graphics.blitSprite(GuiPipeline.TEXTURED, over ? BUTTON_HOVER : BUTTON, x, y, 26, 24);
 				if(icon == UP) {
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, UP_TEXTURE_SIZE, UP_TEXTURE_SIZE,
+					graphics.blitSprite(GuiPipeline.TEXTURED, icon, UP_TEXTURE_SIZE, UP_TEXTURE_SIZE,
 							UP_TEXTURE_X, UP_TEXTURE_Y, x + (26 - UP_ICON_WIDTH) / 2,
 							y + (24 - UP_ICON_HEIGHT) / 2, UP_ICON_WIDTH, UP_ICON_HEIGHT);
 				}else {
 					int size = 16;
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, x + (26 - size) / 2,
+					graphics.blitSprite(GuiPipeline.TEXTURED, icon, x + (26 - size) / 2,
 							y + (24 - size) / 2, size, size);
 				}
 			}
@@ -203,7 +205,7 @@ public class RelaySettingsScreen extends Screen {
 			private void drawTextAction(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
 					int x, int y, int width, Component label) {
 				boolean over = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + 24;
-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, over ? BUTTON_HOVER : BUTTON, x, y, width, 24);
+				graphics.blitSprite(GuiPipeline.TEXTURED, over ? BUTTON_HOVER : BUTTON, x, y, width, 24);
 				graphics.centeredText(RelaySettingsScreen.this.font, label, x + width / 2, y + 8, -1);
 			}
 

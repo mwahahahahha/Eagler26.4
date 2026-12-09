@@ -49,6 +49,20 @@ public class MouseHandler {
    private final SmoothDouble smoothTurnY = new SmoothDouble();
    private double accumulatedDX;
    private double accumulatedDY;
+
+   public void eaglerTouchPointer(final double x, final double y, final @Nullable Boolean pressed) {
+      long handle = this.minecraft.getWindow().handle();
+      this.onMove(handle, x, y, 0.0, 0.0);
+      if (pressed != null) {
+         this.onButton(handle, new MouseButtonInfo(0, 0), pressed ? 1 : 0);
+      }
+   }
+
+   /** Feed look-pad motion through vanilla sensitivity/smoothing this frame. */
+   public void eaglerTouchLookDelta(final double dx, final double dy) {
+      this.accumulatedDX += dx;
+      this.accumulatedDY += dy;
+   }
    private final ScrollWheelHandler scrollWheelHandler;
    private double lastHandleMovementTime = 0.0;
    private double inputTypeAnchorX;

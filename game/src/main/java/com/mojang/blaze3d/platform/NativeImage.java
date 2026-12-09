@@ -422,10 +422,6 @@ public final class NativeImage implements AutoCloseable {
 
    // Eagler: PNG-encode into a byte array for the VFS-backed world icon writer
    public byte[] asPngBytes() throws IOException {
-      if (!this.format.supportedByStb()) {
-         throw new UnsupportedOperationException("Don't know how to write format " + this.format);
-      }
-
       this.checkAllocated();
       java.io.ByteArrayOutputStream result = new java.io.ByteArrayOutputStream();
 

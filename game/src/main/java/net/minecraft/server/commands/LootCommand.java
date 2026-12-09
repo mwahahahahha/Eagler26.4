@@ -71,7 +71,7 @@ public class LootCommand {
    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
          addTargets(
-            (LiteralArgumentBuilder & ArgumentBuilder)Commands.literal("loot").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)),
+            Commands.literal("loot").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)),
             (target, output) -> target.then(
                   Commands.literal("fish")
                      .then(
@@ -186,17 +186,17 @@ public class LootCommand {
                   .then(
                      Commands.literal("entity")
                         .then(
-                           Commands.argument("entities", (ArgumentType<T>)EntityArgument.entities())
+                           Commands.argument("entities", EntityArgument.entities())
                               .then(
                                  tail.construct(
-                                       Commands.argument("slot", (ArgumentType<T>)SlotArgument.slot()),
+                                       Commands.argument("slot", SlotArgument.slot()),
                                        (c, drops, usedItems) -> entityReplace(
                                           EntityArgument.getEntities(c, "entities"), SlotArgument.getSlot(c, "slot"), drops.size(), drops, usedItems
                                        )
                                     )
                                     .then(
                                        tail.construct(
-                                          Commands.argument("count", (ArgumentType<T>)IntegerArgument.integer(0)),
+                                          Commands.argument("count", IntegerArgument.integer(0)),
                                           (c, drops, usedItems) -> entityReplace(
                                              EntityArgument.getEntities(c, "entities"),
                                              SlotArgument.getSlot(c, "slot"),
@@ -212,10 +212,10 @@ public class LootCommand {
                .then(
                   Commands.literal("block")
                      .then(
-                        Commands.argument("targetPos", (ArgumentType<T>)BlockPosArgument.blockPos())
+                        Commands.argument("targetPos", BlockPosArgument.blockPos())
                            .then(
                               tail.construct(
-                                    Commands.argument("slot", (ArgumentType<T>)SlotArgument.slot()),
+                                    Commands.argument("slot", SlotArgument.slot()),
                                     (c, drops, usedItems) -> blockReplace(
                                        (CommandSourceStack)c.getSource(),
                                        BlockPosArgument.getLoadedBlockPos(c, "targetPos"),
@@ -227,7 +227,7 @@ public class LootCommand {
                                  )
                                  .then(
                                     tail.construct(
-                                       Commands.argument("count", (ArgumentType<T>)IntegerArgument.integer(0)),
+                                       Commands.argument("count", IntegerArgument.integer(0)),
                                        (c, drops, usedItems) -> blockReplace(
                                           (CommandSourceStack)c.getSource(),
                                           BlockPosArgument.getLoadedBlockPos(c, "targetPos"),
@@ -246,7 +246,7 @@ public class LootCommand {
             Commands.literal("insert")
                .then(
                   tail.construct(
-                     Commands.argument("targetPos", (ArgumentType<T>)BlockPosArgument.blockPos()),
+                     Commands.argument("targetPos", BlockPosArgument.blockPos()),
                      (c, drops, usedItems) -> blockDistribute(
                         (CommandSourceStack)c.getSource(), BlockPosArgument.getLoadedBlockPos(c, "targetPos"), drops, usedItems
                      )
@@ -257,7 +257,7 @@ public class LootCommand {
             Commands.literal("give")
                .then(
                   tail.construct(
-                     Commands.argument("players", (ArgumentType<T>)EntityArgument.players()),
+                     Commands.argument("players", EntityArgument.players()),
                      (c, drops, usedItems) -> playerGive(EntityArgument.getPlayers(c, "players"), drops, usedItems)
                   )
                )
@@ -266,7 +266,7 @@ public class LootCommand {
             Commands.literal("spawn")
                .then(
                   tail.construct(
-                     Commands.argument("targetPos", (ArgumentType<T>)Vec3Argument.vec3()),
+                     Commands.argument("targetPos", Vec3Argument.vec3()),
                      (c, drops, usedItems) -> dropInWorld((CommandSourceStack)c.getSource(), Vec3Argument.getVec3(c, "targetPos"), drops, usedItems)
                   )
                )

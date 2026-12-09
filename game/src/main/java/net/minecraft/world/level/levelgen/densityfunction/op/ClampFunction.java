@@ -13,7 +13,7 @@ import net.minecraft.world.level.levelgen.densityfunction.DfRewriteRule;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 
 public record ClampFunction(DensityFunction input, float min, float max) implements DensityFunction {
-   public static final MapCodec<ClampFunction> CODEC = RecordCodecBuilder.mapCodec(
+   public static final MapCodec<ClampFunction> CODEC = RecordCodecBuilder.<ClampFunction>mapCodec(
          i -> i.group(
                DensityFunction.CODEC.fieldOf("input").forGetter(ClampFunction::input),
                DensityFunctions.NOISE_VALUE_CODEC.fieldOf("min").forGetter(ClampFunction::min),

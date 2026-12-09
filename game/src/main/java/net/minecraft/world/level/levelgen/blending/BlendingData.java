@@ -421,7 +421,7 @@ public class BlendingData {
 
    public record Packed(int minSection, int maxSection, Optional<float[]> heights) {
       private static final Codec<float[]> FLOAT_ARRAY_CODEC = Codec.FLOAT.listOf().xmap(Floats::toArray, Floats::asList);
-      public static final Codec<BlendingData.Packed> CODEC = RecordCodecBuilder.create(
+      public static final Codec<BlendingData.Packed> CODEC = RecordCodecBuilder.<BlendingData.Packed>create(
             i -> i.group(
                   Codec.INT.fieldOf("min_section").forGetter(BlendingData.Packed::minSection),
                   Codec.INT.fieldOf("max_section").forGetter(BlendingData.Packed::maxSection),

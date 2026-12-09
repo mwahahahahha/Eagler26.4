@@ -38,7 +38,7 @@ public class EaglerHosted {
 	 * PreferredGraphicsApi.getBackendsToTry() returns ONLY this backend — the
 	 * GlBackend/VulkanBackend desktop paths are never constructed. Null on desktop.
 	 */
-	public static java.util.function.Supplier<com.mojang.blaze3d.systems.GpuBackend> webGpuBackendFactory = null;
+	public static java.util.function.Supplier<com.mojang.renderpearl.api.device.GpuBackend> webGpuBackendFactory = null;
 
 	/**
 	 * When non-null, the web entry point supplies the in-RAM EPK asset map

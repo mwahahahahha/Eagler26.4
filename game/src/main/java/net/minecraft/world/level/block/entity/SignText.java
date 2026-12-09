@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 
 public class SignText {
    public static final int LINES = 4;
-   public static final Codec<SignText> CODEC = RecordCodecBuilder.create(
+   public static final Codec<SignText> CODEC = RecordCodecBuilder.<SignText>create(
          i -> i.group(
                ComponentSerialization.CODEC.listOf(4, 4).fieldOf("messages").forGetter(o -> o.messages),
                ComponentSerialization.CODEC.listOf(4, 4).lenientOptionalFieldOf("filtered_messages").forGetter(SignText::filteredMessagesForSerialization),

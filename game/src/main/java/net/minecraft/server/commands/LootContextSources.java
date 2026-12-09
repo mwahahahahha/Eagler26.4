@@ -45,7 +45,7 @@ public class LootContextSources {
             Commands.literal("block")
                .then(
                   decorate(
-                     Commands.argument("computePos", (ArgumentType<T>)BlockPosArgument.blockPos()),
+                     Commands.argument("computePos", BlockPosArgument.blockPos()),
                      factory,
                      LootContextParamSets.COMMAND_COMPUTE_POSITION,
                      (context, params) -> {
@@ -65,7 +65,7 @@ public class LootContextSources {
             Commands.literal("entity")
                .then(
                   decorate(
-                     Commands.argument("computeTarget", (ArgumentType<T>)EntityArgument.entity()),
+                     Commands.argument("computeTarget", EntityArgument.entity()),
                      factory,
                      LootContextParamSets.COMMAND_COMPUTE_ENTITY,
                      (context, params) -> {

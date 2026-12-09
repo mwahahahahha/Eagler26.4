@@ -99,6 +99,18 @@ public class Mth {
       return (long)Math.ceil(v);
    }
 
+   public static float clamp(final float value, final float min, final float max) {
+      return Math.max(min, Math.min(max, value));
+   }
+
+   public static double clamp(final double value, final double min, final double max) {
+      return Math.max(min, Math.min(max, value));
+   }
+
+   public static int clamp(final int value, final int min, final int max) {
+      return Math.max(min, Math.min(max, value));
+   }
+
    public static double clampedLerp(final double factor, final double min, final double max) {
       if (factor < 0.0) {
          return min;

@@ -235,13 +235,13 @@ public class EaglerProfileScreen26 extends Screen {
 	private void updateCapesButtonVisibility() {
 		if(capesButton != null) {
 			SkinModel model = selectedModel();
-			capesButton.visible = model == SkinModel.STEVE || model == SkinModel.ALEX;
+			capesButton.setVisible(model == SkinModel.STEVE || model == SkinModel.ALEX);
 		}
 	}
 
 	private void updateModelButton() {
 		if(modelButton != null) {
-			modelButton.visible = selectedSlot >= 0 && selectedSlot < EaglerProfile.customSkins.size();
+			modelButton.setVisible(selectedSlot >= 0 && selectedSlot < EaglerProfile.customSkins.size());
 			modelButton.setMessage(Component.translatableWithFallback("editProfile.model", "Model: %s",
 					selectedModel() == SkinModel.ALEX ? MODEL_ALEX : MODEL_STEVE));
 		}
@@ -301,7 +301,9 @@ public class EaglerProfileScreen26 extends Screen {
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	public void extractBackground(GuiGraphicsExtractor graphics) {
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
 		// upstream edit profile screen uses the classic tiled dirt background
 		this.extractMenuBackground(graphics);
 	}
