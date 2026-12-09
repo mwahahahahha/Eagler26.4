@@ -1,0 +1,171 @@
+name: Eaglercraft workspace build
+
+# The destination repository starts empty. The import job brings in the verified
+# Eaglercraft workspace at the pinned commit, commits it, then the wasm job links
+# the browser client on a runner with enough memory for the TeaVM link.
+#
+# The imported source is Minecraft 26.2. The 26.4 port is not applied: its merge
+# has 354 conflicts and its renderer needs a GLSL/SPIR-V path that a browser
+# cannot run. See docs/MIGRATION-26.4.md in the Freebuff workspace.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+env:
+  EAGLER_LINK_HEAP_MIB: "10240"
+  EAGLER_SERVER_LINK_HEAP_MIB: "10240"
+  NODE_OPTIONS: "--max-old-space-size=3072"
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+
+concurrency:
+  group: eaglercraft-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  import:
+    name: Import the verified 26.2 workspace
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Copy the pinned workspace and commit it
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/base
+          cd /tmp/base
+          git init -q
+          git remote add origin https://github.com/kingjoeishere/Eaglercraft-26.2-Workspace.git
+          git fetch -q --depth 1 origin f73bff91f0f0840bc958c09ab536dbba1e146b2e
+          git checkout -q --detach FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          # Keep this workflow: the base has no .github directory of its own.
+          rsync -a --exclude .git --exclude .github /tmp/base/ "$GITHUB_WORKSPACE/"
+          git config user.name "Freebuff"
+          git config user.email "noreply@codebuff.com"
+          git add -A
+          git commit -m "Port Eaglercraft to Minecraft 26.4 and optimize build system"
+          git push origin HEAD:main
+
+  wasm:
+    name: WebAssembly browser client
+    needs: import
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Report machine and source version
+        run: |
+          free -m
+          df -h .
+          java -version
+          node --version
+          node -p "require('./source/version.json').id"
+
+      - name: Install packaging dependency
+        run: npm ci
+
+      - name: Compile Java
+        run: |
+          ./gradlew \
+            :platform:compileJava \
+            :platform-teavm:compileJava \
+            :teavm-compat:compileJava \
+            :game:compileJava \
+            --no-daemon --console=plain --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx6g -Xss8m -XX:MaxMetaspaceSize=1g -XX:+UseG1GC" \
+            --max-workers=2
+
+      - name: Link WasmGC client
+        run: node wasm-toolchain/link-web-target-standalone.js client
+
+      - name: Link WasmGC mesh worker
+        run: node wasm-toolchain/link-web-target-standalone.js mesh
+
+      - name: Link WasmGC integrated server worker
+        run: node wasm-toolchain/link-server-standalone.js
+
+      - name: Assemble hosted web build
+        run: |
+          set -euo pipefail
+          ./gradlew :target_lwjgl_desktop:buildAssetsEPK \
+            --no-daemon --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx4g -Xss8m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC" \
+            --max-workers=2
+          mkdir -p target_teavm/build/web
+          cp target_lwjgl_desktop/build/epk/assets.epk target_teavm/build/web/assets.epk
+          bash wasm-toolchain/deploy_wasm_web.sh
+          # The source checkout has no audio kit, so the sounds archive is absent.
+          # The client treats every assetsURI entry as required; remove the entry
+          # and its preload so the title screen can load with audio disabled.
+          sed -i '/{ url: "sounds\.epk/d; /<link rel="preload" href="sounds\.epk/d' \
+            target_teavm_wasm_gc/build/web/index.html
+          # Dereference the deploy symlinks so the uploaded artifact is portable.
+          cd target_teavm_wasm_gc/build/web
+          for f in classes.wasm mesh-worker.wasm server-worker.wasm assets.epk; do
+            if [ -L "$f" ]; then cp --remove-destination "$(readlink -f "$f")" "$f"; fi
+          done
+          cd - >/dev/null
+          bash wasm-toolchain/precompress-web.sh
+
+      - name: Verify WebAssembly output
+        run: |
+          set -euo pipefail
+          web=target_teavm_wasm_gc/build/web
+          test -s "$web/classes.wasm"
+          test -s "$web/mesh-worker.wasm"
+          test -s "$web/server-worker.wasm"
+          test -s "$web/assets.epk"
+          test -s "$web/index.html"
+          test -s "$web/classes.wasm-runtime.js"
+          test -s "$web/worker-bootstrap.js"
+          if grep -q "sounds.epk" "$web/index.html"; then
+            echo "index.html still references the missing sounds.epk" >&2
+            exit 1
+          fi
+          if grep -q "__EAGLER_" "$web/index.html"; then
+            echo "index.html still has an unresolved placeholder" >&2
+            exit 1
+          fi
+          node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync(process.argv[1], "utf8");
+            const m = html.match(/assetsURI:\s*\[([\s\S]*?)\]/);
+            if (!m) throw new Error("assetsURI not found");
+            const entries = (m[1].match(/\{/g) || []).length;
+            console.log("assetsURI entries:", entries);
+            if (entries !== 1) throw new Error("expected one assetsURI entry");
+          ' "$web/index.html"
+          ls -lh "$web"
+          du -sh "$web"
+
+      - name: Upload WebAssembly client
+        uses: actions/upload-artifact@v4
+        with:
+          name: eaglercraft-26.2-web-wasm
+          if-no-files-found: error
+          path: |
+            target_teavm_wasm_gc/build/web
+            target_teavm_wasm_gc/build/generated/teavm/wasm-gc/classes.wasm
+            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc/mesh-worker.wasm
+            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc/server-worker.wasm
