@@ -6,7 +6,8 @@ import net.lax1dude.eaglercraft.v1_8.teavmcompat.java.security.spec.TX509Encoded
 import net.lax1dude.eaglercraft.v1_8.teavmcompat.java.security.spec.TKeySpec;
 
 /**
- * Minimal RSA KeyFactory used by the Minecraft login protocol.
+ * Minimal KeyFactory used by the Minecraft login protocol. X.509 bytes are
+ * kept as they are; the browser runtime never parses the key material.
  */
 public class TKeyFactory {
 
@@ -21,15 +22,18 @@ public class TKeyFactory {
 	}
 
 	public static TKeyFactory getInstance(String algorithm) throws NoSuchAlgorithmException {
-		if (!"RSA".equalsIgnoreCase(algorithm)) {
-			throw new NoSuchAlgorithmException("unsupported browser KeyFactory: " + algorithm);
+		if ("RSA".equalsIgnoreCase(algorithm)) {
+			return new TKeyFactory("RSA");
 		}
-		return new TKeyFactory("RSA");
+		if ("XDH".equalsIgnoreCase(algorithm) || "X25519".equalsIgnoreCase(algorithm)) {
+			return new TKeyFactory("XDH");
+		}
+		throw new NoSuchAlgorithmException("unsupported browser KeyFactory: " + algorithm);
 	}
 
 	public final TPublicKey generatePublic(TKeySpec keySpec) {
 		if (!(keySpec instanceof TX509EncodedKeySpec)) {
-			throw new IllegalArgumentException("RSA public keys must use X509EncodedKeySpec");
+			throw new IllegalArgumentException("public keys must use X509EncodedKeySpec");
 		}
 		return new EncodedPublicKey(algorithm, ((TX509EncodedKeySpec)keySpec).getEncoded());
 	}
