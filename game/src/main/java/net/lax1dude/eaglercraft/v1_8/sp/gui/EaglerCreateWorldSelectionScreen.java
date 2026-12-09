@@ -70,7 +70,7 @@ public class EaglerCreateWorldSelectionScreen extends Screen {
 			}else {
 				this.minecraft.gui.setScreen(this);
 			}
-		}, target, true));
+					}, target));
 	}
 
 	@Override

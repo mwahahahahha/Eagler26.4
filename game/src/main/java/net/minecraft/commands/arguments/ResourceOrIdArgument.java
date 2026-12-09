@@ -56,7 +56,7 @@ public abstract class ResourceOrIdArgument<Raw, Value> implements SerializableAr
    public static <T, O> Grammar<CommandParserState, ResourceOrIdArgument.Result<T, O>> createGrammar(
       final ResourceKey<? extends Registry<T>> registryKey, final DynamicOps<O> ops
    ) {
-      Grammar<CommandParserState, O> inlineValueGrammar = SnbtGrammar.createParser((DynamicOps<T>)ops);
+      Grammar<CommandParserState, O> inlineValueGrammar = SnbtGrammar.createParser(ops);
       Dictionary<CommandParserState> rules = new Dictionary<>();
       Atom<ResourceOrIdArgument.Result<T, O>> result = Atom.of("result");
       Atom<Identifier> id = Atom.of("id");

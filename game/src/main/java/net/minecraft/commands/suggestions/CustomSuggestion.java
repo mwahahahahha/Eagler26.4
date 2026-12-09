@@ -31,14 +31,14 @@ public sealed interface CustomSuggestion permits SerializableCustomSuggestion, S
    record BrigadierWrapper<T>(CustomSuggestion suggestion) implements SuggestionProvider<T> {
       public CompletableFuture<Suggestions> getSuggestions(final CommandContext<T> context, final SuggestionsBuilder builder) throws CommandSyntaxException {
          if (context.getSource() instanceof SuggestionContext) {
-            return this.suggestion.generate(context, builder);
+            return this.suggestion.generate((CommandContext<SuggestionContext>)(CommandContext<?>)context, builder);
          } else {
             throw new UnsupportedOperationException("Invalid context: " + context.getSource());
          }
       }
 
       public <S extends SuggestionContext> CustomSuggestion.BrigadierWrapper<S> cast() {
-         return this;
+         return (CustomSuggestion.BrigadierWrapper<S>)(CustomSuggestion.BrigadierWrapper<?>)this;
       }
    }
 }

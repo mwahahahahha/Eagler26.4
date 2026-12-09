@@ -88,6 +88,7 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
       MemoryStack stack = MemoryStack.stackPush();
 
       long descriptorSetLayout;
+      long pipelineLayout;
       try {
          int descriptorCount = pipelineCreateInfo.uniforms().size();
          Buffer bindings = VkDescriptorSetLayoutBinding.calloc(descriptorCount, stack);

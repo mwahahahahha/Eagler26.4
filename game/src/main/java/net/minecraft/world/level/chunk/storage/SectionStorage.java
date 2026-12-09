@@ -295,6 +295,40 @@ public class SectionStorage<R, P> implements AutoCloseable {
       }
    }
 
+   protected void onSectionUnload(final long sectionPos) {
+   }
+
+   /**
+    * Eagler: release every section entry of an unloaded chunk.
+    * The desktop server can afford to retain POI sections for the lifetime of a
+    * world. A browser cannot: every visited chunk otherwise leaves all of its
+    * section entries strongly reachable even after the chunk itself unloads.
+    */
+   public void eaglerUnload(final ChunkPos chunkPos) {
+      this.flush(chunkPos);
+      long chunkKey = chunkPos.pack();
+      synchronized (this.loadLock) {
+         this.pendingLoads.remove(chunkKey);
+         this.loadedChunks.remove(chunkKey);
+      }
+
+      for (int sectionY = this.levelHeightAccessor.getMinSectionY(); sectionY <= this.levelHeightAccessor.getMaxSectionY(); sectionY++) {
+         long key = getKey(chunkPos, sectionY);
+         Optional<R> removed = (Optional<R>)this.storage.remove(key);
+         if (removed != null && removed.isPresent()) {
+            this.onSectionUnload(key);
+         }
+      }
+   }
+
+   public int eaglerLoadedChunkCount() {
+      return this.loadedChunks.size();
+   }
+
+   public int eaglerLoadedSectionCount() {
+      return this.storage.size();
+   }
+
    @Override
    public void close() throws IOException {
       this.simpleRegionStorage.close();

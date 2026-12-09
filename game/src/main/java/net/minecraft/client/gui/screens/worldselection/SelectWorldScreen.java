@@ -156,7 +156,7 @@ public class SelectWorldScreen extends Screen {
          } else {
             this.minecraft.gui.setScreen(this);
          }
-      }, target, true));
+      }, target));
    }
 
    private Button createDebugWorldRecreateButton() {

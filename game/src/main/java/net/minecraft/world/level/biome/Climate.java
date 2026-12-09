@@ -138,7 +138,7 @@ public class Climate {
 
       public static <T> Codec<Climate.ParameterList<T>> codec(final MapCodec<T> valueCodec) {
          return ExtraCodecs.nonEmptyList(
-               RecordCodecBuilder.create(
+               RecordCodecBuilder.<Pair<Climate.ParameterPoint, T>>create(
                      i -> i.group(Climate.ParameterPoint.CODEC.fieldOf("parameters").forGetter(Pair::getFirst), valueCodec.forGetter(Pair::getSecond))
                         .apply(i, Pair::of)
                   )

@@ -54,9 +54,9 @@ public class ServerStatsCounter extends StatsCounter {
 
    private static <T> Codec<Map<Stat<?>, Integer>> createTypedStatsCodec(final StatType<T> type) {
       Codec<T> valueCodec = type.getRegistry().byNameCodec();
-      Codec<Stat<?>> statCodec = valueCodec.flatComapMap(
+      Codec<Stat<?>> statCodec = valueCodec.<Stat<?>>flatComapMap(
          type::get,
-         stat -> stat.getType() == type ? DataResult.success(stat.getValue()) : DataResult.error(() -> "Expected type " + type + ", but got " + stat.getType())
+         stat -> stat.getType() == type ? DataResult.success((T)stat.getValue()) : DataResult.error(() -> "Expected type " + type + ", but got " + stat.getType())
       );
       return Codec.unboundedMap(statCodec, Codec.INT);
    }

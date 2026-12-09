@@ -59,7 +59,7 @@ public interface SerializableArgument<T> {
       default <S> CompletableFuture<Suggestions> listSuggestions(final CommandContext<S> context, final SuggestionsBuilder builder) {
          if (context.getSource() instanceof SuggestionContext) {
             try {
-               return this.argument().listSuggestions(context, builder);
+               return this.argument().listSuggestions((CommandContext<SuggestionContext>)(CommandContext<?>)context, builder);
             } catch (CommandSyntaxException e) {
                return Suggestions.empty();
             }

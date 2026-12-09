@@ -78,11 +78,12 @@ public class MergeTerrainChunkStatusFix extends DataFix {
             sections -> sections.update(
                sectionF,
                section -> {
-                  byte y = ((Dynamic)((Pair)section.getSecond()).getSecond()).get("Y").asByte((byte)0);
+                  Pair<Either<BlockStates, Unit>, Dynamic<?>> blockStatesAndRemainder = section.getSecond();
+                  byte y = blockStatesAndRemainder.getSecond().get("Y").asByte((byte)0);
                   return y >= 0 && onlyBelowZero
                      ? section
                      : section.mapSecond(
-                        blockStatesAndRemainder -> blockStatesAndRemainder.mapFirst(var0x -> Either.right(Unit.INSTANCE))
+                        inner -> inner.mapFirst(ignored -> Either.<BlockStates, Unit>right(Unit.INSTANCE))
                            .mapSecond(sectionRemainder -> sectionRemainder.remove("block_states"))
                      );
                }

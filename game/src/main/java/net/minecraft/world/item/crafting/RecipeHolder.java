@@ -12,7 +12,7 @@ public record RecipeHolder<T extends Recipe<?>>(ResourceKey<Recipe<?>> id, T val
    );
 
    public static <T extends Recipe<?>> RecipeHolder<T> wrap(final Holder.Reference<T> holder) {
-      ResourceKey<Recipe<?>> key = holder.key();
+      ResourceKey<Recipe<?>> key = (ResourceKey<Recipe<?>>)(ResourceKey<?>)holder.key();
       return new RecipeHolder<>(key, holder.value());
    }
 

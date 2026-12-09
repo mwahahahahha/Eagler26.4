@@ -19,7 +19,8 @@ public class CommandBlockMinecartCustomNameFix extends DataFix {
       Type<?> entityType = this.getInputSchema().getType(References.ENTITY);
       OpticFinder<String> idFinder = DSL.fieldFinder("id", NamespacedSchema.namespacedString());
       OpticFinder<?> customNameFinder = entityType.findField("CustomName");
-      OpticFinder<Pair<String, String>> componentFinder = DSL.typeFinder(this.getInputSchema().getType(References.TEXT_COMPONENT));
+      Type<Pair<String, String>> textComponentType = (Type<Pair<String, String>>)(Type<?>)this.getInputSchema().getType(References.TEXT_COMPONENT);
+      OpticFinder<Pair<String, String>> componentFinder = DSL.typeFinder(textComponentType);
       return this.fixTypeEverywhereTyped(
          "Command block minecart custom name fix",
          entityType,

@@ -54,7 +54,7 @@ public interface HolderGetter<T> extends HolderOwner<T> {
       }
 
       default <V> RegistryOps<V> createSerializationContext(final DynamicOps<V> parent) {
-         return RegistryOps.create((DynamicOps<T>)parent, this);
+         return RegistryOps.create(parent, this);
       }
 
       default HolderGetter.Provider withFallback(final HolderGetter.Provider fallback) {

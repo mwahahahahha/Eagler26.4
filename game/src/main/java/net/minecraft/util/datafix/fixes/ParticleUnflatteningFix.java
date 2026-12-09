@@ -173,7 +173,7 @@ public class ParticleUnflatteningFix extends DataFix {
          float destZ = (float)reader.readDouble();
          reader.expect(' ');
          int arrivalInTicks = reader.readInt();
-         Dynamic<T> blockPos = result.createIntList(IntStream.of((int)Math.floor(destX), (int)Math.floor(destY), (int)Math.floor(destZ)));
+         Dynamic<?> blockPos = result.createIntList(IntStream.of((int)Math.floor(destX), (int)Math.floor(destY), (int)Math.floor(destZ)));
          Dynamic<T> positionSource = result.createMap(
             Map.of(result.createString("type"), result.createString("minecraft:block"), result.createString("pos"), blockPos)
          );

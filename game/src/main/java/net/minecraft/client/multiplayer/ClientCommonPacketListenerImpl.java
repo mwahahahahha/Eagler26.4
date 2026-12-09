@@ -500,7 +500,7 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
       public ClientCommonPacketListenerImpl.PackConfirmScreen update(
          final Minecraft minecraft, final UUID id, final URL url, final String hash, final boolean required, final @Nullable Component prompt
       ) {
-         List<ClientCommonPacketListenerImpl.PackConfirmScreen.PendingRequest> extendedRequests = ImmutableList.builderWithExpectedSize(
+         List<ClientCommonPacketListenerImpl.PackConfirmScreen.PendingRequest> extendedRequests = ImmutableList.<ClientCommonPacketListenerImpl.PackConfirmScreen.PendingRequest>builderWithExpectedSize(
                this.requests.size() + 1
             )
             .addAll(this.requests)

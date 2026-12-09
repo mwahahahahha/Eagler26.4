@@ -606,61 +606,43 @@ public class FrontendRenderPass implements RenderPass, RenderPass.UniformUploade
 
                      throw new IllegalArgumentException("UTB value must be GpuBufferSlice");
                   case COMBINED_IMAGE_SAMPLER:
-                     if (!(value instanceof TextureViewAndSampler var9)) {
+                     if (!(value instanceof TextureViewAndSampler pair)) {
                         throw new IllegalArgumentException("Sampler value must be TextureViewAndSampler");
                      }
 
-                     TextureViewAndSampler var10000 = var9;
-
-                     try {
-                        var34 = var10000.view();
-                     } catch (Throwable var18) {
-                        throw new MatchException(var18.toString(), var18);
+                     GpuTextureView sampledTextureView = pair.view();
+                     GpuSampler sampler = pair.sampler();
+                     if (sampledTextureView.isClosed()) {
+                        throw new IllegalStateException("Texture view " + uniform.name() + " (" + sampledTextureView.texture().getLabel() + ") has been closed!");
                      }
 
-                     GpuTextureView length = var34;
-                     GpuTextureView textureView = length;
-                     var10000 = var9;
-
-                     try {
-                        var36 = var10000.sampler();
-                     } catch (Throwable var17) {
-                        throw new MatchException(var17.toString(), var17);
-                     }
-
-                     GpuSampler var30 = var36;
-                     GpuSampler sampler = var30;
-                     if (textureView.isClosed()) {
-                        throw new IllegalStateException("Texture view " + uniform.name() + " (" + textureView.texture().getLabel() + ") has been closed!");
-                     }
-
-                     if ((textureView.texture().usage() & 4) == 0) {
+                     if ((sampledTextureView.texture().usage() & 4) == 0) {
                         throw new IllegalStateException(
-                           "Texture view " + uniform.name() + " (" + textureView.texture().getLabel() + ") must have USAGE_TEXTURE_BINDING!"
+                           "Texture view " + uniform.name() + " (" + sampledTextureView.texture().getLabel() + ") must have USAGE_TEXTURE_BINDING!"
                         );
                      }
 
                      if (sampler.isClosed()) {
-                        throw new IllegalStateException("Sampler for " + uniform.name() + " (" + textureView.texture().getLabel() + ") has been closed!");
+                        throw new IllegalStateException("Sampler for " + uniform.name() + " (" + sampledTextureView.texture().getLabel() + ") has been closed!");
                      }
                      break;
                   case INPUT_ATTACHMENT:
-                     if (!(value instanceof GpuTextureView textureView)) {
+                     if (!(value instanceof GpuTextureView inputTextureView)) {
                         throw new IllegalStateException("InputAttachment must be GpuTextureView");
                      }
 
-                     if (textureView.isClosed()) {
-                        throw new IllegalStateException("Texture view " + uniform.name() + " (" + textureView.texture().getLabel() + ") has been closed!");
+                     if (inputTextureView.isClosed()) {
+                        throw new IllegalStateException("Texture view " + uniform.name() + " (" + inputTextureView.texture().getLabel() + ") has been closed!");
                      }
 
-                     if ((textureView.texture().usage() & 4) == 0) {
+                     if ((inputTextureView.texture().usage() & 4) == 0) {
                         throw new IllegalStateException(
-                           "Texture view " + uniform.name() + " (" + textureView.texture().getLabel() + ") must have USAGE_TEXTURE_BINDING!"
+                           "Texture view " + uniform.name() + " (" + inputTextureView.texture().getLabel() + ") must have USAGE_TEXTURE_BINDING!"
                         );
                      }
 
                      int attachmentIndex = this.activeSubpass().inputAttachments().getByte(uniform.inputAttachmentIndex());
-                     if (this.attachmentTextures.get(attachmentIndex) != textureView.texture()) {
+                     if (this.attachmentTextures.get(attachmentIndex) != inputTextureView.texture()) {
                         throw new IllegalStateException("Input attachment uniform must match input attachment binding from RenderPass and shader");
                      }
                      break;

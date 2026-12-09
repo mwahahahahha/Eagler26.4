@@ -110,8 +110,8 @@ public class EntityRenderDispatcher implements ResourceManagerReloadListener {
 
    public <S extends EntityRenderState> EntityRenderer<?, ? super S> getRenderer(final S entityRenderState) {
       return entityRenderState instanceof AvatarRenderState avatarRenderState
-         ? this.getRenderer(avatarRenderState)
-         : (EntityRenderer)this.renderers.get(entityRenderState.entityType);
+         ? (EntityRenderer<?, ? super S>)(EntityRenderer<?, ?>)this.getRenderer(avatarRenderState)
+         : (EntityRenderer<?, ? super S>)this.renderers.get(entityRenderState.entityType);
    }
 
    public void prepare(final Camera camera, final Entity crosshairPickEntity) {

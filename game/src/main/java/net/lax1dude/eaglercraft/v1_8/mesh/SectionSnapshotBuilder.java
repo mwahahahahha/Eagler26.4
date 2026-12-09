@@ -243,7 +243,7 @@ public final class SectionSnapshotBuilder {
 									markTintCell(tintMask[row], tintCell);
 								}
 							}
-							if (state.getFluidState().getType().isSame(Fluids.WATER)) {
+							if (state.getFluidState().is(Fluids.WATER)) {
 								markTintCell(tintMask[SectionSnapshot.TINT_WATER], cell);
 							}
 					}

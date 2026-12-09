@@ -20,8 +20,10 @@ public final class EnvironmentAttributeDebugFormat {
    private EnvironmentAttributeDebugFormat() {
    }
 
+   @SuppressWarnings("unchecked")
    public static <Value> String describeModifier(final AttributeType<Value> type, final AttributeModifier<?, ?> modifier, final Object argument) {
-      Object operation = type.modifierCodec().encodeStart(JavaOps.INSTANCE, modifier).getOrThrow();
+      AttributeModifier<Value, ?> typedModifier = (AttributeModifier<Value, ?>)modifier;
+      Object operation = type.modifierCodec().encodeStart(JavaOps.INSTANCE, typedModifier).getOrThrow();
       return operation + "(" + describeValue(argument) + ")";
    }
 

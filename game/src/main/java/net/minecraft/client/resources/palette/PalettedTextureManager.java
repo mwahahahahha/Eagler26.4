@@ -54,7 +54,8 @@ public class PalettedTextureManager implements PreparableReloadListener, AutoClo
       this.baseTextureCache = CacheBuilder.newBuilder()
          .expireAfterAccess(Duration.ofMinutes(5L))
          .maximumSize(64L)
-         .removalListener(notification -> ((Optional)notification.getValue()).ifPresent(PalettedTextureManager.BaseTexture::close))
+         .removalListener(notification -> ((Optional<PalettedTextureManager.BaseTexture>)notification.getValue())
+            .ifPresent(PalettedTextureManager.BaseTexture::close))
          .build(new CacheLoader<Identifier, Optional<PalettedTextureManager.BaseTexture>>() {
             public Optional<PalettedTextureManager.BaseTexture> load(final Identifier id) {
                return Optional.ofNullable(PalettedTextureManager.loadBaseTexture(id, resourceManager));

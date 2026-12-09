@@ -105,7 +105,7 @@ public class MoveNoiseBiomesFix extends DataFix {
             section -> {
                Either<Biomes, Unit> emptyBiomes = Either.right(Unit.INSTANCE);
                Either<Biomes, Unit> noiseBiomes = (Either<Biomes, Unit>)section.getFirst();
-               Pair<Either<BlockStates, Unit>, Dynamic<?>> blockStatesAndRemainder = ((Pair)section.getSecond())
+               Pair<Either<BlockStates, Unit>, Dynamic<?>> blockStatesAndRemainder = section.getSecond()
                   .mapSecond(sectionRemainder -> sectionRemainder.remove("biomes"));
                return new Pair(emptyBiomes, new Pair(noiseBiomes, blockStatesAndRemainder));
             }

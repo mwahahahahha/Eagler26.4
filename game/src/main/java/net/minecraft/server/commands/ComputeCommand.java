@@ -34,7 +34,7 @@ public class ComputeCommand {
    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
       dispatcher.register(
          LootContextSources.addContextSources(
-            (LiteralArgumentBuilder & ArgumentBuilder)Commands.literal("compute").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)),
+            Commands.literal("compute").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)),
             (contextDecorator, contextKeySet, output) -> {
                output.accept(
                   Commands.literal("float")

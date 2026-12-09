@@ -18,9 +18,8 @@ import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.mojang.blaze3d.vertex.VertexSorting;
+import org.lwjgl.system.MemoryUtil;
 
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -153,11 +152,11 @@ public final class MeshResultCodec {
 			pos += 4;
 			pos += idxLen; // Translucent indices are regenerated below.
 
-			MeshData.DrawState drawState = new MeshData.DrawState(layer.vertexFormat(), vertexCount, indexCount,
+			MeshData.DrawState drawState = new MeshData.DrawState(vertexCount, indexCount,
 					TOPOLOGIES[topology], INDEX_TYPES[indexType]);
 			MeshData mesh = wrapVertexBytes(pack.buffer(layer), blob, vtxOff, vtxLen, drawState);
 			if (layer == ChunkSectionLayer.TRANSLUCENT) {
-				results.transparencyState = mesh.sortQuads(pack.buffer(layer), sorting);
+				results.transparencyState = mesh.sortQuads(pack.buffer(layer), sorting, layer);
 			}
 			results.renderedLayers.put(layer, mesh);
 		}
@@ -179,10 +178,12 @@ public final class MeshResultCodec {
 	 *  returning a {@link MeshData} whose {@code vertexBuffer()} reads that direct memory. */
 	private static MeshData wrapVertexBytes(final ByteBufferBuilder bb, final byte[] src, final int off, final int len,
 			final MeshData.DrawState drawState) {
-		bb.reserve(len);
+		long ptr = bb.reserve(len);
 		ByteBufferBuilder.Result result = bb.build();
-		ByteBuffer dst = result.byteBuffer();
-		dst.put(src, off, len);
+		if (result == null || result.size() != len) {
+			throw new IllegalStateException("section buffer was not empty before decoding " + len + " vertex bytes");
+		}
+		MemoryUtil.memByteBuffer(ptr, len).put(src, off, len);
 		return new MeshData(result, drawState);
 	}
 
@@ -221,18 +222,20 @@ public final class MeshResultCodec {
 	// Mismatch diagnostics for inline and worker blobs.
 
 	/** One parsed region of the blob: [start,end) with a label; vertex regions carry
-	 *  the layer's VertexFormat for attribute mapping. */
+	 *  the layer and whether they hold face records or baked vertex records. */
 	private static final class Region {
 		final int start;
 		final int end;
 		final String label;
-		final VertexFormat fmt; // non-null only for vertex-data regions
+		final ChunkSectionLayer layer; // non-null only for vertex-data regions
+		final boolean baked;
 
-		Region(final int start, final int end, final String label, final VertexFormat fmt) {
+		Region(final int start, final int end, final String label, final ChunkSectionLayer layer, final boolean baked) {
 			this.start = start;
 			this.end = end;
 			this.label = label;
-			this.fmt = fmt;
+			this.layer = layer;
+			this.baked = baked;
 		}
 	}
 
@@ -243,9 +246,9 @@ public final class MeshResultCodec {
 	/** Parses labeled regions until the input ends or becomes invalid. */
 	private static List<Region> parseLayout(final byte[] blob) {
 		List<Region> out = new ArrayList<>();
-		out.add(new Region(0, 4, "magic", null));
-		out.add(new Region(4, 5, "version", null));
-		out.add(new Region(5, 6, "layerMask", null));
+		out.add(new Region(0, 4, "magic", null, false));
+		out.add(new Region(4, 5, "version", null, false));
+		out.add(new Region(5, 6, "layerMask", null, false));
 		if (blob.length < 6) {
 			return out;
 		}
@@ -258,56 +261,90 @@ public final class MeshResultCodec {
 			ChunkSectionLayer layer = LAYERS[i];
 			int vtxCount = readI32(blob, p);
 			int idxCount = readI32(blob, p + 4);
-			out.add(new Region(p, p + 10, layer + " DrawState(vtx=" + vtxCount + ",idx=" + idxCount + ")", null));
+			out.add(new Region(p, p + 10, layer + " DrawState(vtx=" + vtxCount + ",idx=" + idxCount + ")", null, false));
 			p += 10;
 			int vtxLen = readI32(blob, p);
-			out.add(new Region(p, p + 4, layer + " vtxLen", null));
+			out.add(new Region(p, p + 4, layer + " vtxLen", null, false));
 			p += 4;
-			out.add(new Region(p, p + vtxLen, layer + " vertexBytes", layer.vertexFormat()));
-			p += vtxLen;
+			int quadCount = vtxCount / 4;
+			int facesLen = quadCount * layer.vertexBufferFaceSize();
+			int bakedLen = quadCount * layer.vertexBufferBakedFaceSize();
+			if (facesLen > vtxLen || bakedLen != vtxLen - facesLen) {
+				out.add(new Region(p, p + vtxLen, layer + " vertexBytes", layer, false));
+				p += vtxLen;
+			} else {
+				out.add(new Region(p, p + facesLen, layer + " faceRecords", layer, false));
+				p += facesLen;
+				out.add(new Region(p, p + bakedLen, layer + " bakedVertices", layer, true));
+				p += bakedLen;
+			}
 			if (p + 4 > blob.length) {
 				break;
 			}
 			int idxLen = readI32(blob, p);
-			out.add(new Region(p, p + 4, layer + " idxLen", null));
+			out.add(new Region(p, p + 4, layer + " idxLen", null, false));
 			p += 4;
-			out.add(new Region(p, p + idxLen, layer + " indexBytes", null));
+			out.add(new Region(p, p + idxLen, layer + " indexBytes", null, false));
 			p += idxLen;
 		}
-		out.add(new Region(p, p + 8, "visibilitySet", null));
+		out.add(new Region(p, p + 8, "visibilitySet", null, false));
 		return out;
 	}
 
-	/** Describe one absolute blob offset: region label plus, for vertex data, the vertex
-	 *  index, byte-within-vertex, and the VertexFormat attribute it falls on. */
+	/** Describe one absolute blob offset: region label plus, for vertex data, the quad
+	 *  index, byte-within-record, and the packed field it falls on. */
 	private static String describeOffset(final List<Region> layout, final int off) {
 		for (Region r : layout) {
 			if (off >= r.start && off < r.end) {
-				if (r.fmt == null) {
+				if (r.layer == null) {
 					return r.label + " (+" + (off - r.start) + ")";
 				}
-				int stride = r.fmt.getVertexSize();
 				int rel = off - r.start;
-				int vtx = rel / stride;
-				int inVtx = rel % stride;
-				return r.label + " vtx#" + vtx + " byte" + inVtx + "/" + stride + " attr=" + attrName(r.fmt, inVtx);
+				if (r.baked) {
+					int bakedFaceSize = r.layer.vertexBufferBakedFaceSize();
+					int vertexSize = bakedFaceSize / 4;
+					int quad = rel / bakedFaceSize;
+					int inQuad = rel % bakedFaceSize;
+					int vertex = inQuad / vertexSize;
+					int inVertex = inQuad % vertexSize;
+					return r.label + " quad#" + quad + " vertex#" + vertex + " byte" + inVertex + "/" + vertexSize
+							+ " field=" + bakedFieldName(inVertex);
+				}
+				int faceSize = r.layer.vertexBufferFaceSize();
+				int quad = rel / faceSize;
+				int inFace = rel % faceSize;
+				return r.label + " quad#" + quad + " byte" + inFace + "/" + faceSize + " field=" + faceFieldName(inFace);
 			}
 		}
 		return "past-end";
 	}
 
-	/** Attribute name for a byte offset within one vertex, by element offset boundaries. */
-	private static String attrName(final VertexFormat fmt, final int inVtx) {
-		List<VertexFormatElement> els = fmt.getElements();
-		String best = "?";
-		int bestOff = -1;
-		for (VertexFormatElement e : els) {
-			if (e.offset() <= inVtx && e.offset() > bestOff) {
-				bestOff = e.offset();
-				best = e.name();
-			}
+	/** Field names of the packed 26.4 face record, by byte offset. */
+	private static String faceFieldName(final int b) {
+		if (b < 4) {
+			return "positionPacked";
 		}
-		return best;
+		if (b < 5) {
+			return "pad";
+		}
+		if (b < 9) {
+			return "colorABGR";
+		}
+		if (b < 12) {
+			return "brightness";
+		}
+		if (b < 20) {
+			return "lightCoords";
+		}
+		if (b < 24) {
+			return "bakedQuadIndex";
+		}
+		return "pad";
+	}
+
+	/** Field names of a baked vertex record, by byte offset within one vertex. */
+	private static String bakedFieldName(final int b) {
+		return b < 12 ? "position" : "packedUV";
 	}
 
 	private static final char[] HEX = "0123456789abcdef".toCharArray();
@@ -341,7 +378,7 @@ public final class MeshResultCodec {
 
 		StringBuilder ls = new StringBuilder("layout:");
 		for (Region r : layout) {
-			if (r.fmt != null || r.label.contains("DrawState") || r.label.equals("visibilitySet")
+			if (r.layer != null || r.label.contains("DrawState") || r.label.equals("visibilitySet")
 					|| r.label.contains("indexBytes")) {
 				ls.append(' ').append(r.label).append("=[").append(r.start).append("..").append(r.end).append(')');
 			}
@@ -376,9 +413,13 @@ public final class MeshResultCodec {
 			lastDiff = i;
 			// histogram (vertex regions only)
 			for (Region r : layout) {
-				if (r.fmt != null && i >= r.start && i < r.end) {
+				if (r.layer != null && i >= r.start && i < r.end) {
+					int rel = i - r.start;
+					String field = r.baked
+							? bakedFieldName(rel % (r.layer.vertexBufferBakedFaceSize() / 4))
+							: faceFieldName(rel % r.layer.vertexBufferFaceSize());
 					String a = r.label.substring(0, r.label.indexOf(' ')) + "." // layer prefix
-							+ attrName(r.fmt, (i - r.start) % r.fmt.getVertexSize());
+							+ field;
 					int idx = attrNames.indexOf(a);
 					if (idx < 0) {
 						attrNames.add(a);

@@ -54,24 +54,24 @@ public class EntityEquipmentToArmorAndHandFix extends DataFix {
                oldEquipmentType,
                newEquipmentType,
                ops -> {
-                  ItemStackNew emptyStack = (ItemStackNew)((Pair)newItemStackType.read(new Dynamic(ops).emptyMap())
+                  ItemStackNew emptyStack = (ItemStackNew)((Pair)newItemStackType.read(new Dynamic<>(ops).emptyMap())
                         .result()
                         .orElseThrow(() -> new IllegalStateException("Could not parse newly created empty itemstack.")))
                      .getFirst();
                   Either<ItemStackNew, Unit> noItem = Either.right(DSL.unit());
                   return named -> named.mapSecond(equipmentField -> {
-                     List<ItemStackOld> items = (List<ItemStackOld>)equipmentField.map(Function.identity(), ignored -> List.of());
+                     List<ItemStackNew> items = (List<ItemStackNew>)(List<?>)equipmentField.map(Function.identity(), ignored -> List.of());
                      Either<List<ItemStackNew>, Unit> handItems = Either.right(DSL.unit());
                      Either<List<ItemStackNew>, Unit> armorItems = Either.right(DSL.unit());
                      if (!items.isEmpty()) {
-                        handItems = Either.left(List.of(items.getFirst(), (ItemStackOld)emptyStack));
+                        handItems = Either.left(List.of(items.getFirst(), emptyStack));
                      }
 
                      if (items.size() > 1) {
                         List<ItemStackNew> armor = new ArrayList<>(List.of(emptyStack, emptyStack, emptyStack, emptyStack));
 
                         for (int i = 1; i < Math.min(items.size(), 5); i++) {
-                           armor.set(i - 1, (ItemStackNew)items.get(i));
+                           armor.set(i - 1, items.get(i));
                         }
 
                         armorItems = Either.left(armor);

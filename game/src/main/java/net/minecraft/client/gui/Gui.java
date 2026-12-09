@@ -410,7 +410,7 @@ public class Gui {
       boolean onboardingScreenAdded = this.addInitialScreens(screens);
       Runnable nextStep = () -> {
          if (cookie != null && cookie.quickPlayData().isEnabled()) {
-            QuickPlay.connect(this.minecraft, cookie.quickPlayData().variant(), cookie.realmsClient());
+            QuickPlay.connect(this.minecraft, cookie.quickPlayData().variant());
          } else {
             this.setScreen(new TitleScreen(true, new LogoRenderer(onboardingScreenAdded)));
          }

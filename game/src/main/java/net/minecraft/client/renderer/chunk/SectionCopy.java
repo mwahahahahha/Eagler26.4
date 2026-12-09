@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 public class SectionCopy {
    private final Map<BlockPos, BlockEntity> blockEntities;
    private final @Nullable PalettedContainer<BlockState> section;
+   private final boolean hasFluid;
    private final LevelHeightAccessor levelHeightAccessor;
 
    public SectionCopy(final LevelChunk levelChunk, final int sectionIndex) {
@@ -27,13 +28,25 @@ public class SectionCopy {
       this.blockEntities = ImmutableMap.copyOf(levelChunk.getBlockEntities());
       if (levelChunk instanceof EmptyLevelChunk) {
          this.section = null;
+         this.hasFluid = false;
       } else {
          LevelChunkSection[] sections = levelChunk.getSections();
          if (sectionIndex >= 0 && sectionIndex < sections.length) {
             LevelChunkSection levelChunkSection = sections[sectionIndex];
-            this.section = levelChunkSection.hasOnlyAir() ? null : levelChunkSection.getStates().copy();
+            // Some multiplayer translators preserve the palette correctly but
+            // send a zero fluidCount in the section header. Trust the counter on
+            // the normal fast path, then verify only its negative result against
+            // the palette. This prevents water from being routed to the block-only
+            // mesh worker and disappearing, while adding no 4096-block scan.
+            // A recovered fluid palette also keeps the section alive when the
+            // translated non-empty count is zero.
+            this.hasFluid = levelChunkSection.hasFluid()
+               || levelChunkSection.maybeHas(state -> !state.getFluidState().isEmpty());
+            this.section = levelChunkSection.hasOnlyAir() && !this.hasFluid
+               ? null : levelChunkSection.getStates().copy();
          } else {
             this.section = null;
+            this.hasFluid = false;
          }
       }
    }
@@ -43,9 +56,10 @@ public class SectionCopy {
    }
 
    public BlockState getBlockState(final BlockPos pos) {
-      int x = pos.getX();
-      int y = pos.getY();
-      int z = pos.getZ();
+      return this.getBlockState(pos.getX(), pos.getY(), pos.getZ());
+   }
+
+   public BlockState getBlockState(final int x, final int y, final int z) {
       if (this.section == null) {
          return Blocks.AIR.defaultBlockState();
       }
@@ -58,5 +72,9 @@ public class SectionCopy {
          category.setDetail("Location", () -> CrashReportUtil.formatLocation(this.levelHeightAccessor, x, y, z));
          throw new ReportedException(report);
       }
+   }
+
+   public boolean hasFluid() {
+      return this.hasFluid;
    }
 }

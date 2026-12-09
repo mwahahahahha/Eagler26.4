@@ -283,6 +283,8 @@ public class ServerGamePacketListenerImpl
    private boolean waitingForRespawn;
    private int clientLoadedTimeoutTimer;
    private int lastSupportedBlocksSend;
+   private int eaglerActionUseSequence = -1;
+   private boolean eaglerActionUseResponse;
    private final ServerCommandSuggestionsProvider commandSuggestionsProvider;
    private int vehiclePositionLastResetAt;
 
@@ -1028,7 +1030,9 @@ public class ServerGamePacketListenerImpl
       if (carried.has(DataComponents.WRITABLE_BOOK_CONTENT)) {
          ItemStack writtenBook = carried.transmuteCopy(Items.WRITTEN_BOOK);
          writtenBook.remove(DataComponents.WRITABLE_BOOK_CONTENT);
-         List<Filterable<Component>> pages = contents.stream().map(page -> this.filterableFromOutgoing(page).map(Component::literal)).toList();
+         List<Filterable<Component>> pages = contents.stream()
+            .map(page -> this.filterableFromOutgoing(page).<Component>map(Component::literal))
+            .toList();
          writtenBook.set(
             DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(this.filterableFromOutgoing(title), this.player.getPlainTextName(), 0, pages, true)
          );
@@ -1412,6 +1416,16 @@ public class ServerGamePacketListenerImpl
    @Override
    public void handleUseItemOn(final ServerboundUseItemOnPacket packet) {
       PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
+      boolean eaglerActionTrace = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled();
+      if (eaglerActionTrace) {
+         BlockPos tracePos = packet.hitResult().getBlockPos();
+         this.eaglerActionUseSequence = packet.sequence();
+         this.eaglerActionUseResponse = false;
+         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.actionTrace(
+            "use_block", packet.sequence(), "handler_enter", this.server.getTickCount(),
+            "pos=" + tracePos.getX() + "," + tracePos.getY() + "," + tracePos.getZ()
+         );
+      }
       if (this.hasClientLoaded()) {
          this.ackBlockChangesUpTo(packet.sequence());
          ServerLevel level = this.player.level();
@@ -1476,6 +1490,25 @@ public class ServerGamePacketListenerImpl
                }
             }
          }
+      }
+      if (eaglerActionTrace) {
+         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.actionTrace(
+            "use_block", packet.sequence(), "handler_complete", this.server.getTickCount(),
+            "responseEnqueued=" + this.eaglerActionUseResponse
+         );
+         this.eaglerActionUseSequence = -1;
+         this.eaglerActionUseResponse = false;
+      }
+   }
+
+   public void eaglerTraceOpenScreen(final int containerId, final String menuType) {
+      if (this.eaglerActionUseSequence >= 0
+            && net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.isEnabled()) {
+         this.eaglerActionUseResponse = true;
+         net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerPerf.actionTrace(
+            "use_block", this.eaglerActionUseSequence, "response_enqueue", this.server.getTickCount(),
+            "container=" + containerId + " menu=" + menuType
+         );
       }
    }
 

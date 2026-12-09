@@ -398,7 +398,7 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
             .getOrThrow(msg -> new IllegalArgumentException("Failed to hash " + component + ": " + msg)))
          .asInt();
       this.enabledFeatures = cookie.enabledFeatures();
-      this.advancements = new ClientAdvancements(minecraft, this.telemetryManager);
+      this.advancements = new ClientAdvancements(minecraft);
       PermissionSet playerPermissions = permission -> {
          LocalPlayer player = minecraft.player;
          return player != null && player.permissions().hasPermission(permission);

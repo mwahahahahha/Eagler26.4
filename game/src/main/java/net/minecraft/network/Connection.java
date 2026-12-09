@@ -521,6 +521,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       return this.forcedMemoryConnection || this.channel instanceof LocalChannel || this.channel instanceof LocalServerChannel;
    }
 
+   /**
+    * Returns whether the peer uses the same in-JVM registry holder objects.
+    * Forced memory mode is a transport/timeout compatibility flag for the
+    * cross-worker EmbeddedChannel and does not imply object sharing.
+    */
+   public boolean sharesRegistryObjectsWithServer() {
+      return this.channel instanceof LocalChannel || this.channel instanceof LocalServerChannel;
+   }
+
    public PacketFlow getReceiving() {
       return this.receiving;
    }

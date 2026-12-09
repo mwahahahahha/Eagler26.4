@@ -22,8 +22,8 @@ public abstract class EntityRenameFix extends DataFix {
    }
 
    public TypeRewriteRule makeRule() {
-      TaggedChoiceType<String> oldType = this.getInputSchema().findChoiceType(References.ENTITY);
-      TaggedChoiceType<String> newType = this.getOutputSchema().findChoiceType(References.ENTITY);
+      TaggedChoiceType<String> oldType = (TaggedChoiceType<String>)(TaggedChoiceType<?>)this.getInputSchema().findChoiceType(References.ENTITY);
+      TaggedChoiceType<String> newType = (TaggedChoiceType<String>)(TaggedChoiceType<?>)this.getOutputSchema().findChoiceType(References.ENTITY);
       Map<String, Type<?>> patchedInputTypes = new ConcurrentHashMap<>();
       return this.fixTypeEverywhere(
          this.name,

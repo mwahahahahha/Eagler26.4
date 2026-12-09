@@ -828,6 +828,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
       player.connection.chunkSender.dropChunk(player, pos);
    }
 
+   /** Eagler: the full send-synchronized chunk, used for the web initial 3x3 burst. */
+   public @Nullable LevelChunk getFullChunkToSend(final long key) {
+      ChunkHolder chunkHolder = this.getVisibleChunkIfPresent(key);
+      return chunkHolder == null ? null : chunkHolder.getFullChunkToSend();
+   }
+
    public @Nullable LevelChunk getChunkToSend(final long key) {
       ChunkHolder chunkHolder = this.getVisibleChunkIfPresent(key);
       return chunkHolder == null ? null : chunkHolder.getChunkToSend();

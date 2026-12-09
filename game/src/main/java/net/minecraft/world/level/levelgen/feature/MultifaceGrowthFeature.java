@@ -65,7 +65,7 @@ public record MultifaceGrowthFeature(
       } else if (!(this.placeBlock instanceof MultifaceSpreadeableBlock placerBlock)) {
          return false;
       } else {
-         List var13 = this.getShuffledDirections(random);
+         List<Direction> var13 = this.getShuffledDirections(random);
          if (this.placeGrowthIfPossible(placerBlock, level, origin, level.getBlockState(origin), random, var13)) {
             return true;
          }

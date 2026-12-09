@@ -49,8 +49,8 @@ public final class ModelTableCodec {
 	public static final int MAGIC = 0x454D5431;
 	/** "EFL1" optional fluid metadata magic. */
 	private static final int FLUID_MAGIC = 0x45464C31;
-	/** Version 2 includes a state identity hash for registry-order checks. */
-	public static final byte VERSION = 2;
+	/** Version 4 includes a state identity hash and the 26.4 packed material fields. */
+	public static final byte VERSION = 4;
 
 	public static final int KIND_NONE = 0; // no state at this id (Block.stateById == null)
 	public static final int KIND_SINGLE = 1;
@@ -270,8 +270,9 @@ public final class ModelTableCodec {
 		BakedQuad.MaterialInfo mi = q.materialInfo();
 		w.u8(mi.layer().ordinal());
 		w.i32(mi.tintIndex());
-		w.u8(mi.shade() ? 1 : 0);
 		w.i32(mi.lightEmission());
+		Direction shadeOverride = mi.shadeDirectionOverride();
+		w.u8(shadeOverride == null ? 0 : shadeOverride.ordinal() + 1);
 	}
 
 	// Worker decoding
@@ -335,11 +336,7 @@ public final class ModelTableCodec {
 		if (r.remaining() >= 4 && r.i32() == FLUID_MAGIC) {
 			FluidModel water = decodeFluidModel(r, true);
 			FluidModel lava = decodeFluidModel(r, false);
-			lastDecodedFluidModels = new FluidStateModelSet(
-				Map.of(Fluids.WATER, water, Fluids.FLOWING_WATER, water,
-					Fluids.LAVA, lava, Fluids.FLOWING_LAVA, lava),
-				lava
-			);
+			lastDecodedFluidModels = new FluidStateModelSet(Map.of(Fluids.WATER, water, Fluids.LAVA, lava), lava);
 		}
 		lastVerifyReport = "reg=" + Block.BLOCK_STATE_REGISTRY.size() + " verified=" + verified + " hashMiss="
 				+ hashMiss + (firstMiss == null ? "" : " first[" + firstMiss + "]");
@@ -433,10 +430,11 @@ public final class ModelTableCodec {
 		Direction dir = DIRS[r.u8()];
 		ChunkSectionLayer layer = LAYERS[r.u8()];
 		int tintIndex = r.i32();
-		boolean shade = r.u8() != 0;
 		int lightEmission = r.i32();
-		// Sprite and item render type are unused during section compilation.
-		BakedQuad.MaterialInfo mi = new BakedQuad.MaterialInfo(null, layer, null, tintIndex, shade, lightEmission);
+		int shadeOrdinal = r.u8();
+		Direction shadeOverride = shadeOrdinal == 0 ? null : DIRS[shadeOrdinal - 1];
+		// Sprite and item render types are unused during section compilation.
+		BakedQuad.MaterialInfo mi = new BakedQuad.MaterialInfo(null, layer, null, null, null, tintIndex, shadeOverride, lightEmission);
 		return new BakedQuad(p0, p1, p2, p3, uv0, uv1, uv2, uv3, dir, mi);
 	}
 

@@ -27,7 +27,7 @@ public class EntityAttributeBaseValueFix extends NamedEntityFix {
    private Dynamic<?> fixValue(final Dynamic<?> tag) {
       return tag.update("attributes", attributes -> tag.createList(attributes.asStream().map(attribute -> {
          if (!NamespacedSchema.namespacedIdMatches(attribute.get("id"), this.attributeId)) {
-            return (Dynamic)attribute;
+            return attribute;
          }
 
          double base = attribute.get("base").asDouble(0.0);

@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 public class ChunkTaskPriorityQueue {
    public static final int PRIORITY_LEVEL_COUNT = ChunkLevel.MAX_LEVEL + 2;
    private final List<Long2ObjectLinkedOpenHashMap<List<Runnable>>> queuesPerPriority = IntStream.range(0, PRIORITY_LEVEL_COUNT)
-      .mapToObj(priority -> new Long2ObjectLinkedOpenHashMap())
+      .<Long2ObjectLinkedOpenHashMap<List<Runnable>>>mapToObj(priority -> new Long2ObjectLinkedOpenHashMap<>())
       .toList();
    private volatile int topPriorityQueueIndex = PRIORITY_LEVEL_COUNT;
    private final String name;
@@ -39,6 +39,28 @@ public class ChunkTaskPriorityQueue {
    protected void submit(final Runnable task, final long chunkPos, final int level) {
       ((List)this.queuesPerPriority.get(level).computeIfAbsent(chunkPos, p -> new ArrayList())).add(task);
       this.topPriorityQueueIndex = Math.min(this.topPriorityQueueIndex, level);
+   }
+
+   /** Remove every queued task for one chunk, in priority order, and return them as a batch. */
+   protected ChunkTaskPriorityQueue.@Nullable TasksForChunk eaglerRemoveTasks(final long pos) {
+      List<Runnable> removed = null;
+
+      for (Long2ObjectLinkedOpenHashMap<List<Runnable>> queue : this.queuesPerPriority) {
+         List<Runnable> tasks = (List<Runnable>)queue.remove(pos);
+         if (tasks != null && !tasks.isEmpty()) {
+            if (removed == null) {
+               removed = new ArrayList<>();
+            }
+
+            removed.addAll(tasks);
+         }
+      }
+
+      while (this.hasWork() && this.queuesPerPriority.get(this.topPriorityQueueIndex).isEmpty()) {
+         this.topPriorityQueueIndex++;
+      }
+
+      return removed == null ? null : new ChunkTaskPriorityQueue.TasksForChunk(pos, removed);
    }
 
    protected void release(final long pos, final boolean unschedule) {

@@ -53,7 +53,7 @@ public class BlockTransformers {
       context.register(
          AXE,
          new BlockTransformer(
-            ImmutableList.builder()
+            ImmutableList.<BlockTransformer.BlockTransformData>builder()
                .addAll(List.of(axeStrippables()))
                .addAll(copper(WeatheringCopper.PREVIOUS_BY_BLOCK.get().entrySet(), SoundEvents.AXE_SCRAPE, BlockTransformer.TransformParticle.SCRAPE, false))
                .addAll(copper(HoneycombItem.WAX_OFF_BY_BLOCK.get().entrySet(), SoundEvents.AXE_WAX_OFF, BlockTransformer.TransformParticle.WAX_OFF, false))
@@ -81,11 +81,13 @@ public class BlockTransformers {
          .loot(BuiltInLootTables.TILL_ROOTED_DIRT)
          .dropStrategy(BlockTransformer.DropStrategy.CLICKED_FACE)
          .build();
-      context.register(HOE, new BlockTransformer(ImmutableList.builder().add(hoeDefault).add(hoeRootedDirt).build()));
+      context.register(
+         HOE, new BlockTransformer(ImmutableList.<BlockTransformer.BlockTransformData>builder().add(hoeDefault).add(hoeRootedDirt).build())
+      );
       context.register(
          HONEYCOMB,
          new BlockTransformer(
-            ImmutableList.builder()
+            ImmutableList.<BlockTransformer.BlockTransformData>builder()
                .addAll(copper(HoneycombItem.WAXABLES.get().entrySet(), SoundEvents.HONEYCOMB_WAX_ON, BlockTransformer.TransformParticle.WAX_ON, true))
                .build()
          )

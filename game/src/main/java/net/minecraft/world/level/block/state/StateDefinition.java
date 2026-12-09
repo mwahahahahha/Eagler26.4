@@ -133,10 +133,7 @@ public class StateDefinition<O, S extends StateHolder<O, S>> {
       final MapCodec<S> codec, final Supplier<S> defaultSupplier, final String name, final Property<T> property
    ) {
       return Codec.mapPair(codec, property.valueCodec().fieldOf(name).orElseGet(var0 -> {}, () -> property.value(defaultSupplier.get())))
-         .xmap(
-            pair -> (StateHolder)((StateHolder)pair.getFirst()).setValue(property, (T)((Property.Value)pair.getSecond()).value()),
-            state -> Pair.of(state, property.value(state))
-         );
+         .<S>xmap(pair -> pair.getFirst().setValue(property, pair.getSecond().value()), state -> Pair.of(state, property.value(state)));
    }
 
    public ImmutableList<S> getPossibleStates() {

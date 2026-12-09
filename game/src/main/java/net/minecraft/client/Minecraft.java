@@ -712,7 +712,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       ReloadInstance reloadInstance = this.resourceManager
          .createReload(Util.backgroundExecutor().forName("resourceLoad"), this, RESOURCE_RELOAD_INITIAL_TASK, packs);
       GameLoadTimesEvent.INSTANCE.beginStep(TelemetryProperty.LOAD_TIME_LOADING_OVERLAY_MS);
-      GameLoadCookie loadCookie = new GameLoadCookie(realmsClient, gameConfig.quickPlay);
+      GameLoadCookie loadCookie = new GameLoadCookie(gameConfig.quickPlay);
       this.gui.setOverlay(new LoadingOverlay(this, reloadInstance, maybeT -> Util.ifElse(maybeT, t -> this.rollbackResourcePacks(t, loadCookie), () -> {
          if (DevUtil.IS_RUNNING_IN_IDE) {
             this.selfTest();
@@ -2593,7 +2593,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    public CompletableFuture<Void> delayTextureReload() {
-      return this.<CompletableFuture<Void>>submit(this::reloadResourcePacks).thenCompose(result -> (CompletionStage<Void>)result);
+      return this.<CompletableFuture<Void>>submit((java.util.function.Supplier<CompletableFuture<Void>>) this::reloadResourcePacks)
+         .thenCompose(result -> (CompletionStage<Void>)result);
    }
 
    public void updateReportEnvironment(final ReportEnvironment environment) {

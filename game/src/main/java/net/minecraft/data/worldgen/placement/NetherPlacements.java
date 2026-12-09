@@ -142,7 +142,7 @@ public class NetherPlacements {
          context,
          TWISTING_VINES,
          twistingVines,
-         ImmutableList.builder()
+         ImmutableList.<PlacementModifier>builder()
             .add(new PlacementModifier[]{CountPlacement.of(10), InSquarePlacement.spread(), PlacementUtils.FULL_RANGE, BiomeFilter.biome()})
             .addAll(spreadTwistingVines(8, 4))
             .build()

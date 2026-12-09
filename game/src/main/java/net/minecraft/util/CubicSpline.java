@@ -147,7 +147,7 @@ public sealed interface CubicSpline<I> permits CubicSpline.Multipoint, CubicSpli
 
       @Override
       public <R extends BoundedFloatFunction<?>> CubicSpline<R> mapCoordinates(final Function<I, R> mapper) {
-         return this;
+         return new Constant<>(this.value);
       }
    }
 

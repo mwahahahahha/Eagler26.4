@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 public final class DataComponentPatch {
    public static final DataComponentPatch EMPTY = new DataComponentPatch(Reference2ObjectMaps.emptyMap());
    public static final Codec<DataComponentPatch> CODEC = Codec.dispatchedMap(DataComponentPatch.PatchKey.CODEC, DataComponentPatch.PatchKey::valueCodec)
-      .xmap(data -> {
+      .<DataComponentPatch>xmap(data -> {
          if (data.isEmpty()) {
             return EMPTY;
          }
@@ -47,7 +47,7 @@ public final class DataComponentPatch {
             }
          }
 
-         return map;
+         return (java.util.Map)map;
       });
    public static final StreamCodec<RegistryFriendlyByteBuf, DataComponentPatch> STREAM_CODEC = createStreamCodec(new DataComponentPatch.CodecGetter() {
       @Override

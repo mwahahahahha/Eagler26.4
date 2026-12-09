@@ -93,7 +93,7 @@ public class ParseBox extends CommandBox<ParseContext> {
       public ContextChain<CommandSourceStack> unpack() throws CommandSyntaxException {
          Commands.validateParseResults(this.parseResults);
          CommandContext<ParseContext> parsedContext = this.parseResults.getContext().build(this.commandString);
-         CommandContext<CommandSourceStack> originalTypeContext = parsedContext;
+         CommandContext<CommandSourceStack> originalTypeContext = (CommandContext<CommandSourceStack>)(CommandContext<?>)parsedContext;
          return (ContextChain<CommandSourceStack>)ContextChain.tryFlatten(originalTypeContext)
             .orElseThrow(() -> CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().createWithContext(this.parseResults.getReader()));
       }

@@ -164,6 +164,7 @@ public class ClientConfigurationPacketListenerImpl extends ClientCommonPacketLis
                new CommonListenerCookie(
                   this.levelLoadTracker,
                   this.localGameProfile,
+                  this.telemetryManager,
                   registries,
                   this.enabledFeatures,
                   this.serverBrand,

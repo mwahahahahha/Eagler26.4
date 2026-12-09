@@ -17,19 +17,15 @@ import org.apache.commons.lang3.function.TriFunction;
 
 public class CatSitOnBlockGoal extends MoveToBlockGoal {
    private final Cat cat;
-   private static final List<Pair<Predicate<BlockState>, TriFunction<BlockState, LevelReader, BlockPos, Boolean>>> BLOCK_TYPE_VALIDATION = List.of(
-      Pair.of(
-         (Predicate<BlockState>)blockState -> blockState.is(Blocks.CHEST),
-         (TriFunction)(blockState, level, pos) -> ChestBlockEntity.getOpenCount(level, pos) < 1
-      ),
-      Pair.of(
-         (Predicate<BlockState>)blockState -> blockState.is(Blocks.FURNACE), (TriFunction)(blockState, level, pos) -> blockState.getValue(FurnaceBlock.LIT)
-      ),
-      Pair.of(
-         (Predicate<BlockState>)blockState -> blockState.is(BlockTags.BEDS),
-         (TriFunction)(blockState, level, pos) -> blockState.getOptionalValue(BedBlock.PART).map(v -> v != BedPart.HEAD).orElse(true)
-      )
-   );
+   private static final List<Pair<Predicate<BlockState>, TriFunction<BlockState, LevelReader, BlockPos, Boolean>>> BLOCK_TYPE_VALIDATION =
+      List.<Pair<Predicate<BlockState>, TriFunction<BlockState, LevelReader, BlockPos, Boolean>>>of(
+         Pair.of(blockState -> blockState.is(Blocks.CHEST), (blockState, level, pos) -> ChestBlockEntity.getOpenCount(level, pos) < 1),
+         Pair.of(blockState -> blockState.is(Blocks.FURNACE), (blockState, level, pos) -> blockState.getValue(FurnaceBlock.LIT)),
+         Pair.of(
+            blockState -> blockState.is(BlockTags.BEDS),
+            (blockState, level, pos) -> blockState.getOptionalValue(BedBlock.PART).map(v -> v != BedPart.HEAD).orElse(true)
+         )
+      );
 
    public CatSitOnBlockGoal(final Cat cat, final double speedModifier) {
       super(cat, speedModifier, 8);

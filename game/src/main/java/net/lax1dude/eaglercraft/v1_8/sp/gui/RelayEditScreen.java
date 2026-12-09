@@ -166,7 +166,7 @@ public class RelayEditScreen extends Screen {
 			this.accessButton.active = true;
 			this.accessButton.setValue(this.privateRelay);
 		}
-		this.tokenEdit.visible = this.privateRelay;
+		this.tokenEdit.setVisible(this.privateRelay);
 		this.tokenEdit.active = this.privateRelay;
 		this.tokenEdit.setEditable(this.privateRelay);
 		if(!this.privateRelay) {

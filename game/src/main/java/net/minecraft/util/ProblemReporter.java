@@ -140,7 +140,7 @@ public interface ProblemReporter {
                entry -> " at "
                   + (String)entry.getKey()
                   + ": "
-                  + ((Collection)entry.getValue())
+                  + ((Collection<ProblemReporter.Problem>)(Collection<?>)entry.getValue())
                      .stream()
                      .sorted(ProblemReporter.Problem.ERROR_FIRST)
                      .map(ProblemReporter.Problem::descriptionWithLevel)

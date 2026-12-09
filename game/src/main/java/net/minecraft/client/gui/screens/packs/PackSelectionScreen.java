@@ -231,7 +231,7 @@ public class PackSelectionScreen extends Screen {
                try {
                   Util.copyBetweenDirs(pack.getParent(), targetDir, path);
                } catch (IOException e) {
-                  LOGGER.warn("Failed to copy datapack file  from {} to {}", new Object[]{path, targetDir, ex});
+                  LOGGER.warn("Failed to copy datapack file  from {} to {}", new Object[]{path, targetDir, e});
                   showErrorToast.setTrue();
                }
             });

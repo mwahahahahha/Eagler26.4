@@ -208,15 +208,15 @@ public class GlPipelineRecompiler {
                   Spvc.spvc_compiler_set_name(compiler, resource.id(), String.format(Locale.ROOT, "_uniform_%02d_%02d", descriptorSet, binding));
                   break;
                case 9:
-                  String blockName = "_push_constants_instance";
+                  String pushConstantBlockName = "_push_constants_instance";
                   if (this.debugMode) {
-                     String existingBlockName = Spvc.spvc_compiler_get_name(compiler, resource.base_type_id());
-                     if (existingBlockName != null) {
-                        blockName = existingBlockName;
+                     String existingPushConstantBlockName = Spvc.spvc_compiler_get_name(compiler, resource.base_type_id());
+                     if (existingPushConstantBlockName != null) {
+                        pushConstantBlockName = existingPushConstantBlockName;
                      }
                   }
 
-                  Spvc.spvc_compiler_set_name(compiler, resource.id(), blockName);
+                  Spvc.spvc_compiler_set_name(compiler, resource.id(), pushConstantBlockName);
                   Spvc.spvc_compiler_set_name(compiler, resource.base_type_id(), "_push_constants");
             }
          }

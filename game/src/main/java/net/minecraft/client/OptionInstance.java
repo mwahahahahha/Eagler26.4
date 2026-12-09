@@ -215,7 +215,7 @@ public final class OptionInstance<T> {
       }
 
       static <T> OptionInstance.ButtonFactory<T> textCycleButton(final OptionInstance.CycleableValueSet<T> valueSet) {
-         return (instance, tooltip, options, x, y, width, onValueChanged) -> CycleButton.builder(instance.toString, instance::get)
+         return (instance, tooltip, options, x, y, width, onValueChanged) -> CycleButton.builder(instance.toString, (java.util.function.Supplier<T>)instance::get)
             .withValues(valueSet.valueListSupplier())
             .withTooltip(tooltip)
             .create(x, y, width, 20, instance.caption, (var3x, value) -> {
@@ -228,7 +228,8 @@ public final class OptionInstance<T> {
       static <T> OptionInstance.ButtonFactory<T> iconCycleButton(
          final OptionInstance.CycleableValueSet<T> valueSet, final Function<T, ScaledWidgetSprites> iconProvider
       ) {
-         return (instance, tooltip, options, x, y, width, onValueChanged) -> SpriteIconCycleButton.builder(instance.caption, instance.toString, instance::get)
+         return (instance, tooltip, options, x, y, width, onValueChanged) -> SpriteIconCycleButton.builder(
+            instance.caption, instance.toString, (java.util.function.Supplier<T>)instance::get)
             .withValues(valueSet.valueListSupplier())
             .sprite(iconProvider)
             .size(width, 20)

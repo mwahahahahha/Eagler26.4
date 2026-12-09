@@ -61,7 +61,7 @@ public class TimeCommand {
    private static final int MAX_CLOCK_RATE = 1000;
 
    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
-      var baseCommand = (LiteralArgumentBuilder<CommandSourceStack> & ArgumentBuilder)Commands.literal("time")
+      var baseCommand = Commands.literal("time")
          .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS));
       dispatcher.register(addClockNodes(baseCommand, TimeCommand.ClockGetter.FOR_LEVEL_DEFAULT));
       dispatcher.register(

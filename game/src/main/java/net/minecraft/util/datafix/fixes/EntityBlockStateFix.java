@@ -326,7 +326,7 @@ public class EntityBlockStateFix extends DataFix {
       );
       Dynamic<?> tag = (Dynamic<?>)input.get(DSL.remainderFinder());
       return input.update(oldType.finder(), newType, tile -> {
-         int block = (Integer)tile.map(l -> (Integer)((Either)l.getSecond()).map(l2 -> l2, EntityBlockStateFix::getBlockId), r -> {
+         int block = tile.map(l -> l.getSecond().map(l2 -> l2, EntityBlockStateFix::getBlockId), r -> {
             Optional<Number> tileID = tag.get("TileID").asNumber().result();
             return tileID.map(Number::intValue).orElseGet(() -> tag.get("Tile").asByte((byte)0) & 0xFF);
          });
@@ -342,7 +342,7 @@ public class EntityBlockStateFix extends DataFix {
       Type<Pair<String, Dynamic<?>>> newType = DSL.field(newFieldName, DSL.named(References.BLOCK_STATE.typeName(), DSL.remainderType()));
       Dynamic<?> tag = (Dynamic<?>)input.getOrCreate(DSL.remainderFinder());
       return input.update(oldType.finder(), newType, tile -> {
-         int block = (Integer)((Either)tile.getSecond()).map(l -> l, EntityBlockStateFix::getBlockId);
+         int block = tile.getSecond().map(l -> l, EntityBlockStateFix::getBlockId);
          int data = tag.get(dataName).asInt(0) & 15;
          return Pair.of(References.BLOCK_STATE.typeName(), BlockStateData.getTag(block << 4 | data));
       }).set(DSL.remainderFinder(), tag.remove(dataName));

@@ -50,7 +50,7 @@ public class BuiltinRegistryBuilder {
    ) {
       Bootstrap.checkBootstrapCalled(() -> "registry " + name.identifier());
       this.loaders.add(() -> loader.run(registry));
-      this.registry.register((ResourceKey<WritableRegistry<?>>)name, registry, RegistrationInfo.BUILT_IN);
+      this.registry.register((ResourceKey<WritableRegistry<?>>)(ResourceKey<?>)name, registry, RegistrationInfo.BUILT_IN);
       return registry;
    }
 

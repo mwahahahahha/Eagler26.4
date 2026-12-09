@@ -117,7 +117,7 @@ public class ClientboundCommandsPacket implements Packet<ClientCommonPacketListe
 
       while (var3.hasNext()) {
          it.unimi.dsi.fastutil.objects.Reference2IntMap.Entry<CommandNode<T>> entry = (it.unimi.dsi.fastutil.objects.Reference2IntMap.Entry<CommandNode<T>>)var3.next();
-         result.set(entry.getIntValue(), createEntry((CommandNode<S>)entry.getKey(), inspector, nodeToId));
+         result.set(entry.getIntValue(), createEntry(entry.getKey(), inspector, nodeToId));
       }
 
       return result;

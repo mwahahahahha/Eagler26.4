@@ -16,6 +16,7 @@ import net.minecraft.CrashReportUtil;
 import net.minecraft.ReportedException;
 import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
@@ -52,7 +53,7 @@ public class SectionCompiler {
    }
 
    public SectionCompiler.Results compile(
-      final SectionPos sectionPos, final RenderSectionRegion region, final VertexSorting vertexSorting, final SectionBufferBuilderPack builders
+      final SectionPos sectionPos, final BlockAndTintGetter region, final VertexSorting vertexSorting, final SectionBufferBuilderPack builders
    ) {
       SectionCompiler.Results results = new SectionCompiler.Results();
       BlockPos minPos = sectionPos.origin();

@@ -93,8 +93,8 @@ public class EntityIdFix extends DataFix {
    }
 
    public TypeRewriteRule makeRule() {
-      TaggedChoiceType<String> oldType = this.getInputSchema().findChoiceType(References.ENTITY);
-      TaggedChoiceType<String> newType = this.getOutputSchema().findChoiceType(References.ENTITY);
+      TaggedChoiceType<String> oldType = (TaggedChoiceType<String>)(TaggedChoiceType<?>)this.getInputSchema().findChoiceType(References.ENTITY);
+      TaggedChoiceType<String> newType = (TaggedChoiceType<String>)(TaggedChoiceType<?>)this.getOutputSchema().findChoiceType(References.ENTITY);
       Type<?> oldItemStackType = this.getInputSchema().getType(References.ITEM_STACK);
       Type<?> newItemStackType = this.getOutputSchema().getType(References.ITEM_STACK);
       return TypeRewriteRule.seq(

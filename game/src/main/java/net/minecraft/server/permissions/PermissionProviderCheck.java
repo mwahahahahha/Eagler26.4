@@ -10,6 +10,6 @@ public record PermissionProviderCheck<T extends PermissionSetSupplier>(Permissio
    }
 
    public <S extends PermissionSetSupplier> PermissionProviderCheck<S> cast() {
-      return this;
+      return (PermissionProviderCheck<S>)(PermissionProviderCheck<?>)this;
    }
 }

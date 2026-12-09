@@ -25,7 +25,18 @@ public interface LootContextArg<R> {
    }
 
    static <R> LootContextArg<R> of(final ContextKey<? extends R> contextParam) {
-      return () -> contextParam;
+      return new LootContextArg<R>() {
+         @Override
+         @SuppressWarnings("unchecked")
+         public @Nullable R get(final LootContext context) {
+            return (R)context.getOptional(contextParam);
+         }
+
+         @Override
+         public ContextKey<?> contextParam() {
+            return contextParam;
+         }
+      };
    }
 
    static <R> Codec<LootContextArg<R>> createArgCodec(final UnaryOperator<LootContextArg.ArgCodecBuilder<R>> consumer) {
