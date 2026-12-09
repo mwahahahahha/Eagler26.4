@@ -16,10 +16,12 @@ on:
 permissions:
   contents: write
 
+# Do not set NODE_OPTIONS here: the standalone link cache treats it as an
+# untracked runtime option and refuses to store or reuse a link receipt.
+# It is set only on the packaging step that runs Brotli.
 env:
   EAGLER_LINK_HEAP_MIB: "10240"
   EAGLER_SERVER_LINK_HEAP_MIB: "10240"
-  NODE_OPTIONS: "--max-old-space-size=3072"
   GRADLE_OPTS: "-Dorg.gradle.daemon=false"
 
 concurrency:
@@ -69,16 +71,35 @@ jobs:
           ref: main
 
       - name: Set up Java
+        id: java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
+
+      # Each TeaVM link costs 15-30 minutes. The linker already writes content
+      # receipts under build/generated/teavm/wasm-gc; persist that directory so
+      # an unchanged tree links instantly on the next run. A stale entry is safe:
+      # the receipt rehashes every input and output before it is used.
+      - name: Restore the TeaVM link cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            target_teavm_wasm_gc/build/generated/teavm/wasm-gc
+            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc
+            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc
+          key: teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-${{ hashFiles('game/src/main/java/**', 'platform/**', 'platform-teavm/**', 'teavm-compat/**', 'wasm-toolchain/**', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+          restore-keys: |
+            teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-
 
       - name: Report machine and source version
         run: |
@@ -112,6 +133,8 @@ jobs:
         run: node wasm-toolchain/link-server-standalone.js
 
       - name: Assemble hosted web build
+        env:
+          NODE_OPTIONS: "--max-old-space-size=3072"
         run: |
           set -euo pipefail
           ./gradlew :target_lwjgl_desktop:buildAssetsEPK \
