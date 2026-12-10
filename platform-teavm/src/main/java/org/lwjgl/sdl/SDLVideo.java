@@ -4,15 +4,29 @@ import java.nio.IntBuffer;
 
 import org.lwjgl.PointerBuffer;
 
+import net.lax1dude.eaglercraft.v1_8.internal.PlatformRuntime;
+
 /**
  * Eagler browser SDL stub (web build only). The browser has one display and one
- * canvas; the real window is created by the WebGL2 backend, so every SDL window
- * call reports a fixed 854x480 surface and succeeds.
+ * canvas; the real window is created by the WebGL2 backend. The window size is
+ * the canvas backing size, not a fixed 854x480: the swapchain is created from
+ * this value and the GL viewport uses it, so a fixed size drew the game into
+ * the lower-left corner of a larger canvas and moved every GUI hit box.
  */
 public class SDLVideo {
 
 	public static final int WINDOW_WIDTH = 854;
 	public static final int WINDOW_HEIGHT = 480;
+
+	/** Current canvas backing width, which is what the browser actually shows. */
+	public static int getCanvasWidth() {
+		return PlatformRuntime.canvas != null ? Math.max(1, PlatformRuntime.canvas.getWidth()) : WINDOW_WIDTH;
+	}
+
+	/** Current canvas backing height, which is what the browser actually shows. */
+	public static int getCanvasHeight() {
+		return PlatformRuntime.canvas != null ? Math.max(1, PlatformRuntime.canvas.getHeight()) : WINDOW_HEIGHT;
+	}
 
 	public static IntBuffer SDL_GetDisplays() {
 		IntBuffer buffer = IntBuffer.allocate(1);
@@ -30,13 +44,13 @@ public class SDLVideo {
 
 	public static boolean SDL_GetDisplayBounds(final int displayId, final SDL_Rect rect) {
 		if (rect != null) {
-			rect.x(0).y(0).w(WINDOW_WIDTH).h(WINDOW_HEIGHT);
+			rect.x(0).y(0).w(getCanvasWidth()).h(getCanvasHeight());
 		}
 		return true;
 	}
 
 	public static SDL_DisplayMode SDL_GetDesktopDisplayMode(final int displayId) {
-		return new SDL_DisplayMode().set(WINDOW_WIDTH, WINDOW_HEIGHT, 0, 60.0F);
+		return new SDL_DisplayMode().set(getCanvasWidth(), getCanvasHeight(), 0, 60.0F);
 	}
 
 	public static SDL_DisplayMode SDL_GetCurrentDisplayMode(final int displayId) {
@@ -53,10 +67,10 @@ public class SDLVideo {
 
 	public static boolean SDL_GetWindowSizeInPixels(final long window, final IntBuffer width, final IntBuffer height) {
 		if (width != null && width.capacity() > 0) {
-			width.put(0, WINDOW_WIDTH);
+			width.put(0, getCanvasWidth());
 		}
 		if (height != null && height.capacity() > 0) {
-			height.put(0, WINDOW_HEIGHT);
+			height.put(0, getCanvasHeight());
 		}
 		return true;
 	}
