@@ -85,7 +85,14 @@ public class PackSelectionScreen extends Screen {
       super(title);
       this.model = new PackSelectionModel(this::populateLists, this::getPackIcon, repository, output);
       this.packDir = packDir;
-      this.watcher = PackSelectionScreen.Watcher.create(packDir);
+      // The browser runtime has no WatchService. Without this guard the
+      // Resource Packs button throws before the screen is shown.
+      try {
+         this.watcher = PackSelectionScreen.Watcher.create(packDir);
+      } catch (Throwable t) {
+         LOGGER.warn("Pack folder watching is not supported here: {}", t.toString());
+         this.watcher = null;
+      }
    }
 
    @Override

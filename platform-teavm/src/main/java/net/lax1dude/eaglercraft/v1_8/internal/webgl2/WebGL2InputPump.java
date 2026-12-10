@@ -67,7 +67,10 @@ public final class WebGL2InputPump {
 		} catch (Throwable t) {
 			if (!loggedFailure) {
 				loggedFailure = true;
-				System.err.println("[input] event pump failed: " + t);
+				System.err.println("[input] event pump failed: " + t.getClass().getName() + ": " + t.getMessage());
+				for (Throwable c = t.getCause(); c != null; c = c.getCause()) {
+					System.err.println("[input] caused by: " + c.getClass().getName() + ": " + c.getMessage());
+				}
 				t.printStackTrace();
 			}
 		}
