@@ -432,7 +432,7 @@ public class ClientMain {
 			// --offlineDeveloperMode: the browser must never block boot on the
 			// (unreachable) auth services — profile/user futures complete offline.
 			String[] mcArgs = new String[] {
-					"--version", "26.2-eagler",
+					"--version", "26.4-eagler",
 					"--gameDir", ".",
 					"--assetsDir", "assets",
 					// --assetIndex omitted on web: with it, GameConfig.getExternalAssetSource() runs
