@@ -267,3 +267,13 @@ minecraft:shaders/core/gui.vsh` and `UnsupportedOperationException: ...
 java.io.Reader.readAllAsString() ... is a link-only stub`. TeaVM's classlib
 lacks this newer Java method. A `ReaderInject` donor now implements it by
 reading chars into a `StringBuilder`.
+
+### Boot crash 6: PlatformInput update before init
+
+The shader preload now succeeds, the surface is acquired, and the report
+prints `Launched Version: 26.4-eagler`. The first frame then dies with
+`Cannot read properties of null (reading 'devicePixelRatio')`:
+`PlatformInput.update` runs from `WebGL2Surface.present` before
+`initHooksHosted`, so its `win` field is null. `update` now calls
+`initHooksHosted` once when the fields are missing, and the method returns
+early when it is already attached.

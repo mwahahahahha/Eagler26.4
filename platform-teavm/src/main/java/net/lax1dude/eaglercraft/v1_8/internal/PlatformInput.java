@@ -331,6 +331,9 @@ public class PlatformInput {
 	 * bind to the window, mouse/wheel to the canvas -- the same targets upstream used.
 	 */
 	public static void initHooksHosted(long window) {
+		if (win != null && parent != null && canvas != null) {
+			return; // already attached (update() can call this lazily)
+		}
 		win = PlatformRuntime.win;
 		parent = PlatformRuntime.parent;
 		canvas = PlatformRuntime.canvas;
@@ -1313,6 +1316,14 @@ public class PlatformInput {
 	private static int lastFpsLimit = 0;
 
 	public static void update(int fpsLimit) {
+		if (win == null || parent == null || canvas == null) {
+			// The first frame (showWindow) presents before the game calls
+			// initHooksHosted, so attach the DOM hooks here once.
+			initHooksHosted(0L);
+			if (win == null || parent == null || canvas == null) {
+				return;
+			}
+		}
 		int previousWidth = windowWidth;
 		int previousHeight = windowHeight;
 		double r = getDevicePixelRatio(win);
