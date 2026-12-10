@@ -238,3 +238,22 @@ executor, and the browser executor runs scheduled work inline, so the retry
 recursed until the wasm stack overflowed. `Minecraft` now calls
 `createOffline` when `offlineDeveloperMode` is set, which uses the offline
 discovery supplier and never fetches.
+
+### Boot crash 4: ArrayStoreException in RenderPipeline
+
+After the services fix the client gets much further: `Setting user`, the WebGL2
+backend, the window and the graphics device all succeed. It then dies during
+`Initializing game` with `java.lang.ArrayStoreException` and fake frames. The
+fake line numbers are wasm code offsets; mapping them through the name section
+gives the real stack:
+
+`RenderPipeline.<init>` <- `RenderPipeline.Builder.build` <-
+`RenderPipelines.<clinit>` <- `RenderTypes.<clinit>` <- `Sheets.<clinit>` <-
+`AtlasManager.<clinit>` <- `Minecraft.<init>`
+
+Fastutil's `ReferenceArrayList(K[])` constructor copies a typed array
+(`ColorTargetState[]`, `VertexFormat[]`) into a new `Object[]` with
+`System.arraycopy`. TeaVM's `arraycopy` rejects the mixed array types with
+`ArrayStoreException`. `RenderPipeline`, `FrontendGpuDevice` and
+`Util.shuffledCopy` now pass `Arrays.asList(array)`, so the copy is
+`Object[]` to `Object[]`.

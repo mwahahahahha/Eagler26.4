@@ -58,8 +58,10 @@ public class RenderPipeline {
       this.depthStencilState = depthStencilState;
       this.polygonMode = polygonMode;
       this.cull = cull;
-      this.colorTargetStates = ReferenceLists.unmodifiable(new ReferenceArrayList(colorTargetStates));
-      this.vertexFormatPerBuffer = ReferenceLists.unmodifiable(new ReferenceArrayList(vertexFormatPerBuffer));
+      // Arrays.asList first: the fastutil K[] constructor copies a typed array into
+      // Object[], which TeaVM's System.arraycopy rejects with ArrayStoreException.
+      this.colorTargetStates = ReferenceLists.unmodifiable(new ReferenceArrayList(Arrays.asList(colorTargetStates)));
+      this.vertexFormatPerBuffer = ReferenceLists.unmodifiable(new ReferenceArrayList(Arrays.asList(vertexFormatPerBuffer)));
       this.primitiveTopology = primitiveTopology;
       this.pushConstantSize = pushConstantSize;
    }

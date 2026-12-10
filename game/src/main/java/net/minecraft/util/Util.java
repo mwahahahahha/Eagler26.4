@@ -1055,7 +1055,7 @@ public class Util {
    }
 
    public static <T> List<T> shuffledCopy(final T[] array, final RandomSource random) {
-      ObjectArrayList<T> copy = new ObjectArrayList(array);
+      ObjectArrayList<T> copy = new ObjectArrayList(Arrays.asList(array));
       shuffle(copy, random);
       return copy;
    }
