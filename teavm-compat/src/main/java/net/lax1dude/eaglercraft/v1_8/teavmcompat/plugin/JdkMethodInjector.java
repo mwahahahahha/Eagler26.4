@@ -73,6 +73,7 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		{ "StringInject", "java.lang.String", true },
 		{ "SystemInject", "java.lang.System", false },
 		{ "RandomAccessFileInject", "java.io.RandomAccessFile", false },
+		{ "ReaderInject", "java.io.Reader", false },
 		{ "FilesInject", "java.nio.file.Files", false },
 		{ "Base64Inject", "java.util.Base64", false },
 		{ "DateInject", "java.util.Date", false },
@@ -281,9 +282,6 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		)),
 		Map.entry("java.io.BufferedReader", List.of(
 			"transferTo(Ljava/io/Writer;)J"
-		)),
-		Map.entry("java.io.Reader", List.of(
-			"readAllAsString()Ljava/lang/String;"
 		)),
 		Map.entry("java.lang.management.ThreadMXBean", List.of(
 			"isObjectMonitorUsageSupported()Z"

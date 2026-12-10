@@ -257,3 +257,12 @@ Fastutil's `ReferenceArrayList(K[])` constructor copies a typed array
 `ArrayStoreException`. `RenderPipeline`, `FrontendGpuDevice` and
 `Util.shuffledCopy` now pass `Arrays.asList(array)`, so the copy is
 `Object[]` to `Object[]`.
+
+### Boot crash 5: Reader.readAllAsString link-only stub
+
+After the array fix the render pipeline static init and `AtlasManager`
+complete. `loadCriticalShaders` then logs `Couldn't preload shader
+minecraft:shaders/core/gui.vsh` and `UnsupportedOperationException: ...
+java.io.Reader.readAllAsString() ... is a link-only stub`. TeaVM's classlib
+lacks this newer Java method. A `ReaderInject` donor now implements it by
+reading chars into a `StringBuilder`.
