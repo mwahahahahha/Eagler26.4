@@ -42,11 +42,11 @@ env:
   # One Gradle JVM at a time: the linker scripts start their own.
   GRADLE_OPTS: "-Dorg.gradle.daemon=false"
   EAGLER_TARGET_MINECRAFT: "26.4"
-  # The client link is the long pole (about 28 minutes with precise analysis
-  # and FULL optimization). Test builds use TeaVM's fast dependency analysis,
-  # which also forces SIMPLE optimization and drops the wasm name section.
-  # Set this to "precise" for a release build.
-  EAGLER_CLIENT_LINK_MODE: "fast"
+  # The client link is the long pole (about 28 minutes). TeaVM's fast
+  # dependency analysis fails here: it does not resolve netty's VarHandle
+  # intrinsics and the linker aborts with "TeaVM reported severe problems".
+  # Keep the precise link; the link receipt cache is what removes the wait.
+  EAGLER_CLIENT_LINK_MODE: "precise"
 
 jobs:
   wasm:
