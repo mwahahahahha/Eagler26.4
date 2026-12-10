@@ -152,6 +152,10 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		// Killed the F3 'minecraft:memory' entry. formatValue's '%' case gives the slot back
 		// (see FormatWriterInject; spike-verified).
 		{ "FormatWriterInject", "java.util.Formatter$FormatWriter" },
+		// TeaVM's createDirectories lets FileAlreadyExistsException escape, so a
+		// second boot fails when ./downloads already exists. Restore the JDK
+		// behaviour (create parents, accept an existing directory).
+		{ "CreateDirectoriesInject", "java.nio.file.Files" },
 	};
 
 	/**

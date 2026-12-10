@@ -6,15 +6,16 @@ import java.nio.file.OpenOption;
 import java.nio.file.Path;
 
 /**
- * Donor for java.nio.channels.FileChannel (see plugin.JdkMethodInjector). World
- * storage uses the Eagler VFS, not real file channels; the static open() and the
- * lock/position/truncate surface therefore throw (never reached on the title
- * path).
+ * Donor for java.nio.channels.FileChannel (see plugin.JdkMethodInjector).
+ * Real file channels are backed by the mounted TeaVM VirtualFileSystem (the
+ * Eagler IndexedDB game directory) through {@code VfsFileChannel}. The cast
+ * goes through Object because the support class extends the compat
+ * TFileChannel at compile time, which is the mapped FileChannel at link time.
  */
 public final class FileChannelInject {
 
 	public static FileChannel open(Path path, OpenOption... options) throws IOException {
-		throw new UnsupportedOperationException("FileChannel.open is unsupported in the browser runtime");
+		return (FileChannel) (Object) net.lax1dude.eaglercraft.v1_8.teavmcompat.support.VfsFileChannel.open(path, options);
 	}
 
 }

@@ -5,9 +5,9 @@ import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 
 /**
- * java.nio.channels.FileChannel — link-only stub referenced by the
- * RandomAccessFile.getChannel() injection (which throws); no instance ever
- * exists in the browser runtime.
+ * java.nio.channels.FileChannel — the VFS-backed implementation is
+ * VfsFileChannel; this stub declares the minimal surface and the link-only
+ * methods that have no browser meaning (locks, mapped buffers).
  */
 public abstract class TFileChannel implements SeekableByteChannel {
 
@@ -21,6 +21,15 @@ public abstract class TFileChannel implements SeekableByteChannel {
 	public abstract long size() throws IOException;
 
 	public abstract long position() throws IOException;
+
+	/** VfsFileChannel overrides this with a real seek. */
+	public TFileChannel position(long newPosition) throws IOException {
+		throw new UnsupportedOperationException("no FileChannel support in the browser runtime");
+	}
+
+	public TFileChannel truncate(long size) throws IOException {
+		throw new UnsupportedOperationException("no FileChannel support in the browser runtime");
+	}
 
 	public abstract void force(boolean metaData) throws IOException;
 
