@@ -12,16 +12,22 @@ layout (input_attachment_index = 4) uniform subpassInput Bins2;
 layout (input_attachment_index = 5) uniform subpassInput Bins3;
 #endif
 
-float sampleAbsorbance(float bins[OIT_NUMBER_OF_DEPTH_BINS], float originalDepth, float currentAbsorbance) {
-    float totalAbsorbance = bins[OIT_NUMBER_OF_DEPTH_BINS - 1];
+// GLSL ES 3.00 rejects any constant index that is not provably inside the
+// declared size, and it does not accept an array sized by a macro that the
+// browser preprocessor cannot fold. The game always uses 8 depth bins, so the
+// size is fixed here and every index below is a literal.
+#define OIT_BIN_COUNT 8
+
+float sampleAbsorbance(float bins[OIT_BIN_COUNT], float originalDepth, float currentAbsorbance) {
+    float totalAbsorbance = bins[OIT_BIN_COUNT - 1];
     if (totalAbsorbance == 0.0) {
         return 0.0;
     }
 
-    float depthMeasuredInBins = originalDepth * float(OIT_NUMBER_OF_DEPTH_BINS - 1);
+    float depthMeasuredInBins = originalDepth * float(OIT_BIN_COUNT - 1);
     float depthWithinBin = fract(depthMeasuredInBins);
 
-    int indexB = clamp(int(floor(depthMeasuredInBins)), 0, OIT_NUMBER_OF_DEPTH_BINS - 1);
+    int indexB = clamp(int(floor(depthMeasuredInBins)), 0, OIT_BIN_COUNT - 1);
     bool shouldSampleA = indexB >= 1;
     int indexA = shouldSampleA ? (indexB - 1) : indexB;
 
@@ -29,48 +35,27 @@ float sampleAbsorbance(float bins[OIT_NUMBER_OF_DEPTH_BINS], float originalDepth
     float sampleB = bins[indexB] - currentAbsorbance * (1.0 - depthWithinBin);
     float sampleA = shouldSampleA ? bins[indexA] : 0.0;
 
-    float lerpAlpha = depthMeasuredInBins >= float(OIT_NUMBER_OF_DEPTH_BINS) ? 1.0 : depthWithinBin;
+    float lerpAlpha = depthMeasuredInBins >= float(OIT_BIN_COUNT) ? 1.0 : depthWithinBin;
 
     return mix(sampleA, sampleB, lerpAlpha);
 }
 
 float sampleTransmittance(float depth, float currentTransmittance) {
-    float bins[OIT_NUMBER_OF_DEPTH_BINS];
-    vec4 binsSamples[OIT_TRANSMITTANCE_TARGET_COUNT];
-    binsSamples[0] = subpassLoad(Bins0);
-    #if OIT_TRANSMITTANCE_TARGET_COUNT > 1
-    binsSamples[1] = subpassLoad(Bins1);
-    #endif
-    #if OIT_TRANSMITTANCE_TARGET_COUNT > 2
-    binsSamples[2] = subpassLoad(Bins2);
-    #endif
-    #if OIT_TRANSMITTANCE_TARGET_COUNT > 3
-    binsSamples[3] = subpassLoad(Bins3);
-    #endif
-    // Explicit constant indices: ANGLE rejects the computed index i * 4 + j
-    // with "array index out of range" even when the loop bounds are constant.
-    bins[0] = binsSamples[0][0];
-    bins[1] = binsSamples[0][1];
-    bins[2] = binsSamples[0][2];
-    bins[3] = binsSamples[0][3];
+    vec4 target0 = subpassLoad(Bins0);
 #if OIT_TRANSMITTANCE_TARGET_COUNT > 1
-    bins[4] = binsSamples[1][0];
-    bins[5] = binsSamples[1][1];
-    bins[6] = binsSamples[1][2];
-    bins[7] = binsSamples[1][3];
+    vec4 target1 = subpassLoad(Bins1);
+#else
+    vec4 target1 = vec4(0.0);
 #endif
-#if OIT_TRANSMITTANCE_TARGET_COUNT > 2
-    bins[8] = binsSamples[2][0];
-    bins[9] = binsSamples[2][1];
-    bins[10] = binsSamples[2][2];
-    bins[11] = binsSamples[2][3];
-#endif
-#if OIT_TRANSMITTANCE_TARGET_COUNT > 3
-    bins[12] = binsSamples[3][0];
-    bins[13] = binsSamples[3][1];
-    bins[14] = binsSamples[3][2];
-    bins[15] = binsSamples[3][3];
-#endif
+    float bins[OIT_BIN_COUNT];
+    bins[0] = target0.x;
+    bins[1] = target0.y;
+    bins[2] = target0.z;
+    bins[3] = target0.w;
+    bins[4] = target1.x;
+    bins[5] = target1.y;
+    bins[6] = target1.z;
+    bins[7] = target1.w;
     return toTransmittance(sampleAbsorbance(bins, depth, toAbsorbance(currentTransmittance)));
 }
 

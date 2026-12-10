@@ -74,10 +74,34 @@ public class WebGL2Program implements AutoCloseable {
 			recordShaderCompile(id, false, logInfo);
 			System.err.println("eagler-webgl2: couldn't compile " + type.getName() + " shader (" + id + "): "
 					+ (logInfo == null ? "" : logInfo.trim()));
+			dumpFailingLines(id, esSource, logInfo);
 			return WebGL2ShaderModule.INVALID_SHADER;
 		}
 		recordShaderCompile(id, true, null);
 		return new WebGL2ShaderModule(gl, shaderId, id, type);
+	}
+
+	/**
+	 * Prints the translated source around every line the driver rejected, so a
+	 * compile failure can be diagnosed from the browser console alone.
+	 */
+	private static void dumpFailingLines(final String id, final String source, final String logInfo) {
+		if (logInfo == null || source == null) {
+			return;
+		}
+		String[] lines = source.split("\n", -1);
+		java.util.Set<Integer> reported = new java.util.TreeSet<>();
+		java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("ERROR:\\s*\\d+:(\\d+):").matcher(logInfo);
+		while (matcher.find() && reported.size() < 12) {
+			reported.add(Integer.valueOf(matcher.group(1)));
+		}
+		for (Integer lineNumber : reported) {
+			int center = lineNumber.intValue() - 1;
+			for (int i = Math.max(0, center - 2); i <= Math.min(lines.length - 1, center + 2); i++) {
+				System.err.println("eagler-webgl2: " + id + " " + (i + 1) + "| " + lines[i]);
+			}
+			System.err.println("eagler-webgl2: " + id + " ---");
+		}
 	}
 
 	@JSBody(params = { "id", "ok", "message" }, script = "try {"
