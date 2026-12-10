@@ -66,7 +66,7 @@ public class WorkerWorldLoader {
 
 	private static final Logger logger = LogManager.getLogger("WorkerWorldLoader");
 
-	private static final String LAUNCHED_VERSION = "26.2-eagler";
+	private static final String LAUNCHED_VERSION = "26.4-eagler";
 
 	/**
 	 * Build the launch supplier for the supervisor loop. The heavy build (datapack load +

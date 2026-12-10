@@ -44,7 +44,7 @@ public final class VfsFileChannel extends TFileChannel {
 		this.deleteOnClose = deleteOnClose;
 	}
 
-	public static TFileChannel open(final java.nio.file.Path path, final OpenOption... options) throws IOException {
+	public static Object open(final java.nio.file.Path path, final OpenOption... options) throws IOException {
 		boolean read = false;
 		boolean write = false;
 		boolean append = false;
@@ -202,13 +202,12 @@ public final class VfsFileChannel extends TFileChannel {
 	}
 
 	@Override
-	public TFileChannel position(final long newPosition) throws IOException {
+	protected void positionImpl(final long newPosition) throws IOException {
 		ensureOpen();
 		if (newPosition < 0L) {
 			throw new IllegalArgumentException("negative position");
 		}
 		accessor.seek((int) Math.min(newPosition, Integer.MAX_VALUE));
-		return this;
 	}
 
 	@Override
@@ -218,7 +217,7 @@ public final class VfsFileChannel extends TFileChannel {
 	}
 
 	@Override
-	public TFileChannel truncate(final long size) throws IOException {
+	protected void truncateImpl(final long size) throws IOException {
 		ensureOpen();
 		if (!writable) {
 			throw new NonWritableChannelException();
@@ -229,7 +228,6 @@ public final class VfsFileChannel extends TFileChannel {
 		if (size < accessor.size()) {
 			accessor.resize((int) size);
 		}
-		return this;
 	}
 
 	@Override

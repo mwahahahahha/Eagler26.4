@@ -22,12 +22,22 @@ public abstract class TFileChannel implements SeekableByteChannel {
 
 	public abstract long position() throws IOException;
 
-	/** VfsFileChannel overrides this with a real seek. */
 	public TFileChannel position(long newPosition) throws IOException {
+		positionImpl(newPosition);
+		return this;
+	}
+
+	/** Mapped subclasses override this; it has no FileChannel self type. */
+	protected void positionImpl(long newPosition) throws IOException {
 		throw new UnsupportedOperationException("no FileChannel support in the browser runtime");
 	}
 
 	public TFileChannel truncate(long size) throws IOException {
+		truncateImpl(size);
+		return this;
+	}
+
+	protected void truncateImpl(long size) throws IOException {
 		throw new UnsupportedOperationException("no FileChannel support in the browser runtime");
 	}
 

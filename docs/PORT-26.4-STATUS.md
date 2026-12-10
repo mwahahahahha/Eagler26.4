@@ -186,3 +186,29 @@ Still open:
 - `TMac`, `TKeyAgreement`, `TKDF` and `THKDFParameterSpec` throw at runtime, so
   a login path that uses them will fail.
 - The page title and the artifact name still say 26.2.
+
+## Hosted test build (December 10 2026)
+
+The current browser build is public at
+`https://eaglercraft-26-4-browser-test-5c7c3y-preview.freebuff.site`. The host
+limits one asset to 25 MiB, so `wasm-toolchain/make-site-bundle.py` splits
+`classes.wasm` into five 24 MiB parts. The page loads the parts, joins them into
+a blob and compiles the blob. A cloud-browser run fetched all five parts
+(114,390,158 bytes), compiled the module, started the client and reached
+"Initializing game".
+
+Boot fixes under test in run `48449766746` (commit `9fb14d10b`):
+
+- `FileChannel.open` now returns `VfsFileChannel`, a real channel over the
+  mounted TeaVM virtual filesystem. 26.4 opens the server-pack download log
+  with a `FileChannel`, so the old throwing stub stopped the client at
+  "Initializing game".
+- `Files.createDirectories` now accepts an already existing directory
+  (`CreateDirectoriesInject`), so a second boot does not fail on `./downloads`.
+
+Still open:
+
+- The in-game version line still reads 26.2 in the crash report. The page title
+  and artifact name read 26.4.
+- Single-player world open still needs `FileChannel.tryLock` and the region-file
+  channel surface.
