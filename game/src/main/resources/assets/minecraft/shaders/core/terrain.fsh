@@ -83,7 +83,7 @@ vec4 calculateFinalColor(vec4 color) {
 #endif
 
 void main() {
-    vec4 color = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / TextureSize) : sampleNearest(Sampler0, texCoord0, 1.0f / TextureSize)) * vertexColor;
+    vec4 color = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / vec2(TextureSize)) : sampleNearest(Sampler0, texCoord0, 1.0f / vec2(TextureSize))) * vertexColor;
     #ifdef ALPHA_CUTOUT
     if (color.a < ALPHA_CUTOUT) {
         discard;

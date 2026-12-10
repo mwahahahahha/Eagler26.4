@@ -14,11 +14,11 @@ layout (input_attachment_index = 5) uniform subpassInput Bins3;
 
 float sampleAbsorbance(float bins[OIT_NUMBER_OF_DEPTH_BINS], float originalDepth, float currentAbsorbance) {
     float totalAbsorbance = bins[OIT_NUMBER_OF_DEPTH_BINS - 1];
-    if (totalAbsorbance == 0) {
+    if (totalAbsorbance == 0.0) {
         return 0.0;
     }
 
-    float depthMeasuredInBins = originalDepth * (OIT_NUMBER_OF_DEPTH_BINS - 1);
+    float depthMeasuredInBins = originalDepth * float(OIT_NUMBER_OF_DEPTH_BINS - 1);
     float depthWithinBin = fract(depthMeasuredInBins);
 
     int indexB = clamp(int(floor(depthMeasuredInBins)), 0, OIT_NUMBER_OF_DEPTH_BINS - 1);
@@ -29,7 +29,7 @@ float sampleAbsorbance(float bins[OIT_NUMBER_OF_DEPTH_BINS], float originalDepth
     float sampleB = bins[indexB] - currentAbsorbance * (1.0 - depthWithinBin);
     float sampleA = shouldSampleA ? bins[indexA] : 0.0;
 
-    float lerpAlpha = depthMeasuredInBins >= OIT_NUMBER_OF_DEPTH_BINS ? 1.0 : depthWithinBin;
+    float lerpAlpha = depthMeasuredInBins >= float(OIT_NUMBER_OF_DEPTH_BINS) ? 1.0 : depthWithinBin;
 
     return mix(sampleA, sampleB, lerpAlpha);
 }

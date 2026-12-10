@@ -14,7 +14,7 @@ float deviceToLinearDepth(float deviceDepth) {
 }
 
 float toAbsorbance(float transmittance) {
-    return clamp(-log(max(transmittance, 0.0001)), 0, 4.0);
+    return clamp(-log(max(transmittance, 0.0001)), 0.0, 4.0);
 }
 
 float toTransmittance(float absorbance) {

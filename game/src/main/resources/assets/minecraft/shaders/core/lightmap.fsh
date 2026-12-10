@@ -35,8 +35,9 @@ float parabolicMixFactor(float level) {
 
 void main() {
     // Calculate block and sky brightness levels based on texture coordinates
-    float block_level = floor(texCoord.x * 16) / 15;
-    float sky_level = floor(texCoord.y * 16) / 15;
+    // 15.0: GLSL ES 3.00 does not convert int to float in a division.
+    float block_level = floor(texCoord.x * 16.0) / 15.0;
+    float sky_level = floor(texCoord.y * 16.0) / 15.0;
 
     float block_brightness = get_brightness(block_level) * lightmapInfo.BlockFactor;
     float sky_brightness = get_brightness(sky_level) * lightmapInfo.SkyFactor;

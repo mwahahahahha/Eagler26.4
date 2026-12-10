@@ -17,7 +17,8 @@ const vec2[] positions = vec2[](
 
 void main() {
     int index = gl_VertexIndex & 7;
-    float frameProgress = (gl_VertexIndex >> 3) / 1000.0;
+    // float(...): GLSL ES 3.00 does not convert int to float in a division.
+    float frameProgress = float(gl_VertexIndex >> 3) / 1000.0;
     vec2 padding = vec2(UPadding, VPadding);
     gl_Position = ProjectionMatrix * SpriteMatrix * vec4(positions[index], 0, 1);
     vec2 uv = positions[index];

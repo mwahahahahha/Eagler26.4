@@ -25,9 +25,12 @@ public final class WebGL2ShaderTranslator {
 	private static final String ES_HEADER = "#version 300 es\n";
 	private static final String EAGLER_PACK_HEADER = "#define EAGLER_WEBGL2 1\n";
 	private static final int MAX_SHADER_SOURCE_CHARS = 4 * 1024 * 1024;
-	private static final String FRAGMENT_PRECISION =
-			"precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp samplerCube;\n";
-	private static final String VERTEX_PRECISION = "precision highp float;\nprecision highp int;\n";
+	// GLSL ES 3.00 requires a precision for every sampler type a shader uses;
+	// integer samplers have no default, so declare all four in both stages.
+	private static final String FRAGMENT_PRECISION = "precision highp float;\nprecision highp int;\n"
+			+ "precision highp sampler2D;\nprecision highp samplerCube;\n"
+			+ "precision highp isampler2D;\nprecision highp usampler2D;\n";
+	private static final String VERTEX_PRECISION = FRAGMENT_PRECISION;
 
 	/** Texture width used to emulate a texel buffer with a 2D integer texture. */
 	public static final int TEXEL_BUFFER_WIDTH = 4096;
@@ -35,6 +38,7 @@ public final class WebGL2ShaderTranslator {
 	public static String translate(final String originalSource, final ShaderType type) {
 		String source = rewriteVertexIndex(originalSource);
 		source = rewriteTexelBuffers(source);
+		source = rewriteSubpassInputs(source);
 		validateCompatible(source);
 		String precision = type == ShaderType.FRAGMENT ? FRAGMENT_PRECISION : VERTEX_PRECISION;
 		String body = stripVaryingLocations(source, type);
@@ -123,6 +127,52 @@ public final class WebGL2ShaderTranslator {
 			sb.append("texelFetch(").append(args.get(0).trim())
 					.append(", ivec2(((").append(index).append(")) % ").append(TEXEL_BUFFER_WIDTH)
 					.append(", ((").append(index).append(")) / ").append(TEXEL_BUFFER_WIDTH).append("), 0)");
+			i = end[0];
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * GLSL ES has no subpass inputs. A subpassInput reads the current fragment
+	 * position of another attachment, which on WebGL2 is a plain 2D texture, so
+	 * map it to a sampler and subpassLoad(x) to texelFetch(x, frag coord, 0).
+	 */
+	private static String rewriteSubpassInputs(final String source) {
+		if (source.indexOf("subpassInput") < 0) {
+			return source;
+		}
+		String out = source.replace("isubpassInput", "isampler2D")
+				.replace("usubpassInput", "usampler2D")
+				.replace("subpassInput", "sampler2D");
+		out = out.replaceAll("layout\\s*\\(\\s*input_attachment_index\\s*=\\s*[0-9]+\\s*\\)", "");
+		StringBuilder sb = new StringBuilder(out.length() + 32);
+		int i = 0;
+		while (true) {
+			int idx = out.indexOf("subpassLoad", i);
+			if (idx < 0) {
+				sb.append(out, i, out.length());
+				break;
+			}
+			sb.append(out, i, idx);
+			int open = idx + "subpassLoad".length();
+			while (open < out.length() && Character.isWhitespace(out.charAt(open))) {
+				open++;
+			}
+			if (open >= out.length() || out.charAt(open) != '(') {
+				sb.append("subpassLoad");
+				i = open;
+				continue;
+			}
+			int[] end = new int[1];
+			java.util.List<String> args = splitArguments(out, open, end);
+			if (args == null || args.isEmpty()) {
+				int callEnd = end[0] > 0 ? end[0] : open;
+				sb.append(out, idx, callEnd);
+				i = callEnd;
+				continue;
+			}
+			sb.append("texelFetch(").append(args.get(0).trim())
+					.append(", ivec2(gl_FragCoord.xy), 0)");
 			i = end[0];
 		}
 		return sb.toString();

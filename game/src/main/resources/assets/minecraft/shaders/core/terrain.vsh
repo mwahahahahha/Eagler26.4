@@ -60,7 +60,7 @@ VertexData decodeVertex(usamplerBuffer vertexBuffer, ivec2 vertexBufferOffsets, 
     uint brightnessPacked = packedData1.z;
     uint brightnessShiftVal = 8u * uint(cornerID);
     uint brightnessUint = (brightnessPacked >> brightnessShiftVal) & 0xFFu;
-    float brightness = brightnessUint / 255.0;
+    float brightness = float(brightnessUint) / 255.0;
 
     int lightCoordIndex = startOffset + 3 + (cornerID >> 1);
     uint lightCoord01 = packedData1.w;
@@ -85,7 +85,7 @@ VertexData decodeVertex(usamplerBuffer vertexBuffer, ivec2 vertexBufferOffsets, 
 void main() {
     VertexData vertexData = decodeVertex(TerrainVertexBuffer, BufferStartOffsets, gl_VertexIndex);
 
-    vec3 pos = vertexData.position + (ChunkPosition - CameraBlockPos) + CameraOffset;
+    vec3 pos = vertexData.position + vec3(ChunkPosition - CameraBlockPos) + CameraOffset;
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
 
     sphericalVertexDistance = fog_spherical_distance(pos);

@@ -10,6 +10,6 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec4 color = vertexColor;
-    color.a *= 1.0f - linear_fog_value(vertexDistance, 0, FogCloudsEnd);
+    color.a *= 1.0f - linear_fog_value(vertexDistance, 0.0, FogCloudsEnd);
     fragColor = color;
 }
