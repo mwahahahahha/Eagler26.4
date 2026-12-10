@@ -806,6 +806,21 @@ public final class Window implements AutoCloseable {
       this.height = Math.max(1, height);
    }
 
+   /**
+    * Browser port: the canvas is also the framebuffer. Returns true when the
+    * size changed, so the caller can rebuild the surface and the GUI scale.
+    */
+   public boolean setFramebufferSize(final int width, final int height) {
+      int w = Math.max(1, width);
+      int h = Math.max(1, height);
+      if (this.framebufferWidth == w && this.framebufferHeight == h) {
+         return false;
+      }
+      this.framebufferWidth = w;
+      this.framebufferHeight = h;
+      return true;
+   }
+
    public int getScreenHeight() {
       return this.height;
    }

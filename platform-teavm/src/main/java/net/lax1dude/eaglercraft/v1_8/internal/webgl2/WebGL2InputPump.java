@@ -77,7 +77,13 @@ public final class WebGL2InputPump {
 		Window window = minecraft.getWindow();
 		// The canvas decides the window size in the browser, not SDL. MouseHandler
 		// scales the cursor by this size, so keep it equal to the real canvas.
-		window.setScreenSize(PlatformInput.getWindowWidth(), PlatformInput.getWindowHeight());
+		int canvasWidth = PlatformInput.getWindowWidth();
+		int canvasHeight = PlatformInput.getWindowHeight();
+		window.setScreenSize(canvasWidth, canvasHeight);
+		if (window.setFramebufferSize(canvasWidth, canvasHeight)) {
+			// A resize also moves the GUI scale, the open screen and the cursor.
+			minecraft.framebufferSizeChanged();
+		}
 		long handle = window.handle();
 		int keyCount = 0;
 		int mouseCount = 0;
@@ -114,10 +120,6 @@ public final class WebGL2InputPump {
 			int button = PlatformInput.mouseGetEventButton();
 			double wheel = PlatformInput.mouseGetEventDWheelF();
 			int modifiers = PlatformInput.mouseGetEventHostMods();
-			if (wheel != 0.0D) {
-				// Browser wheel deltas are notches; GLFW reports 1.0 per notch.
-				minecraft.mouseHandler.onScroll(handle, 0.0D, wheel / 120.0D);
-			}
 			if (!havePosition) {
 				havePosition = true;
 				lastX = x;
@@ -126,6 +128,10 @@ public final class WebGL2InputPump {
 			minecraft.mouseHandler.onMove(handle, x, y, x - lastX, y - lastY);
 			lastX = x;
 			lastY = y;
+			if (wheel != 0.0D) {
+				// PlatformInput already reports whole notches, the unit onScroll uses.
+				minecraft.mouseHandler.onScroll(handle, 0.0D, wheel);
+			}
 			if (button >= 0) {
 				lastButton = button;
 				++mouseCount;

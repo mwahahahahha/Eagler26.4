@@ -1,7 +1,6 @@
 package net.minecraft.client.gui.screens.multiplayer;
 
 import com.google.common.collect.Lists;
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import java.net.UnknownHostException;
@@ -9,10 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.ThreadPoolExecutor;
 import net.minecraft.ChatFormatting;
-import net.minecraft.DefaultUncaughtExceptionHandler;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -57,17 +53,9 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
    private static final Identifier MOVE_DOWN_HIGHLIGHTED_SPRITE = Identifier.withDefaultNamespace("server_list/move_down_highlighted");
    private static final Identifier MOVE_DOWN_SPRITE = Identifier.withDefaultNamespace("server_list/move_down");
    private static final Logger LOGGER = LogUtils.getLogger();
-   private static final ThreadPoolExecutor THREAD_POOL = new ScheduledThreadPoolExecutor(
-      5,
-      new ThreadFactoryBuilder()
-         .setNameFormat("Server Pinger #%d")
-         .setDaemon(true)
-         .setUncaughtExceptionHandler(new DefaultUncaughtExceptionHandler(LOGGER))
-         .build()
-   );
    private static final Component SCANNING_LABEL = Component.translatable("lanServer.scanning");
-   private static final Component CANT_RESOLVE_TEXT = Component.translatable("multiplayer.status.cannot_resolve").withColor(-65536);
-   private static final Component CANT_CONNECT_TEXT = Component.translatable("multiplayer.status.cannot_connect").withColor(-65536);
+   private static final Component CANT_RESOLVE_TEXT = Component.translatable("multiplayer.status.cannot_resolve").withStyle(ChatFormatting.RED);
+   private static final Component CANT_CONNECT_TEXT = Component.translatable("multiplayer.status.cannot_connect").withStyle(ChatFormatting.RED);
    private static final Component INCOMPATIBLE_STATUS = Component.translatable("multiplayer.status.incompatible");
    private static final Component NO_CONNECTION_STATUS = Component.translatable("multiplayer.status.no_connection");
    private static final Component PINGING_STATUS = Component.translatable("multiplayer.status.pinging");
@@ -290,37 +278,41 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
             this.serverData.setState(ServerData.State.PINGING);
             this.serverData.motd = CommonComponents.EMPTY;
             this.serverData.status = CommonComponents.EMPTY;
-            ServerSelectionList.THREAD_POOL
-               .submit(
+            // The browser runtime is single-threaded, so a worker pool only
+            // deferred the ping. Run it here and never let a failure escape
+            // into the screen, which would end the whole client.
+            try {
+               this.pingNow();
+            } catch (Throwable t) {
+               this.serverData.setState(ServerData.State.UNREACHABLE);
+               this.serverData.motd = ServerSelectionList.CANT_CONNECT_TEXT;
+               this.refreshStatus();
+            }
+         }
+      }
+
+      private void pingNow() throws Exception {
+         try {
+            this.screen
+               .getPinger()
+               .pingServer(
+                  this.serverData,
+                  () -> this.minecraft.execute(this::onPersistentDataChanged),
                   () -> {
-                     try {
-                        this.screen
-                           .getPinger()
-                           .pingServer(
-                              this.serverData,
-                              () -> this.minecraft.execute(this::onPersistentDataChanged),
-                              () -> {
-                                 this.serverData
-                                    .setState(
-                                       this.serverData.protocol == SharedConstants.getCurrentVersion().protocolVersion()
-                                          ? ServerData.State.SUCCESSFUL
-                                          : ServerData.State.INCOMPATIBLE
-                                    );
-                                 this.minecraft.execute(this::refreshStatus);
-                              },
-                              EventLoopGroupHolder.remote(this.minecraft.options.useNativeTransport())
-                           );
-                     } catch (UnknownHostException ignored) {
-                        this.serverData.setState(ServerData.State.UNREACHABLE);
-                        this.serverData.motd = ServerSelectionList.CANT_RESOLVE_TEXT;
-                        this.minecraft.execute(this::refreshStatus);
-                     } catch (Exception ignored) {
-                        this.serverData.setState(ServerData.State.UNREACHABLE);
-                        this.serverData.motd = ServerSelectionList.CANT_CONNECT_TEXT;
-                        this.minecraft.execute(this::refreshStatus);
-                     }
-                  }
+                     this.serverData
+                        .setState(
+                           this.serverData.protocol == SharedConstants.getCurrentVersion().protocolVersion()
+                              ? ServerData.State.SUCCESSFUL
+                              : ServerData.State.INCOMPATIBLE
+                        );
+                     this.minecraft.execute(this::refreshStatus);
+                  },
+                  EventLoopGroupHolder.remote(this.minecraft.options.useNativeTransport())
                );
+         } catch (UnknownHostException ignored) {
+            this.serverData.setState(ServerData.State.UNREACHABLE);
+            this.serverData.motd = ServerSelectionList.CANT_RESOLVE_TEXT;
+            this.minecraft.execute(this::refreshStatus);
          }
       }
 
