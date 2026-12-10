@@ -96,22 +96,23 @@ public final class WebGL2InputPump {
 		while (PlatformInput.keyboardNext()) {
 			boolean pressed = PlatformInput.keyboardGetEventKeyState();
 			int key = PlatformInput.keyboardGetEventHostKey();
-			int scancode = PlatformInput.keyboardGetEventHostScancode();
 			int modifiers = PlatformInput.keyboardGetEventHostMods();
 			boolean repeat = PlatformInput.keyboardIsRepeatEvent();
+			int shortcutKey = shortcutKey(key);
 			if (key != 0) {
 				++keyCount;
 				lastKey = key;
 				if (DIAGNOSTICS) {
-					logLine("[input] key " + (pressed ? "down" : "up") + " code=" + key + " screen="
-							+ describe(minecraft.gui.screen()));
+					logLine("[input] key " + (pressed ? "down" : "up") + " code=" + key + " shortcut=" + shortcutKey
+							+ " screen=" + describe(minecraft.gui.screen()));
 				}
 				minecraft.keyboardHandler.keyPress(handle, pressed ? PRESS : RELEASE,
-						new KeyEvent(key, scancode, modifiers, repeat));
+						new KeyEvent(key, shortcutKey, modifiers, repeat));
 			}
 			if (pressed && !repeat) {
 				char typed = PlatformInput.keyboardGetEventCharacter();
-				if (typed != '\0') {
+				// Control keys must not reach the text fields as characters.
+				if (typed >= 32 && typed != 127) {
 					minecraft.keyboardHandler.charTyped(handle, new CharacterEvent(typed));
 				}
 			}
@@ -225,6 +226,46 @@ public final class WebGL2InputPump {
 	/** Silent unless the page sets window.__eaglerInputDebug, so players see no console noise. */
 	@org.teavm.jso.JSBody(params = { "line" }, script = "if(globalThis.__eaglerInputDebug) console.log(line);")
 	private static native void logLine(String line);
+
+	/**
+	 * Minecraft's KeyEvent carries the GLFW key in input() and the SDL3 keycode
+	 * in shortcutKey(). Screens and text fields switch on the keycode for
+	 * Backspace, Delete, the arrows, Home and End. The browser supplies no SDL3
+	 * keycode, so translate the GLFW key here.
+	 */
+	private static int shortcutKey(int glfwKey) {
+		switch (glfwKey) {
+			case 256: return 27;             // escape
+			case 257: return 13;             // enter
+			case 258: return 9;              // tab
+			case 259: return 8;              // backspace
+			case 260: return 0x40000049;     // insert
+			case 261: return 127;            // delete
+			case 262: return 0x4000004F;     // right
+			case 263: return 0x40000050;     // left
+			case 264: return 0x40000051;     // down
+			case 265: return 0x40000052;     // up
+			case 266: return 0x4000004B;     // page up
+			case 267: return 0x4000004E;     // page down
+			case 268: return 0x4000004A;     // home
+			case 269: return 0x4000004D;     // end
+			case 280: return 0x40000039;     // caps lock
+			case 335: return 0x40000058;     // keypad enter
+			case 340: return 0x400000E1;     // left shift
+			case 341: return 0x400000E0;     // left control
+			case 342: return 0x400000E2;     // left alt
+			case 343: return 0x400000E3;     // left gui
+			case 344: return 0x400000E5;     // right shift
+			case 345: return 0x400000E4;     // right control
+			case 346: return 0x400000E6;     // right alt
+			case 347: return 0x400000E7;     // right gui
+			default:
+				if (glfwKey >= 290 && glfwKey <= 301) {
+					return 0x4000003A + (glfwKey - 290); // F1 to F12
+				}
+				return glfwKey;
+		}
+	}
 
 	private static int toTopDown(int y) {
 		return Math.max(0, PlatformInput.getWindowHeight() - 1 - y);
