@@ -29,7 +29,12 @@ public final class WebGL2ShaderTranslator {
 			"precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp samplerCube;\n";
 	private static final String VERTEX_PRECISION = "precision highp float;\nprecision highp int;\n";
 
-	public static String translate(final String source, final ShaderType type) {
+	/** Texture width used to emulate a texel buffer with a 2D integer texture. */
+	public static final int TEXEL_BUFFER_WIDTH = 4096;
+
+	public static String translate(final String originalSource, final ShaderType type) {
+		String source = rewriteVertexIndex(originalSource);
+		source = rewriteTexelBuffers(source);
 		validateCompatible(source);
 		String precision = type == ShaderType.FRAGMENT ? FRAGMENT_PRECISION : VERTEX_PRECISION;
 		String body = stripVaryingLocations(source, type);
@@ -55,6 +60,96 @@ public final class WebGL2ShaderTranslator {
 		}
 		sb.append(after);
 		return sb.toString();
+	}
+
+	/**
+	 * GLSL 330 (Vulkan style) built-in vertex index. GLSL ES 3.00 calls the same
+	 * value gl_VertexID, and gl_VertexIndex does not exist there.
+	 */
+	private static String rewriteVertexIndex(final String source) {
+		if (source.indexOf("gl_VertexIndex") < 0) {
+			return source;
+		}
+		return source.replace("gl_VertexIndex", "gl_VertexID");
+	}
+
+	/**
+	 * WebGL2 has no buffer textures. A samplerBuffer samples a flat array of
+	 * texels, so keep the data flat in a 2D integer texture of fixed width and
+	 * turn texelFetch(buffer, i) into texelFetch(texture, ivec2(i % W, i / W), 0).
+	 * The backend uploads the bound buffer into that texture.
+	 */
+	private static String rewriteTexelBuffers(final String source) {
+		if (source.indexOf("samplerBuffer") < 0) {
+			return source;
+		}
+		java.util.Set<String> names = new java.util.HashSet<>();
+		java.util.regex.Matcher matcher = java.util.regex.Pattern
+				.compile("\\b[ui]?samplerBuffer\\s+([A-Za-z_][A-Za-z0-9_]*)").matcher(source);
+		while (matcher.find()) {
+			names.add(matcher.group(1));
+		}
+		String out = source.replaceAll("\\b([ui]?)samplerBuffer\\b", "$1sampler2D");
+		if (names.isEmpty()) {
+			return out;
+		}
+		StringBuilder sb = new StringBuilder(out.length() + 128);
+		int i = 0;
+		while (true) {
+			int idx = out.indexOf("texelFetch", i);
+			if (idx < 0) {
+				sb.append(out, i, out.length());
+				break;
+			}
+			sb.append(out, i, idx);
+			int open = idx + "texelFetch".length();
+			while (open < out.length() && Character.isWhitespace(out.charAt(open))) {
+				open++;
+			}
+			if (open >= out.length() || out.charAt(open) != '(') {
+				sb.append("texelFetch");
+				i = open;
+				continue;
+			}
+			int[] end = new int[1];
+			java.util.List<String> args = splitArguments(out, open, end);
+			if (args == null || args.size() < 2 || !names.contains(args.get(0).trim())) {
+				int callEnd = end[0] > 0 ? end[0] : open;
+				sb.append(out, idx, callEnd);
+				i = callEnd;
+				continue;
+			}
+			String index = args.get(1).trim();
+			sb.append("texelFetch(").append(args.get(0).trim())
+					.append(", ivec2(((").append(index).append(")) % ").append(TEXEL_BUFFER_WIDTH)
+					.append(", ((").append(index).append(")) / ").append(TEXEL_BUFFER_WIDTH).append("), 0)");
+			i = end[0];
+		}
+		return sb.toString();
+	}
+
+	/** Splits the call arguments that start at openParen; end[0] is one past ')'. */
+	private static java.util.List<String> splitArguments(final String source, final int openParen, final int[] end) {
+		java.util.List<String> args = new java.util.ArrayList<>();
+		int depth = 0;
+		int start = openParen + 1;
+		for (int i = openParen; i < source.length(); i++) {
+			char c = source.charAt(i);
+			if (c == '(') {
+				depth++;
+			} else if (c == ')') {
+				depth--;
+				if (depth == 0) {
+					args.add(source.substring(start, i));
+					end[0] = i + 1;
+					return args;
+				}
+			} else if (c == ',' && depth == 1) {
+				args.add(source.substring(start, i));
+				start = i + 1;
+			}
+		}
+		return null;
 	}
 
 	/**

@@ -31,6 +31,8 @@ public class WebGL2Buffer extends BaseGpuBuffer {
 	private final int glCapacity;
 	private boolean closed;
 	int mappingRefCount;
+	/** Bumped on every data write, so texel-buffer textures know when to re-upload. */
+	private int version = 1;
 
 	public WebGL2Buffer(final WebGL2RenderingContextExt gl, final @GpuBuffer.Usage int usage, final long size, final ByteBuffer initialData) {
 		super(usage, initialData != null ? initialData.remaining() : size);
@@ -55,6 +57,19 @@ public class WebGL2Buffer extends BaseGpuBuffer {
 
 	public int glCapacity() {
 		return this.glCapacity;
+	}
+
+	public int version() {
+		return this.version;
+	}
+
+	/** Reads byteLength bytes from the start of the buffer into dst (texel uploads). */
+	public void readInto(final Int8Array dst, final int byteLength) {
+		if (byteLength > 0 && !this.closed) {
+			this.gl.bindBuffer(this.target, this.handle);
+			this.gl.getBufferSubData(this.target, 0, dst, 0, byteLength);
+			this.gl.bindBuffer(this.target, null);
+		}
 	}
 
 	public WebGLBuffer handle() {
@@ -133,6 +148,7 @@ public class WebGL2Buffer extends BaseGpuBuffer {
 						WebGL2Buffer.this.gl.bindBuffer(WebGL2Buffer.this.target, WebGL2Buffer.this.handle);
 						WebGL2Buffer.this.gl.bufferSubData(WebGL2Buffer.this.target, (int) offset, Int8Array.fromJavaBuffer(shadow));
 						WebGL2Buffer.this.gl.bindBuffer(WebGL2Buffer.this.target, null);
+						WebGL2Buffer.this.version++;
 					}
 					WebGL2Buffer.this.mappingRefCount--;
 				}

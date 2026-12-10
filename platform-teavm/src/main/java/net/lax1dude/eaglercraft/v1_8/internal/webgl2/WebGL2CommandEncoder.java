@@ -57,6 +57,8 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 	private final WebGLFramebuffer readFbo;
 	private final WebGLFramebuffer drawFbo;
 	private final Map<WebGLFramebuffer, Integer> colorAttachmentCounts = new HashMap<>();
+	/** Texel-buffer textures, one per bound GpuBuffer, kept across frames. */
+	private final Map<GpuBuffer, WebGL2TexelTexture> texelBufferTextures = new HashMap<>();
 
 	private CompiledRenderPipeline.CreateInfo lastPipelineInfo;
 	private WebGL2Program lastProgram;
@@ -509,6 +511,23 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 		}
 	}
 
+	private void bindTexelBuffer(final WebGL2Uniform.TexelBuffer uniform, final GpuBufferSlice slice) {
+		WebGL2Buffer buffer = (WebGL2Buffer) slice.buffer();
+		WebGL2TexelTexture texture = this.texelBufferTextures.get(buffer);
+		if (texture == null || texture.format != uniform.format()) {
+			if (texture != null) {
+				texture.close();
+			}
+			texture = new WebGL2TexelTexture(this.gl, uniform.format());
+			this.texelBufferTextures.put(buffer, texture);
+		}
+		texture.update(buffer);
+		this.gl.uniform1i(uniform.location(), uniform.samplerIndex());
+		this.gl.activeTexture(WebGL2Const.GL_TEXTURE0 + uniform.samplerIndex());
+		this.gl.bindTexture(WebGL2Const.GL_TEXTURE_2D, texture.id);
+		this.gl.bindSampler(uniform.samplerIndex(), null);
+	}
+
 	private void bindUbo(final WebGL2Uniform.Ubo ubo, final GpuBufferSlice slice) {
 		final WebGL2Buffer buf = (WebGL2Buffer) slice.buffer();
 		final int offset = (int) slice.offset();
@@ -546,6 +565,11 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 					case WebGL2Uniform.Ubo ubo -> {
 						if (value instanceof GpuBufferSlice slice) {
 							this.bindUbo(ubo, slice);
+						}
+					}
+					case WebGL2Uniform.TexelBuffer texel -> {
+						if (value instanceof GpuBufferSlice slice) {
+							this.bindTexelBuffer(texel, slice);
 						}
 					}
 					case WebGL2Uniform.Sampler sampler -> {

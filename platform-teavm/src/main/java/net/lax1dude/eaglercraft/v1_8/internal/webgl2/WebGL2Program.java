@@ -139,8 +139,17 @@ public class WebGL2Program implements AutoCloseable {
 					// WebGL2 has no framebuffer fetch. Input attachments only exist on the
 					// optional OIT path, which this backend does not run.
 				}
-				case TEXEL_BUFFER -> throw new WebGL2ShaderException(
-						"Texel buffer uniform '" + description.name() + "' is not supported by WebGL2");
+				case TEXEL_BUFFER -> {
+					// WebGL2 has no buffer textures: the shader was rewritten to sample a
+					// 2D integer texture, and the encoder uploads the buffer into it.
+					WebGLUniformLocation location = this.gl.getUniformLocation(this.programId, description.name());
+					if (location != null) {
+						int samplerIndex = nextSamplerIndex++;
+						this.gl.uniform1i(location, samplerIndex);
+						this.uniforms[description.binding()] = new WebGL2Uniform.TexelBuffer(location, samplerIndex,
+								description.gpuFormat());
+					}
+				}
 			}
 		}
 		this.gl.useProgram(null);
