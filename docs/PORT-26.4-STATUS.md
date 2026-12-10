@@ -223,3 +223,18 @@ the `Minecraft` constructor. It then dies with
 `Setting user`. The release module strips the wasm name section, so the stack
 shows only `wasm-function[N]`. The next build keeps the name section
 (`-PeaglerPerfDiagnostic=true`) to name the recursive methods.
+
+### Boot crash 3: fixed
+
+The diagnostic module named the recursion:
+
+`RetryableFetch$1.run` -> `FutureTask$RunnableAdapter.call` ->
+`RetryableFetch$1.reschedule` -> `RetryableFetch$1.run` ...
+
+Offline developer mode still called the network discovery service
+(`MinecraftServicesDiscoveryService.create` with the services-key-set flag off).
+The discovery fetch failed, `RetryableFetch` rescheduled it on a scheduled
+executor, and the browser executor runs scheduled work inline, so the retry
+recursed until the wasm stack overflowed. `Minecraft` now calls
+`createOffline` when `offlineDeveloperMode` is set, which uses the offline
+discovery supplier and never fetches.

@@ -406,9 +406,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.vanillaPackResources = clientPackSource.getVanillaPack();
       this.proxy = gameConfig.user.proxy;
       this.offlineDeveloperMode = gameConfig.game.offlineDeveloperMode;
-      MinecraftServicesDiscoveryService discoveryService = MinecraftServicesDiscoveryService.create(
-         this.proxy, !this.offlineDeveloperMode, SharedConstants.getCurrentVersion().id()
-      );
+      // Eagler: offline developer mode must not create the network discovery
+      // supplier. Its RetryableFetch retries a failed fetch on a scheduled
+      // executor, and the browser executor runs scheduled work inline, so a
+      // failing fetch recursed until the wasm stack overflowed.
+      MinecraftServicesDiscoveryService discoveryService = this.offlineDeveloperMode
+         ? MinecraftServicesDiscoveryService.createOffline(this.proxy, SharedConstants.getCurrentVersion().id())
+         : MinecraftServicesDiscoveryService.create(this.proxy, true, SharedConstants.getCurrentVersion().id());
       this.services = Services.create(discoveryService, this.gameDirectory);
       this.user = gameConfig.user.user;
       this.profileFuture = this.offlineDeveloperMode
