@@ -28,16 +28,43 @@ public final class WebGL2InputPump {
 	private static boolean havePosition = false;
 	private static double lastX = 0.0D;
 	private static double lastY = 0.0D;
+	private static boolean loggedFailure = false;
 
 	private WebGL2InputPump() {
 	}
+
+	/**
+	 * Visible as window.__eaglerInput, so a test can tell a dead bridge (pumps
+	 * stay 0) from a bridge that runs but receives no browser events (keys and
+	 * mice stay 0).
+	 */
+	@org.teavm.jso.JSBody(params = { "keys", "mice", "lastKey", "lastButton" }, script = "var d=globalThis.__eaglerInput||(globalThis.__eaglerInput={pumps:0,keys:0,mice:0,lastKey:0,lastButton:0});"
+			+ "d.pumps++; d.keys+=keys; d.mice+=mice;"
+			+ "if(lastKey!==0)d.lastKey=lastKey; if(lastButton!==-1)d.lastButton=lastButton;")
+	private static native void count(int keys, int mice, int lastKey, int lastButton);
 
 	public static void pump() {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft == null || minecraft.keyboardHandler == null || minecraft.mouseHandler == null) {
 			return;
 		}
+		try {
+			pumpEvents(minecraft);
+		} catch (Throwable t) {
+			if (!loggedFailure) {
+				loggedFailure = true;
+				System.err.println("[input] event pump failed: " + t);
+				t.printStackTrace();
+			}
+		}
+	}
+
+	private static void pumpEvents(final Minecraft minecraft) {
 		long handle = minecraft.getWindow().handle();
+		int keyCount = 0;
+		int mouseCount = 0;
+		int lastKey = 0;
+		int lastButton = -1;
 
 		while (PlatformInput.keyboardNext()) {
 			boolean pressed = PlatformInput.keyboardGetEventKeyState();
@@ -46,6 +73,8 @@ public final class WebGL2InputPump {
 			int modifiers = PlatformInput.keyboardGetEventHostMods();
 			boolean repeat = PlatformInput.keyboardIsRepeatEvent();
 			if (key != 0) {
+				++keyCount;
+				lastKey = key;
 				minecraft.keyboardHandler.keyPress(handle, pressed ? PRESS : RELEASE,
 						new KeyEvent(key, scancode, modifiers, repeat));
 			}
@@ -76,10 +105,12 @@ public final class WebGL2InputPump {
 			lastX = x;
 			lastY = y;
 			if (button >= 0) {
+				lastButton = button;
 				minecraft.mouseHandler.onButton(handle, new MouseButtonInfo(mouseButton(button), modifiers),
 						PlatformInput.mouseGetEventButtonState() ? PRESS : RELEASE);
 			}
 		}
+		count(keyCount, mouseCount, lastKey, lastButton);
 	}
 
 	private static int toTopDown(int y) {
