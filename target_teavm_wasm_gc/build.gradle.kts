@@ -40,12 +40,9 @@ plugins {
 
 // Local profiling variant only. The default remains the stripped release module;
 // -PeaglerPerfDiagnostic=true retains Wasm function names for DevTools CPU profiles.
-// TEMPORARY (boot crash diagnosis): default on so CI keeps the wasm name
-// section and V8 stack traces show Java method names. Set
-// -PeaglerPerfDiagnostic=false to get the stripped release module again.
 val eaglerPerfDiagnostic = providers.gradleProperty("eaglerPerfDiagnostic")
 	.map(String::toBoolean)
-	.orElse(true)
+	.orElse(false)
 
 // Local edit-loop mode only. TeaVM's precise aggressive whole-program pass is
 // intentionally retained for performance qualification and every release.

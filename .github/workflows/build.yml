@@ -123,7 +123,9 @@ jobs:
             -PeaglerJavacHeap=3g --max-workers=2
 
       - name: Link WasmGC client
-        run: node wasm-toolchain/link-web-target-standalone.js client
+        # --diagnostic keeps the wasm name section so browser stack traces show
+        # Java method names. Remove it for a stripped release module.
+        run: node wasm-toolchain/link-web-target-standalone.js client --diagnostic
 
       - name: Link WasmGC mesh worker
         run: node wasm-toolchain/link-web-target-standalone.js mesh
