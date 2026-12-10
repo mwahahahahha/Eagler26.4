@@ -213,9 +213,9 @@ public final class WebGL2InputPump {
 		return dot < 0 ? name : name.substring(dot + 1);
 	}
 
-	private static void logLine(String line) {
-		System.out.println(line);
-	}
+	/** Silent unless the page sets window.__eaglerInputDebug, so players see no console noise. */
+	@org.teavm.jso.JSBody(params = { "line" }, script = "if(globalThis.__eaglerInputDebug) console.log(line);")
+	private static native void logLine(String line);
 
 	private static int toTopDown(int y) {
 		return Math.max(0, PlatformInput.getWindowHeight() - 1 - y);
