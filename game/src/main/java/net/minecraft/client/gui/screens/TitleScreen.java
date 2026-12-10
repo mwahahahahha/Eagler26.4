@@ -133,23 +133,23 @@ public class TitleScreen extends Screen {
             !this.minecraft.isDemo() && !this.minecraft.isOfflineDeveloperMode()
          )
       );
-      this.friends.setPosition(this.getHorizontalPosition(++currentButton, 3, 20), topPos);
+      this.friends.setPosition(this.getHorizontalPosition(++currentButton, numberOfButtons, 20), topPos);
       SpriteIconButton language = this.addRenderableWidget(
          CommonButtons.language(
             20, var1x -> this.minecraft.gui.setScreen(new LanguageSelectScreen(this, this.minecraft.options, this.minecraft.getLanguageManager())), true
          )
       );
-      language.setPosition(this.getHorizontalPosition(++currentButton, 3, 20), topPos);
+      language.setPosition(this.getHorizontalPosition(++currentButton, numberOfButtons, 20), topPos);
       SpriteIconButton accessibility = this.addRenderableWidget(
          CommonButtons.accessibility(20, var1x -> this.minecraft.gui.setScreen(new AccessibilityOptionsScreen(this, this.minecraft.options)), true)
       );
-      accessibility.setPosition(this.getHorizontalPosition(++currentButton, 3, 20), topPos);
+      accessibility.setPosition(this.getHorizontalPosition(++currentButton, numberOfButtons, 20), topPos);
       SpriteIconButton profile = this.addRenderableWidget(
          CommonButtons.profile(
             20, var1x -> this.minecraft.gui.setScreen(new net.lax1dude.eaglercraft.v1_8.profile.EaglerProfileScreen26(this)), true
          )
       );
-      profile.setPosition(this.getHorizontalPosition(++currentButton, 4, 20), topPos);
+      profile.setPosition(this.getHorizontalPosition(++currentButton, numberOfButtons, 20), topPos);
       Button.Builder var10001 = Button.builder(
          Component.translatable("menu.options"), var1x -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))
       );

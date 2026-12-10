@@ -20,8 +20,9 @@ import org.slf4j.Logger;
 
 public class FeatureCountTracker {
    private static final Logger LOGGER = LogUtils.getLogger();
+   // No weakKeys: the browser runtime has no reference queue. The timeout still
+   // bounds the cache.
    private static final LoadingCache<ServerLevel, FeatureCountTracker.LevelData> data = CacheBuilder.newBuilder()
-      .weakKeys()
       .expireAfterAccess(5L, TimeUnit.MINUTES)
       .build(new CacheLoader<ServerLevel, FeatureCountTracker.LevelData>() {
          public FeatureCountTracker.LevelData load(final ServerLevel level) {

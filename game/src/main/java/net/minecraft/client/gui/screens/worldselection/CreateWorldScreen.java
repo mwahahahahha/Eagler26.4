@@ -184,10 +184,27 @@ public class CreateWorldScreen extends Screen {
          Util.backgroundExecutor(),
          minecraft
       );
-      minecraft.managedBlock(loadResult::isDone);
-      long end = Util.getMillis();
-      LOGGER.debug("Resource load for world creation blocked for {} ms", end - start);
-      minecraft.gui.setScreen(new CreateWorldScreen(minecraft, onClose, loadResult.join(), Optional.of(worldPreset), OptionalLong.empty(), createWorld));
+      try {
+         minecraft.managedBlock(loadResult::isDone);
+         long end = Util.getMillis();
+         LOGGER.debug("Resource load for world creation blocked for {} ms", end - start);
+         minecraft.gui.setScreen(
+            new CreateWorldScreen(minecraft, onClose, loadResult.join(), Optional.of(worldPreset), OptionalLong.empty(), createWorld)
+         );
+      } catch (Throwable t) {
+         // Do not leave the player on the loading screen with no explanation.
+         Throwable cause = t;
+         while (cause.getCause() != null) {
+            cause = cause.getCause();
+         }
+         LOGGER.error("World creation failed", t);
+         System.err.println("[world] creation failed: " + cause.getClass().getName() + ": " + cause.getMessage());
+         minecraft.gui.setScreen(
+            new net.minecraft.client.gui.screens.GenericMessageScreen(
+               Component.literal("World creation failed: " + cause.getClass().getSimpleName())
+            )
+         );
+      }
    }
 
    public static CreateWorldScreen createFromExisting(

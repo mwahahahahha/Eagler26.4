@@ -99,6 +99,7 @@ public final class WebGL2InputPump {
 			int modifiers = PlatformInput.keyboardGetEventHostMods();
 			boolean repeat = PlatformInput.keyboardIsRepeatEvent();
 			int shortcutKey = shortcutKey(key);
+			int scancode = scancode(key);
 			if (key != 0) {
 				++keyCount;
 				lastKey = key;
@@ -107,7 +108,7 @@ public final class WebGL2InputPump {
 							+ " screen=" + describe(minecraft.gui.screen()));
 				}
 				minecraft.keyboardHandler.keyPress(handle, pressed ? PRESS : RELEASE,
-						new KeyEvent(key, shortcutKey, modifiers, repeat));
+						new KeyEvent(scancode, shortcutKey, modifiers, repeat));
 			}
 			if (pressed && !repeat) {
 				char typed = PlatformInput.keyboardGetEventCharacter();
@@ -264,6 +265,61 @@ public final class WebGL2InputPump {
 					return 0x4000003A + (glfwKey - 290); // F1 to F12
 				}
 				return glfwKey;
+		}
+	}
+
+	/**
+	 * KeyEvent.input() must be an SDL scancode: the port's InputConstants and
+	 * KeyMappings (WASD, Escape, inventory, F3) compare against scancodes.
+	 */
+	private static int scancode(int glfwKey) {
+		if (glfwKey >= 65 && glfwKey <= 90) {
+			return 4 + (glfwKey - 65); // A to Z
+		}
+		if (glfwKey >= 48 && glfwKey <= 57) {
+			return glfwKey == 48 ? 39 : glfwKey - 48 + 29; // 1 to 9, then 0
+		}
+		if (glfwKey >= 290 && glfwKey <= 301) {
+			return 58 + (glfwKey - 290); // F1 to F12
+		}
+		switch (glfwKey) {
+			case 32: return 44;              // space
+			case 39: return 52;              // apostrophe
+			case 44: return 54;              // comma
+			case 45: return 45;              // minus
+			case 46: return 55;              // period
+			case 47: return 56;              // slash
+			case 59: return 51;              // semicolon
+			case 61: return 46;              // equals
+			case 91: return 47;              // left bracket
+			case 92: return 49;              // backslash
+			case 93: return 48;              // right bracket
+			case 96: return 53;              // grave
+			case 256: return 41;             // escape
+			case 257: return 40;             // enter
+			case 258: return 43;             // tab
+			case 259: return 42;             // backspace
+			case 260: return 73;             // insert
+			case 261: return 76;             // delete
+			case 262: return 79;             // right
+			case 263: return 80;             // left
+			case 264: return 81;             // down
+			case 265: return 82;             // up
+			case 266: return 75;             // page up
+			case 267: return 78;             // page down
+			case 268: return 74;             // home
+			case 269: return 77;             // end
+			case 280: return 57;             // caps lock
+			case 335: return 88;             // keypad enter
+			case 340: return 225;            // left shift
+			case 341: return 224;            // left control
+			case 342: return 226;            // left alt
+			case 343: return 227;            // left gui
+			case 344: return 229;            // right shift
+			case 345: return 228;            // right control
+			case 346: return 230;            // right alt
+			case 347: return 231;            // right gui
+			default: return glfwKey;
 		}
 	}
 

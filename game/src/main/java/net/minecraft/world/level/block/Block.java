@@ -86,9 +86,10 @@ public class Block extends BlockBehaviour implements ItemLike {
          BLOCK_STATE_REGISTRY::byIdOrThrow, BLOCK_STATE_REGISTRY::getIdOrThrow
       )
       .cast();
+   // No weakKeys: the browser runtime has no reference queue, and maximumSize
+   // already keeps this cache bounded.
    private static final LoadingCache<VoxelShape, Boolean> SHAPE_FULL_BLOCK_CACHE = CacheBuilder.newBuilder()
       .maximumSize(512L)
-      .weakKeys()
       .build(new CacheLoader<VoxelShape, Boolean>() {
          public Boolean load(final VoxelShape shape) {
             return !Shapes.joinIsNotEmpty(Shapes.block(), shape, BooleanOp.NOT_SAME);
