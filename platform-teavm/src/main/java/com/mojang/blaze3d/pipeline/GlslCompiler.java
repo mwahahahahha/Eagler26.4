@@ -72,14 +72,27 @@ public class GlslCompiler implements UncheckedAutoCloseable {
 			throw new ShaderCompileException("Shader " + name + " expands to more than " + MAX_SOURCE_CHARS + " lines");
 		}
 
+		// shaderc takes the pipeline defines as preprocessor macros (-D flags), so
+		// the GLSL source sees them as text. Emit them here: the preprocessor above
+		// only used them to evaluate #if conditions, and shaders such as
+		// rendertype_end_portal read PORTAL_LAYERS as a value in a for loop.
+		StringBuilder defineLines = new StringBuilder();
+		for (Map.Entry<String, String> entry : shaderDefines.values().entrySet()) {
+			defineLines.append("#define ").append(entry.getKey()).append(' ').append(entry.getValue()).append('\n');
+		}
+		for (String flag : shaderDefines.flags()) {
+			defineLines.append("#define ").append(flag).append(" 1\n");
+		}
+
 		StringBuilder out = new StringBuilder(source.length() + 1024);
 		boolean sawVersion = false;
 		for (String line : lines) {
 			String trimmed = line.trim();
 			if (!sawVersion && trimmed.startsWith("#version")) {
 				// The shader is still GLSL 330 here; WebGL2ShaderTranslator rewrites it
-				// to "#version 300 es" when it compiles the program.
-				out.append(trimmed).append('\n');
+				// to "#version 300 es" when it compiles the program. The defines must
+				// follow #version, because #version must be the first directive.
+				out.append(trimmed).append('\n').append(defineLines);
 				sawVersion = true;
 				continue;
 			}
@@ -89,7 +102,7 @@ public class GlslCompiler implements UncheckedAutoCloseable {
 			out.append(line).append('\n');
 		}
 		if (!sawVersion) {
-			out.insert(0, "#version 330\n");
+			out.insert(0, "#version 330\n" + defineLines);
 		}
 
 		byte[] utf8 = out.toString().getBytes(StandardCharsets.UTF_8);

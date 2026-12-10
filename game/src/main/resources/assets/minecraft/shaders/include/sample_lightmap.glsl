@@ -8,7 +8,9 @@ vec4 sample_lightmap(sampler2D lightMap, vec2 uv) {
 
 // This is used for lightmap stored anything other than terrain, which is in RG16_SINT
 vec4 sample_lightmap(sampler2D lightMap, ivec2 uv) {
-    return sample_lightmap(lightMap, (uv / 255.0));
+    // vec2(uv): GLSL ES 3.00 has no implicit int-vector to float conversion,
+    // so "ivec2 / 255.0" fails to compile in WebGL2. Desktop GLSL accepts both.
+    return sample_lightmap(lightMap, (vec2(uv) / 255.0));
 }
 
 #endif
