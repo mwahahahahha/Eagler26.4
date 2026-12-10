@@ -199,16 +199,27 @@ a blob and compiles the blob. A cloud-browser run fetched all five parts
 
 Boot fixes under test in run `48449766746` (commit `9fb14d10b`):
 
-- `FileChannel.open` now returns `VfsFileChannel`, a real channel over the
-  mounted TeaVM virtual filesystem. 26.4 opens the server-pack download log
-  with a `FileChannel`, so the old throwing stub stopped the client at
-  "Initializing game".
+- `FileChannel.open` now returns a real channel over the mounted TeaVM
+  virtual filesystem (`java.nio.channels.VfsFileChannel`). 26.4 opens the
+  server-pack download log with a `FileChannel`, so the old throwing stub
+  stopped the client at "Initializing game".
 - `Files.createDirectories` now accepts an already existing directory
   (`CreateDirectoriesInject`), so a second boot does not fail on `./downloads`.
 
 Still open:
 
-- The in-game version line still reads 26.2 in the crash report. The page title
-  and artifact name read 26.4.
 - Single-player world open still needs `FileChannel.tryLock` and the region-file
   channel surface.
+- The channel class lives in the renamed compat package because TeaVM renames
+  only classes inside the mapped hierarchy. A class outside it keeps raw compat
+  names and does not link.
+
+### Boot crash 3: stack overflow in the services path
+
+The FileChannel fix works. The client loads the EPK, mounts the VFS and reaches
+the `Minecraft` constructor. It then dies with
+`RangeError: Maximum call stack size exceeded` right after
+`MinecraftServicesDiscoveryService` logs the PROD environment and before
+`Setting user`. The release module strips the wasm name section, so the stack
+shows only `wasm-function[N]`. The next build keeps the name section
+(`-PeaglerPerfDiagnostic=true`) to name the recursive methods.
