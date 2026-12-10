@@ -83,7 +83,6 @@ jobs:
           path: |
             wasm-toolchain/generated
             target_teavm_wasm_gc/build/generated/teavm/wasm-gc-standalone
-            target_teavm_wasm_gc/build/generated/teavm/wasm-gc-standalone-fast-analysis
             target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc-standalone
             target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc-standalone
           key: teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-${{ hashFiles('game/src/main/java/**', 'platform/**', 'platform-teavm/**', 'teavm-compat/**', 'wasm-toolchain/**', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
@@ -133,7 +132,7 @@ jobs:
         # Java method names. It cannot be combined with --fast-analysis, so the
         # fast test path links an obfuscated module without the name section.
         run: |
-          if [ "${EAGLER_CLIENT_LINK_MODE:-fast}" = "precise" ]; then
+          if [ "${EAGLER_CLIENT_LINK_MODE:-precise}" = "precise" ]; then
             node wasm-toolchain/link-web-target-standalone.js client --diagnostic
           else
             node wasm-toolchain/link-web-target-standalone.js client --fast-analysis

@@ -5,6 +5,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 
 const FORMAT = 1;
 const ENV_NAMES = ["JAVA_HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
@@ -49,11 +50,22 @@ function hashFile(file) {
   }
 }
 
+function readExact(fd, buffer, position) {
+  let read = 0;
+  while (read < buffer.length) {
+    const count = fs.readSync(fd, buffer, read, buffer.length - read, position + read);
+    if (count === 0) throw new Error("Unexpected end of file");
+    read += count;
+  }
+}
+
 /**
- * Hashes only what a TeaVM link can read from a jar: class files and
- * META-INF/services registrations. Assets, data files and shaders inside the
- * same jar cannot reach the wasm output, so editing them must not force a
- * 30 minute relink.
+ * Hashes only what a TeaVM link can read from a jar: the class files, the
+ * META-INF/services registrations and the manifest. Assets, data files and
+ * shaders inside the same jar cannot reach the wasm output, so editing them
+ * must not force a 30 minute relink. The identity is the content of those
+ * entries only: no file size, no CRC, so a resource edit of any length keeps
+ * the same key and a class edit always changes it.
  */
 function hashJarClasses(file) {
   const fd = fs.openSync(file, "r");
@@ -61,7 +73,7 @@ function hashJarClasses(file) {
     const size = fs.fstatSync(fd).size;
     const tailLength = Math.min(size, 66000);
     const tail = Buffer.allocUnsafe(tailLength);
-    fs.readSync(fd, tail, 0, tailLength, size - tailLength);
+    readExact(fd, tail, size - tailLength);
     let eocd = -1;
     for (let i = tail.length - 22; i >= 0; i--) {
       if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
@@ -72,27 +84,46 @@ function hashJarClasses(file) {
     if (count === 0xffff || directoryOffset === 0xffffffff) {
       throw new Error(`Zip64 archives are not supported: ${file}`);
     }
-    const directory = Buffer.allocUnsafe(directoryOffset < size ? size - directoryOffset : 0);
-    fs.readSync(fd, directory, 0, directory.length, directoryOffset);
-    const entries = [];
+    const directory = Buffer.allocUnsafe(size - directoryOffset);
+    readExact(fd, directory, directoryOffset);
+    const selected = [];
     let at = 0;
     for (let i = 0; i < count; i++) {
       if (at + 46 > directory.length || directory.readUInt32LE(at) !== 0x02014b50) {
         throw new Error(`Broken zip directory in ${file}`);
       }
-      const crc = directory.readUInt32LE(at + 16);
-      const uncompressed = directory.readUInt32LE(at + 24);
+      const method = directory.readUInt16LE(at + 10);
+      const compressedSize = directory.readUInt32LE(at + 20);
       const nameLength = directory.readUInt16LE(at + 28);
       const extraLength = directory.readUInt16LE(at + 30);
       const commentLength = directory.readUInt16LE(at + 32);
+      const localOffset = directory.readUInt32LE(at + 42);
       const name = directory.toString("utf8", at + 46, at + 46 + nameLength);
-      if (name.endsWith(".class") || name.startsWith("META-INF/services/")) {
-        entries.push(name + "\u0000" + crc + "\u0000" + uncompressed);
+      if (name.endsWith(".class") || name.startsWith("META-INF/services/") || name === "META-INF/MANIFEST.MF") {
+        selected.push({ name, method, compressedSize, localOffset });
       }
       at += 46 + nameLength + extraLength + commentLength;
     }
-    entries.sort();
-    return { bytes: String(size), sha256: digest(entries.join("\n")), classesOnly: entries.length };
+    selected.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const hash = crypto.createHash("sha256");
+    const header = Buffer.allocUnsafe(30);
+    for (const entry of selected) {
+      readExact(fd, header, entry.localOffset);
+      if (header.readUInt32LE(0) !== 0x04034b50) throw new Error(`Broken zip entry in ${file}`);
+      const dataOffset = entry.localOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
+      const raw = Buffer.allocUnsafe(entry.compressedSize);
+      readExact(fd, raw, dataOffset);
+      let content;
+      if (entry.method === 0) {
+        content = raw;
+      } else if (entry.method === 8) {
+        content = zlib.inflateRawSync(raw);
+      } else {
+        throw new Error(`Unsupported compression method ${entry.method} in ${file}`);
+      }
+      hash.update(entry.name).update("\u0000").update(content).update("\u0000");
+    }
+    return { sha256: hash.digest("hex") };
   } finally {
     fs.closeSync(fd);
   }
