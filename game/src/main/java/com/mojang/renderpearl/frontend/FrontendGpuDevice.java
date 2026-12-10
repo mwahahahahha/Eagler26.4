@@ -31,7 +31,6 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceLists;
 import java.nio.ByteBuffer;
-import java.util.Arrays;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.function.BooleanSupplier;
@@ -285,7 +284,7 @@ public class FrontendGpuDevice implements GpuDevice {
                usedVertexBufferSlots,
                Object2IntMaps.unmodifiable(uniformBindings),
                createInfo.uniforms(),
-               ReferenceLists.unmodifiable(new ReferenceArrayList(Arrays.asList(createInfo.colorTargetStates()))),
+               ReferenceLists.unmodifiable(new ReferenceArrayList(createInfo.colorTargetStates())),
                createInfo.depthStencilState() != null,
                createInfo.pushConstantsSize(),
                createInfo.subpass()

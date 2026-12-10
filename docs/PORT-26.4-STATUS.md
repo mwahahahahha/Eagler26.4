@@ -224,7 +224,7 @@ the `Minecraft` constructor. It then dies with
 shows only `wasm-function[N]`. The next build keeps the name section
 (`-PeaglerPerfDiagnostic=true`) to name the recursive methods.
 
-### Boot crash 3: fixed
+### The stack overflow fix
 
 The diagnostic module named the recursion:
 
@@ -253,10 +253,11 @@ gives the real stack:
 
 Fastutil's `ReferenceArrayList(K[])` constructor copies a typed array
 (`ColorTargetState[]`, `VertexFormat[]`) into a new `Object[]` with
-`System.arraycopy`. TeaVM's `arraycopy` rejects the mixed array types with
-`ArrayStoreException`. `RenderPipeline`, `FrontendGpuDevice` and
-`Util.shuffledCopy` now pass `Arrays.asList(array)`, so the copy is
-`Object[]` to `Object[]`.
+`System.arraycopy`. TeaVM's `arraycopy` rejects a **null element** in a
+mixed-type copy with `ArrayStoreException` (`Class.isInstance(null)` is
+false). `RenderPipeline` and `Util.shuffledCopy` now pass
+`Arrays.asList(array)`, so the copy is `Object[]` to `Object[]` and the
+nulls are allowed.
 
 ### Boot crash 5: Reader.readAllAsString link-only stub
 

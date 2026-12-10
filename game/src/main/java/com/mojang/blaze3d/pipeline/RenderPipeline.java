@@ -59,7 +59,8 @@ public class RenderPipeline {
       this.polygonMode = polygonMode;
       this.cull = cull;
       // Arrays.asList first: the fastutil K[] constructor copies a typed array into
-      // Object[], which TeaVM's System.arraycopy rejects with ArrayStoreException.
+      // Object[], and TeaVM's System.arraycopy rejects a null element in a
+      // mixed-type copy with ArrayStoreException.
       this.colorTargetStates = ReferenceLists.unmodifiable(new ReferenceArrayList(Arrays.asList(colorTargetStates)));
       this.vertexFormatPerBuffer = ReferenceLists.unmodifiable(new ReferenceArrayList(Arrays.asList(vertexFormatPerBuffer)));
       this.primitiveTopology = primitiveTopology;
