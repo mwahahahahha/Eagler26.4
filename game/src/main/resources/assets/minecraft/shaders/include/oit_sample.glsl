@@ -47,11 +47,30 @@ float sampleTransmittance(float depth, float currentTransmittance) {
     #if OIT_TRANSMITTANCE_TARGET_COUNT > 3
     binsSamples[3] = subpassLoad(Bins3);
     #endif
-    for (int i = 0; i < OIT_TRANSMITTANCE_TARGET_COUNT; i++) {
-        for (int j = 0; j < 4; j++) {
-            bins[i * 4 + j] = binsSamples[i][j];
-        }
-    }
+    // Explicit constant indices: ANGLE rejects the computed index i * 4 + j
+    // with "array index out of range" even when the loop bounds are constant.
+    bins[0] = binsSamples[0][0];
+    bins[1] = binsSamples[0][1];
+    bins[2] = binsSamples[0][2];
+    bins[3] = binsSamples[0][3];
+#if OIT_TRANSMITTANCE_TARGET_COUNT > 1
+    bins[4] = binsSamples[1][0];
+    bins[5] = binsSamples[1][1];
+    bins[6] = binsSamples[1][2];
+    bins[7] = binsSamples[1][3];
+#endif
+#if OIT_TRANSMITTANCE_TARGET_COUNT > 2
+    bins[8] = binsSamples[2][0];
+    bins[9] = binsSamples[2][1];
+    bins[10] = binsSamples[2][2];
+    bins[11] = binsSamples[2][3];
+#endif
+#if OIT_TRANSMITTANCE_TARGET_COUNT > 3
+    bins[12] = binsSamples[3][0];
+    bins[13] = binsSamples[3][1];
+    bins[14] = binsSamples[3][2];
+    bins[15] = binsSamples[3][3];
+#endif
     return toTransmittance(sampleAbsorbance(bins, depth, toAbsorbance(currentTransmittance)));
 }
 
