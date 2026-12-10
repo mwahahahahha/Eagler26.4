@@ -792,8 +792,11 @@ public class PlatformInput {
 		return functionKeyModifier > 0 && functionKeyModifier < keyStates.length && keyStates[functionKeyModifier];
 	}
 
+	private static int mouseEventTotal = 0;
+
 	private static void queueMouseEvent(VMouseEvent event) {
 		synchronized(mouseEvents) {
+			++mouseEventTotal;
 			int last = mouseEvents.size() - 1;
 			if(event.type == EVENT_MOUSE_MOVE && last >= 0 && mouseEvents.get(last).type == EVENT_MOUSE_MOVE) {
 				mouseEvents.set(last, event);
@@ -1641,6 +1644,13 @@ public class PlatformInput {
 
 	public static boolean keyboardAreKeysLocked() {
 		return lockKeys;
+	}
+
+	/** Diagnostic: how many mouse events the browser listeners have queued so far. */
+	public static int queuedMouseEvents() {
+		synchronized(mouseEvents) {
+			return mouseEventTotal;
+		}
 	}
 
 	public static boolean mouseNext() {

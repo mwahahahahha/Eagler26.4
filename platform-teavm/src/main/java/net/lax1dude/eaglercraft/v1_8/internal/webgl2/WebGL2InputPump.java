@@ -43,6 +43,11 @@ public final class WebGL2InputPump {
 			+ "if(lastKey!==0)d.lastKey=lastKey; if(lastButton!==-1)d.lastButton=lastButton;")
 	private static native void count(int keys, int mice, int lastKey, int lastButton);
 
+	/** Reports the numbers Minecraft itself uses, so a test can compare them with the canvas. */
+	@org.teavm.jso.JSBody(params = { "w", "h", "gw", "gh", "x", "y", "queued" }, script = "var d=globalThis.__eaglerInput||(globalThis.__eaglerInput={pumps:0,keys:0,mice:0,lastKey:0,lastButton:0});"
+			+ "d.winW=w; d.winH=h; d.guiW=gw; d.guiH=gh; d.lastX=x; d.lastY=y; d.queued=queued;")
+	private static native void report(int w, int h, int gw, int gh, int x, int y, int queued);
+
 	public static void pump() {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft == null || minecraft.keyboardHandler == null || minecraft.mouseHandler == null) {
@@ -106,11 +111,15 @@ public final class WebGL2InputPump {
 			lastY = y;
 			if (button >= 0) {
 				lastButton = button;
+				++mouseCount;
 				minecraft.mouseHandler.onButton(handle, new MouseButtonInfo(mouseButton(button), modifiers),
 						PlatformInput.mouseGetEventButtonState() ? PRESS : RELEASE);
 			}
 		}
 		count(keyCount, mouseCount, lastKey, lastButton);
+		report(minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight(),
+				minecraft.getWindow().getGuiScaledWidth(), minecraft.getWindow().getGuiScaledHeight(),
+				(int) lastX, (int) lastY, PlatformInput.queuedMouseEvents());
 	}
 
 	private static int toTopDown(int y) {
