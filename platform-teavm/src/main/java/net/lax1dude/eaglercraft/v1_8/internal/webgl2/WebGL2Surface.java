@@ -89,6 +89,7 @@ public class WebGL2Surface implements GpuSurfaceBackend {
 			this.runTitleProbe();
 		}
 		PlatformInput.update(net.minecraft.client.FramerateLimiter.getFramerateLimit());
+		WebGL2InputPump.pump();
 		org.lwjgl.glfw.GLFW.eaglerPumpSizeCallbacks();
 	}
 
