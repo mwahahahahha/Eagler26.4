@@ -1,9 +1,9 @@
 package net.minecraft.resources;
 
-import com.google.common.collect.MapMaker;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.UnaryOperator;
 import net.minecraft.core.Registry;
@@ -15,7 +15,11 @@ public class ResourceKey<T> {
       .xmap(ResourceKey::createRegistryKey, ResourceKey::identifier);
    public static final StreamCodec<ByteBuf, ResourceKey<? extends Registry<?>>> REGISTRY_STREAM_CODEC = Identifier.STREAM_CODEC
       .map(ResourceKey::createRegistryKey, ResourceKey::identifier);
-   private static final ConcurrentMap<ResourceKey.InternKey, ResourceKey<?>> VALUES = new MapMaker().weakValues().makeMap();
+   // TeaVM wasm-gc cannot allocate Guava weak-value maps: MapMaker's reference
+   // queue is null in the browser runtime and computeIfAbsent traps with
+   // "dereferencing a null pointer". Strong keys and values are safe here, the
+   // set of interned keys is small and bounded by the registries.
+   private static final ConcurrentMap<ResourceKey.InternKey, ResourceKey<?>> VALUES = new ConcurrentHashMap<>();
    private final Identifier registryName;
    private final Identifier identifier;
 

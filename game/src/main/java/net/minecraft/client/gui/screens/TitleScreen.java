@@ -144,6 +144,12 @@ public class TitleScreen extends Screen {
          CommonButtons.accessibility(20, var1x -> this.minecraft.gui.setScreen(new AccessibilityOptionsScreen(this, this.minecraft.options)), true)
       );
       accessibility.setPosition(this.getHorizontalPosition(++currentButton, 3, 20), topPos);
+      this.addRenderableWidget(
+         Button.builder(
+            Component.literal("Edit Profile"),
+            var1x -> this.minecraft.gui.setScreen(new net.lax1dude.eaglercraft.v1_8.profile.EaglerProfileScreen26(this))
+         ).bounds(this.width / 2 + 42, topPos, 98, 20).build()
+      );
       Button.Builder var10001 = Button.builder(
          Component.translatable("menu.options"), var1x -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))
       );

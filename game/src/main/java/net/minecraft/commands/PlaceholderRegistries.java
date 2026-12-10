@@ -1,9 +1,9 @@
 package net.minecraft.commands;
 
-import com.google.common.collect.MapMaker;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.core.Holder;
@@ -66,8 +66,10 @@ public class PlaceholderRegistries implements HolderGetter.Provider {
    }
 
    private static class PlaceholderRegistry<T> implements HolderGetter<T> {
-      private final Map<ResourceKey<T>, Holder.Reference<T>> holders = new MapMaker().weakValues().makeMap();
-      private final Map<TagKey<T>, HolderSet.Named<T>> holderSets = new MapMaker().weakValues().makeMap();
+      // Same TeaVM limitation as ResourceKey.VALUES: Guava weak maps trap in the
+      // browser runtime, use plain strong maps instead.
+      private final Map<ResourceKey<T>, Holder.Reference<T>> holders = new ConcurrentHashMap<>();
+      private final Map<TagKey<T>, HolderSet.Named<T>> holderSets = new ConcurrentHashMap<>();
 
       @Override
       public Holder.Reference<T> getOrThrow(final ResourceKey<T> id) {
