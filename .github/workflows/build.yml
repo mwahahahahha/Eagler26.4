@@ -42,6 +42,11 @@ env:
   # One Gradle JVM at a time: the linker scripts start their own.
   GRADLE_OPTS: "-Dorg.gradle.daemon=false"
   EAGLER_TARGET_MINECRAFT: "26.4"
+  # The client link is the long pole (about 28 minutes with precise analysis
+  # and FULL optimization). Test builds use TeaVM's fast dependency analysis,
+  # which also forces SIMPLE optimization and drops the wasm name section.
+  # Set this to "precise" for a release build.
+  EAGLER_CLIENT_LINK_MODE: "fast"
 
 jobs:
   wasm:
@@ -78,6 +83,7 @@ jobs:
           path: |
             wasm-toolchain/generated
             target_teavm_wasm_gc/build/generated/teavm/wasm-gc-standalone
+            target_teavm_wasm_gc/build/generated/teavm/wasm-gc-standalone-fast-analysis
             target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc-standalone
             target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc-standalone
           key: teavm-link-v1-${{ runner.os }}-${{ steps.java.outputs.java-version }}-${{ hashFiles('game/src/main/java/**', 'platform/**', 'platform-teavm/**', 'teavm-compat/**', 'wasm-toolchain/**', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
@@ -124,8 +130,14 @@ jobs:
 
       - name: Link WasmGC client
         # --diagnostic keeps the wasm name section so browser stack traces show
-        # Java method names. Remove it for a stripped release module.
-        run: node wasm-toolchain/link-web-target-standalone.js client --diagnostic
+        # Java method names. It cannot be combined with --fast-analysis, so the
+        # fast test path links an obfuscated module without the name section.
+        run: |
+          if [ "${EAGLER_CLIENT_LINK_MODE:-fast}" = "precise" ]; then
+            node wasm-toolchain/link-web-target-standalone.js client --diagnostic
+          else
+            node wasm-toolchain/link-web-target-standalone.js client --fast-analysis
+          fi
 
       - name: Link WasmGC mesh worker
         run: node wasm-toolchain/link-web-target-standalone.js mesh
@@ -172,11 +184,9 @@ jobs:
         with:
           name: eaglercraft-${{ steps.mcversion.outputs.id }}-web-wasm
           if-no-files-found: error
-          path: |
-            target_teavm_wasm_gc/build/web
-            target_teavm_wasm_gc/build/generated/teavm/wasm-gc/classes.wasm
-            target_teavm_wasm_gc_mesh/build/generated/teavm/wasm-gc/mesh-worker.wasm
-            target_teavm_wasm_gc_server/build/generated/teavm/wasm-gc/server-worker.wasm
+          # The web directory already holds a real copy of every wasm file, so
+          # listing the generated paths again only doubled the upload size.
+          path: target_teavm_wasm_gc/build/web
 
       - name: Upload standalone HTML
         uses: actions/upload-artifact@v4
