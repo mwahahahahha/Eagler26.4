@@ -795,6 +795,17 @@ public final class Window implements AutoCloseable {
       return this.width;
    }
 
+   /**
+    * Browser port: the canvas can be any size and SDL delivers no resize event,
+    * so the platform reports the real size each frame. The mouse position is
+    * scaled by this size, so it must match the canvas or every click lands in
+    * the wrong place.
+    */
+   public void setScreenSize(final int width, final int height) {
+      this.width = Math.max(1, width);
+      this.height = Math.max(1, height);
+   }
+
    public int getScreenHeight() {
       return this.height;
    }
