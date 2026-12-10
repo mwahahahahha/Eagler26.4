@@ -49,6 +49,55 @@ function hashFile(file) {
   }
 }
 
+/**
+ * Hashes only what a TeaVM link can read from a jar: class files and
+ * META-INF/services registrations. Assets, data files and shaders inside the
+ * same jar cannot reach the wasm output, so editing them must not force a
+ * 30 minute relink.
+ */
+function hashJarClasses(file) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const size = fs.fstatSync(fd).size;
+    const tailLength = Math.min(size, 66000);
+    const tail = Buffer.allocUnsafe(tailLength);
+    fs.readSync(fd, tail, 0, tailLength, size - tailLength);
+    let eocd = -1;
+    for (let i = tail.length - 22; i >= 0; i--) {
+      if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error(`No zip end record in ${file}`);
+    const count = tail.readUInt16LE(eocd + 10);
+    const directoryOffset = tail.readUInt32LE(eocd + 16);
+    if (count === 0xffff || directoryOffset === 0xffffffff) {
+      throw new Error(`Zip64 archives are not supported: ${file}`);
+    }
+    const directory = Buffer.allocUnsafe(directoryOffset < size ? size - directoryOffset : 0);
+    fs.readSync(fd, directory, 0, directory.length, directoryOffset);
+    const entries = [];
+    let at = 0;
+    for (let i = 0; i < count; i++) {
+      if (at + 46 > directory.length || directory.readUInt32LE(at) !== 0x02014b50) {
+        throw new Error(`Broken zip directory in ${file}`);
+      }
+      const crc = directory.readUInt32LE(at + 16);
+      const uncompressed = directory.readUInt32LE(at + 24);
+      const nameLength = directory.readUInt16LE(at + 28);
+      const extraLength = directory.readUInt16LE(at + 30);
+      const commentLength = directory.readUInt16LE(at + 32);
+      const name = directory.toString("utf8", at + 46, at + 46 + nameLength);
+      if (name.endsWith(".class") || name.startsWith("META-INF/services/")) {
+        entries.push(name + "\u0000" + crc + "\u0000" + uncompressed);
+      }
+      at += 46 + nameLength + extraLength + commentLength;
+    }
+    entries.sort();
+    return { bytes: String(size), sha256: digest(entries.join("\n")), classesOnly: entries.length };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function snapshotPaths(entries) {
   // Only reuse duplicate reads within this single snapshot, never across runs.
   const memo = new Map();
@@ -83,7 +132,18 @@ function snapshotPaths(entries) {
         throw new Error(`Directory changed while hashing: ${absolute}`);
       }
     } else if (stat.isFile()) {
-      result = { path: absolute, resolved, kind: "file", ...hashFile(absolute) };
+      let identity;
+      if (/\.jar$/.test(absolute)) {
+        try {
+          identity = hashJarClasses(absolute);
+        } catch (error) {
+          // An unreadable archive layout must never turn into a silent cache hit.
+          identity = hashFile(absolute);
+        }
+      } else {
+        identity = hashFile(absolute);
+      }
+      result = { path: absolute, resolved, kind: "file", ...identity };
     } else {
       throw new Error(`Unsupported input type: ${absolute}`);
     }
@@ -273,4 +333,4 @@ function withVerifiedCache({ manifest, label, inputs, outputs, run, validate = (
 }
 
 module.exports = { withVerifiedCache, withOperationLock, toolchainInputs, environmentIdentity, cacheMode,
-  snapshotPaths, fingerprint, hashFile };
+  snapshotPaths, fingerprint, hashFile, hashJarClasses };
