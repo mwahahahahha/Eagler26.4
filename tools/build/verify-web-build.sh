@@ -53,8 +53,10 @@ require_wasm() {
 
 printf 'WebAssembly images\n'
 # The release client is capped at 130 MB by build-single-html.js; mesh and
-# server images are smaller than that by a wide margin.
-require_wasm "$client" "client classes.wasm" 130000000
+# server images are smaller than that by a wide margin. TEMPORARY: the boot
+# crash diagnosis build keeps the ~41 MB wasm name section, so the cap is
+# raised until the crash is fixed and the release link is restored.
+require_wasm "$client" "client classes.wasm" 200000000
 require_wasm "$mesh" "mesh worker" 0
 require_wasm "$server" "integrated server worker" 0
 
