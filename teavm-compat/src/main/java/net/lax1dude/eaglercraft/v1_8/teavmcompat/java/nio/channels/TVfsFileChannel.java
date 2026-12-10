@@ -1,4 +1,4 @@
-package net.lax1dude.eaglercraft.v1_8.teavmcompat.support;
+package net.lax1dude.eaglercraft.v1_8.teavmcompat.java.nio.channels;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -9,7 +9,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.OpenOption;
 import java.nio.file.StandardOpenOption;
 
-import net.lax1dude.eaglercraft.v1_8.teavmcompat.java.nio.channels.TFileChannel;
 import org.teavm.runtime.fs.VirtualFile;
 import org.teavm.runtime.fs.VirtualFileAccessor;
 import org.teavm.runtime.fs.VirtualFileSystemProvider;
@@ -20,11 +19,12 @@ import org.teavm.runtime.fs.VirtualFileSystemProvider;
  * from FileChannel.open, which stopped 26.4 while it opened the server-pack
  * download log (JsonEventLog uses a FileChannel: position/size/write/read).
  *
- * <p>Lives in the support package so the teavm.properties package mapping does
- * not rename it. Extends the compat TFileChannel at compile time; at link time
- * TFileChannel is the mapped java.nio.channels.FileChannel.</p>
+ * <p>Lives in the mapped compat package so TeaVM renames this class and every
+ * reference inside it (TFileChannel becomes java.nio.channels.FileChannel),
+ * exactly like TFileChannel itself. The runtime name is
+ * java.nio.channels.VfsFileChannel.</p>
  */
-public final class VfsFileChannel extends TFileChannel {
+public final class TVfsFileChannel extends TFileChannel {
 
 	private static final int TRANSFER_SIZE = 8192;
 
@@ -35,7 +35,7 @@ public final class VfsFileChannel extends TFileChannel {
 	private final boolean deleteOnClose;
 	private boolean open = true;
 
-	private VfsFileChannel(final VirtualFile file, final VirtualFileAccessor accessor, final boolean readable,
+	private TVfsFileChannel(final VirtualFile file, final VirtualFileAccessor accessor, final boolean readable,
 			final boolean writable, final boolean deleteOnClose) {
 		this.file = file;
 		this.accessor = accessor;
@@ -112,7 +112,7 @@ public final class VfsFileChannel extends TFileChannel {
 			accessor.resize(0);
 			accessor.seek(0);
 		}
-		return new VfsFileChannel(file, accessor, read, write, deleteOnClose);
+		return new TVfsFileChannel(file, accessor, read, write, deleteOnClose);
 	}
 
 	private void ensureOpen() throws IOException {
