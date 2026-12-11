@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
@@ -25,6 +26,9 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import net.lax1dude.eaglercraft.v1_8.EagRuntime;
+import net.lax1dude.eaglercraft.v1_8.internal.FileChooserResult;
+import net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -80,6 +84,7 @@ public class PackSelectionScreen extends Screen {
    private final Path packDir;
    private @Nullable Button doneButton;
    private final Map<String, PackSelectionScreen.PackIcon> packIcons = new HashMap<>();
+   private boolean waitingForPackZip;
 
    public PackSelectionScreen(final PackRepository repository, final Consumer<PackRepository> output, final Path packDir, final Component title) {
       super(title);
@@ -126,7 +131,21 @@ public class PackSelectionScreen extends Screen {
       this.selectedPackList = this.layout.addToContents(new TransferableSelectionList(this.minecraft, this, 200, this.height - 66, SELECTED_TITLE));
       LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
       footer.addChild(
-         Button.builder(OPEN_PACK_FOLDER_TITLE, button -> Blaze3D.openPath(this.packDir)).tooltip(Tooltip.create(DIRECTORY_BUTTON_TOOLTIP)).build()
+         Button.builder(
+               OPEN_PACK_FOLDER_TITLE,
+               button -> {
+                  if (EaglerHosted.isBrowserRuntime()) {
+                     // The browser has no file manager window to open, so the same
+                     // button opens the file picker and imports the chosen ZIP pack.
+                     this.waitingForPackZip = true;
+                     EagRuntime.displayFileChooser("application/zip", "zip");
+                  } else {
+                     Blaze3D.openPath(this.packDir);
+                  }
+               }
+            )
+            .tooltip(Tooltip.create(DIRECTORY_BUTTON_TOOLTIP))
+            .build()
       );
       this.doneButton = footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> this.onClose()).build());
       this.layout.visitWidgets(x$0 -> this.addRenderableWidget(x$0));
@@ -184,6 +203,11 @@ public class PackSelectionScreen extends Screen {
 
    @Override
    public void tick() {
+      if (this.waitingForPackZip && EagRuntime.fileChooserHasResult()) {
+         this.waitingForPackZip = false;
+         this.importPackZip(EagRuntime.getFileChooserResult());
+      }
+
       if (this.watcher != null) {
          try {
             if (this.watcher.pollForChanges()) {
@@ -216,6 +240,66 @@ public class PackSelectionScreen extends Screen {
       if (this.doneButton != null) {
          this.doneButton.active = !this.selectedPackList.children().isEmpty();
       }
+   }
+
+   /**
+    * Eagler: copy a browser-chosen resource pack ZIP into the pack folder. The
+    * folder source already discovers .zip packs, so the reload below makes the
+    * pack selectable and usable without a native file manager.
+    */
+   private void importPackZip(final @Nullable FileChooserResult result) {
+      if (result == null || result.fileName == null) {
+         return;
+      }
+      if (!result.fileName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+         SystemToast.add(
+            this.minecraft.gui.toastManager(),
+            SystemToast.SystemToastId.PACK_COPY_FAILURE,
+            Component.translatable("pack.copyFailure"),
+            Component.literal(result.fileName)
+         );
+         return;
+      }
+
+      try {
+         Files.createDirectories(this.packDir);
+         String baseName = PackSelectionScreen.sanitizePackFileName(result.fileName);
+         Path target = this.packDir.resolve(baseName);
+         int suffix = 2;
+         while (Files.exists(target)) {
+            int dot = baseName.lastIndexOf('.');
+            String candidate = dot > 0
+               ? baseName.substring(0, dot) + "-" + suffix + baseName.substring(dot)
+               : baseName + "-" + suffix;
+            target = this.packDir.resolve(candidate);
+            suffix++;
+         }
+         Files.write(target, result.fileData, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+         this.reload();
+      } catch (Exception e) {
+         LOGGER.warn("Failed to import resource pack ZIP {}", result.fileName, e);
+         SystemToast.add(
+            this.minecraft.gui.toastManager(),
+            SystemToast.SystemToastId.PACK_COPY_FAILURE,
+            Component.translatable("pack.copyFailure"),
+            Component.literal(result.fileName)
+         );
+      }
+   }
+
+   private static String sanitizePackFileName(final String fileName) {
+      String name = fileName.replace('\\', '/');
+      int slash = name.lastIndexOf('/');
+      if (slash >= 0) {
+         name = name.substring(slash + 1);
+      }
+      StringBuilder out = new StringBuilder(name.length());
+      for (int i = 0; i < name.length(); i++) {
+         char c = name.charAt(i);
+         out.append((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' ? c : '_');
+      }
+      String sanitized = out.toString();
+      return sanitized.isEmpty() ? "pack.zip" : sanitized;
    }
 
    private void reload() {

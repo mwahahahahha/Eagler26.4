@@ -226,6 +226,21 @@ public class ServerData {
       this.connectionMode = connectionMode;
    }
 
+   /**
+    * Pick the transport for an address the player typed. A wss:// or ws:// URI
+    * without a relay target is a direct EaglerX endpoint, the same rule the
+    * 26.2 server editor used. Wisp URIs keep the Wisp transport.
+    */
+   public static ServerData.ConnectionMode detectConnectionMode(final String address, final ServerData.ConnectionMode fallback) {
+      if (AddressResolver.isWispURI(address)) {
+         return ServerData.ConnectionMode.WISP;
+      }
+      if (fallback != ServerData.ConnectionMode.DIRECT_TCP && AddressResolver.looksLikeEaglerXAddress(address)) {
+         return ServerData.ConnectionMode.EAGLERX;
+      }
+      return fallback;
+   }
+
    private ServerData.ConnectionMode getConnectionModeForSavedAddress() {
       return AddressResolver.isWispURI(this.ip) ? ServerData.ConnectionMode.WISP : this.connectionMode;
    }

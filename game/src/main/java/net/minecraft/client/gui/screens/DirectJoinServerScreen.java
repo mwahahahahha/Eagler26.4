@@ -68,7 +68,9 @@ public class DirectJoinServerScreen extends Screen {
    }
 
    private void onSelect() {
-      this.serverData.ip = this.ipEdit.getValue();
+      String value = this.ipEdit.getValue();
+      this.serverData.ip = value;
+      this.serverData.setConnectionMode(ServerData.detectConnectionMode(value, this.serverData.connectionMode()));
       this.callback.accept(true);
    }
 
@@ -84,7 +86,11 @@ public class DirectJoinServerScreen extends Screen {
    }
 
    private void updateSelectButtonStatus() {
-      this.selectButton.active = ServerAddress.isValidAddress(this.ipEdit.getValue());
+      String value = this.ipEdit.getValue();
+      // Eagler: a browser server address may be a wss:// or ws:// URI, which the
+      // vanilla HostAndPort parser rejects. Accept any single-token target too.
+      this.selectButton.active = ServerAddress.isValidAddress(value)
+         || net.lax1dude.eaglercraft.v1_8.socket.AddressResolver.isValidTargetSyntax(value);
    }
 
    @Override
