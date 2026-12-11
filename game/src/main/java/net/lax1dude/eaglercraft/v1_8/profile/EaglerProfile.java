@@ -145,6 +145,7 @@ public class EaglerProfile {
 	}
 
 	public static String getName() {
+		readIfNeeded();
 		return username;
 	}
 

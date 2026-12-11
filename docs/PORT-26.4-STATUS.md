@@ -277,3 +277,28 @@ prints `Launched Version: 26.4-eagler`. The first frame then dies with
 `initHooksHosted`, so its `win` field is null. `update` now calls
 `initHooksHosted` once when the fields are missing, and the method returns
 early when it is already attached.
+
+### Singleplayer launch, resource packs and the single HTML
+
+The 26.4 port had replaced `Minecraft.doWorldLoad` with the vanilla body. That
+body spins the integrated server on a Java thread and connects over the
+in-memory Netty channel. In the browser the server-join step never completes,
+so the world stuck at "Loading terrain". The method is now the 26.2 Eagler
+version again (commit `f73bff91f`): it shows the busy screen, starts the server
+through `SingleplayerServerController26`, waits for `isWorldReady()`, and uses
+the client bridge connection. `singleThreadMode` now wins over the Wasm-GC
+worker default, so a page can run the server on its own thread.
+
+Resource pack ZIPs unpack with `Files.newOutputStream`. `Files.write` did not
+reach the IndexedDB store, so the folder held only its marker and the pack
+scanner reported "Found non-pack entry".
+
+Servers: an Eaglercraft 1.8 or 1.12 server cannot accept a Minecraft 26.4
+client. The login now says which version the server runs, and a custom reject
+with no text explains the usual cause.
+
+`make-single-html.py` writes one HTML file. It gzips every game file, embeds
+the base64 data, and inflates it with `DecompressionStream` before boot. A
+fetch and XHR hook answer file requests from memory, so the page runs from
+`file://`. The file has no server-worker image and runs the integrated server
+on the page thread.
