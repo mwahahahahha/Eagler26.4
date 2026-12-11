@@ -45,10 +45,14 @@ def main():
         return 1
     web = sys.argv[1]
     out = sys.argv[2]
-    os.makedirs(out, exist_ok=True)
+    # The Sites manifest serves the contents of "assets", so every game file
+    # must sit inside it. Files left at the bundle root are never uploaded.
+    site = os.path.join(out, "assets")
+    os.makedirs(site, exist_ok=True)
 
     html = open(os.path.join(web, "index.html"), encoding="utf-8").read()
     html = html.replace("Eaglercraft 26.4", "Educated")
+    html = html.replace("Loading Educated…", "Loading 26.4…")
     # Run the integrated server in its Web Worker: the shared-heap fallback needs
     # Netty local channels that the wasm build does not have.
     html = html.replace("singleThreadMode: true", "singleThreadMode: false")
@@ -62,15 +66,15 @@ def main():
     build_id = match.group(1)
 
     for name in KEEP:
-        shutil.copy2(os.path.join(web, name), os.path.join(out, name))
+        shutil.copy2(os.path.join(web, name), os.path.join(site, name))
 
     lang_src = os.path.join(web, "lang")
     if os.path.isdir(lang_src):
-        shutil.copytree(lang_src, os.path.join(out, "lang"), dirs_exist_ok=True)
+        shutil.copytree(lang_src, os.path.join(site, "lang"), dirs_exist_ok=True)
 
-    chunks = split_wasm(os.path.join(web, "classes.wasm"), out, build_id)
+    chunks = split_wasm(os.path.join(web, "classes.wasm"), site, build_id)
     server_wasm = os.path.join(web, "server-worker.wasm")
-    server_chunks = split_wasm(server_wasm, out, build_id, "server-worker.wasm") if os.path.isfile(server_wasm) else []
+    server_chunks = split_wasm(server_wasm, site, build_id, "server-worker.wasm") if os.path.isfile(server_wasm) else []
 
     # One asset must stay below the host's 25 MiB limit, so both wasm images are
     # split. The page joins each image and compiles it once.
@@ -152,7 +156,7 @@ def main():
         print("leftover classes.wasm reference")
         return 1
 
-    open(os.path.join(out, "index.html"), "w", encoding="utf-8").write(html)
+    open(os.path.join(site, "index.html"), "w", encoding="utf-8").write(html)
     print("wrote", out, "chunks:", len(chunks), "total bytes:", os.path.getsize(os.path.join(out, "classes.wasm.0")) * (len(chunks) - 1) + os.path.getsize(os.path.join(out, "classes.wasm.%d" % (len(chunks) - 1))))
     return 0
 

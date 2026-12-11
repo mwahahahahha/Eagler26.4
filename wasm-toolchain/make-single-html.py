@@ -14,6 +14,7 @@ Usage: make-single-html.py <build/web dir> <out.html>
 """
 import base64
 import gzip
+import json
 import os
 import re
 import sys
@@ -22,6 +23,7 @@ TEXT_FILES = ("classes.wasm-runtime.js", "worker-bootstrap.js")
 KEEP = [
     "classes.wasm",
     "mesh-worker.wasm",
+    "server-worker.wasm",
     "assets.epk",
     "classes.wasm-runtime.js",
     "worker-bootstrap.js",
@@ -124,6 +126,10 @@ START = r"""
 		var runtime = new TextDecoder().decode(window.__eaglerFiles["classes.wasm-runtime.js"]);
 		var runtimeURL = URL.createObjectURL(new Blob([runtime], { type: "text/javascript" }));
 		window.__eaglerLocalRuntimeURL = runtimeURL;
+		var bootText = new TextDecoder().decode(window.__eaglerFiles["worker-bootstrap.js"]);
+		var epkURL = URL.createObjectURL(new Blob([window.__eaglerFiles["assets.epk"]], { type: "application/octet-stream" }));
+		var prelude = "var __epkURL=" + JSON.stringify(epkURL) + ";\n" + __WORKER_EPK_HOOK_JSON__;
+		window.__eaglerLocalBootstrapURL = URL.createObjectURL(new Blob([prelude + bootText], { type: "text/javascript" }));
 		await new Promise(function (resolve, reject) {
 			var s = document.createElement("script");
 			s.src = runtimeURL;
@@ -144,6 +150,39 @@ START = r"""
 """
 
 
+WORKER_EPK_HOOK = r"""
+(function () {
+	var rf = self.fetch ? self.fetch.bind(self) : null;
+	var p = rf(__epkURL).then(function (r) { return r.arrayBuffer(); });
+	self.fetch = function (input, init) {
+		var u = (input && input.url) ? input.url : String(input);
+		if (/assets\.epk(\?|$)/.test(u)) {
+			return p.then(function (b) { return new Response(b, { status: 200, headers: { "Content-Type": "application/octet-stream" } }); });
+		}
+		return rf ? rf(input, init) : Promise.reject(new Error("no network"));
+	};
+	var XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
+	XMLHttpRequest.prototype.open = function (m, u) { this.__u = u; return XO.apply(this, arguments); };
+	XMLHttpRequest.prototype.send = function () {
+		var x = this, u = String(x.__u || "");
+		if (/assets\.epk(\?|$)/.test(u)) {
+			p.then(function (b) {
+				try {
+					Object.defineProperty(x, "readyState", { value: 4, configurable: true });
+					Object.defineProperty(x, "status", { value: 200, configurable: true });
+					Object.defineProperty(x, "response", { value: b, configurable: true });
+				} catch (e) {}
+				if (x.onreadystatechange) x.onreadystatechange();
+				if (x.onload) x.onload();
+			});
+			return;
+		}
+		return XS.apply(this, arguments);
+	};
+})();
+"""
+
+
 def main():
     if len(sys.argv) != 3:
         print(__doc__)
@@ -153,6 +192,7 @@ def main():
 
     html = open(os.path.join(web, "index.html"), encoding="utf-8").read()
     html = html.replace("Eaglercraft 26.4", "Educated")
+    html = html.replace("Loading Educated…", "Loading 26.4…")
     match = re.search(r"classes\.wasm\?v=([0-9a-f]+)", html)
     if not match:
         print("no build id in index.html")
@@ -163,10 +203,10 @@ def main():
     html = re.sub(r'\s*<link rel="modulepreload"[^>]*/>', "", html)
     html = re.sub(r"\s*<script type=\"text/javascript\" src=\"classes\.wasm-runtime\.js[^\"]*\"></script>", "", html)
 
-    # The server worker image is not in this file. Keep the server on this thread.
-    html = re.sub(r"serverWorker:\s*window\.location\.search\.indexOf\(\"singlethread\"\)\s*<\s*0",
-                  "serverWorker: false", html)
-    html = re.sub(r"singleThreadMode:\s*false", "singleThreadMode: true", html)
+    # The worker image is embedded in this file, so the server runs in a worker
+    # and the page stays responsive while the world loads.
+    html = re.sub(r"serverWorker:\s*[^,\n]+", "serverWorker: true", html, count=1)
+    html = re.sub(r"singleThreadMode:\s*true", "singleThreadMode: false", html, count=1)
 
     # Inline the shared worker bootstrap where its script tag was.
     bootstrap = open(os.path.join(web, "worker-bootstrap.js"), encoding="utf-8").read()
@@ -189,6 +229,8 @@ def main():
     )
     body = body.replace('new URL("classes.wasm-runtime.js", location.href).href',
                         "window.__eaglerLocalRuntimeURL")
+    body = body.replace('new URL("worker-bootstrap.js", location.href).href',
+                        "window.__eaglerLocalBootstrapURL")
     body = body.replace("</script", "<\\/script")
 
     files = list(KEEP)
@@ -222,7 +264,8 @@ def main():
     body = body.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     body_json = ('"' + body.replace("\\", "\\\\").replace('"', '\\"')
                 .replace("\r", "\\r").replace("\n", "\\n") + '"')
-    html = html.replace("</body>", START.replace("__BODY__", body_json) + "\n</body>", 1)
+    start_js = START.replace("__WORKER_EPK_HOOK_JSON__", json.dumps(WORKER_EPK_HOOK))
+    html = html.replace("</body>", start_js.replace("__BODY__", body_json) + "\n</body>", 1)
 
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
