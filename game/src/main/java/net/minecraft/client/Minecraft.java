@@ -1189,6 +1189,15 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       }
 
       this.playerSocialManager.getPresenceHandler().tick();
+      // The integrated-server worker only advances when the client pumps it. The
+      // doWorldLoad wait loop does that until the server is ready; without a pump
+      // here the login handshake and every later server tick never run, and the
+      // terrain screen stays up over the title panorama forever.
+      if (net.lax1dude.eaglercraft.v1_8.sp.internal.ClientPlatformSingleplayer.isServerWorkerMode()
+            && net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldReady()
+            && !net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()) {
+         net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
+      }
       int ticksToDo = advanceGameTime ? this.deltaTracker.advanceGameTime(Util.getMillis()) : 0;
       ProfilerFiller profiler = Profiler.get();
       if (advanceGameTime) {

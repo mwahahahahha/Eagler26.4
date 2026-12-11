@@ -273,12 +273,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          configMessage = configMessage.andThen(ctx -> ctx.pipeline().addAfter("decoder", "bundler", newBundler));
       }
 
-      syncAfterConfigurationChange(this.channel.writeAndFlush(configMessage));
+      this.channel.writeAndFlush(configMessage);
    }
 
    /**
     * Waits for a queued pipeline swap to finish. 26.2 did this and the port lost
     * it, so a packet sent right after a protocol change used the old encoder.
+    * Only the Eagler WebSocket path uses it: that channel runs on its own thread,
+    * so the wait cannot deadlock. The worker bridge is pumped by the client, so a
+    * blocking wait there would freeze the client.
     */
    private static void syncAfterConfigurationChange(final ChannelFuture future) {
       try {
@@ -308,7 +311,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          case LOGIN -> Connection.ClientboundDisconnectPacketType.LOGIN;
          case PLAY, CONFIGURATION -> Connection.ClientboundDisconnectPacketType.STRICT;
       };
-      syncAfterConfigurationChange(this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType)));
+      this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType));
    }
 
    /**
