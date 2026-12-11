@@ -59,12 +59,16 @@ public final class EaglerXHandshake {
 		if (handshakeVersion < 3 || handshakeVersion > 5) {
 			throw new IllegalStateException("Server selected unsupported Eagler handshake v" + handshakeVersion);
 		}
-		if (gameProtocol != SharedConstants.getCurrentVersion().protocolVersion()) {
-			throw new IllegalStateException(
-				"Server selected Minecraft protocol " + gameProtocol + ", client requires "
-					+ SharedConstants.getCurrentVersion().protocolVersion()
-			);
-		}
+		         if (gameProtocol != SharedConstants.getCurrentVersion().protocolVersion()) {
+            String serverGame = gameProtocol == 47 ? "Minecraft 1.8.8"
+                  : gameProtocol == 340 ? "Minecraft 1.12.2" : "an older Minecraft version";
+            throw new IllegalStateException(
+               "This server runs " + serverGame + " (protocol " + gameProtocol
+                  + "); this client is Minecraft 26.4 (protocol "
+                  + SharedConstants.getCurrentVersion().protocolVersion()
+                  + "). A server must run Minecraft 26.4 to accept this client."
+            );
+         }
 		version.ascii(version.u8()); // plugin brand
 		version.ascii(version.u8()); // plugin version
 		int authType = version.u8();
@@ -249,11 +253,17 @@ public final class EaglerXHandshake {
 		return message.toString();
 	}
 
-	private static String readServerError(Reader reader, boolean v3) {
-		int code = reader.u8();
-		int length = v3 ? reader.u16() : reader.u8();
-		return "Eagler server rejected login (" + code + "): " + reader.utf8(length);
-	}
+	   private static String readServerError(Reader reader, boolean v3) {
+      int code = reader.u8();
+      int length = v3 ? reader.u16() : reader.u8();
+      String message = reader.utf8(length);
+      if (message == null || message.isBlank()) {
+         message = code == 8
+            ? "The server closed the login with no reason. Most servers on this list run Eaglercraft 1.8 or 1.12, and they cannot host a Minecraft 26.4 client."
+            : "The server closed the login with no reason.";
+      }
+      return "Eagler server rejected login (" + code + "): " + message;
+   }
 
 	private static String sanitizeASCII(String value, int maxLength, String fallback) {
 		StringBuilder result = new StringBuilder(maxLength);

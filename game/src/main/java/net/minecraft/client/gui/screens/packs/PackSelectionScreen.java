@@ -281,7 +281,10 @@ public class PackSelectionScreen extends Screen {
          Files.createDirectories(destination);
 
          // Eagler: the browser disk cannot open a ZIP as a pack directly, so
-         // unpack it into a normal folder pack, like 26.2 did.
+         // unpack it into a normal folder pack, like 26.2 did. Files.write() does
+         // not reach the IndexedDB store in the browser, but newOutputStream()
+         // does (NbtIo saves worlds this way), so stream every entry to disk.
+         int written = 0;
          try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
@@ -303,8 +306,18 @@ public class PackSelectionScreen extends Screen {
                if (parent != null) {
                   Files.createDirectories(parent);
                }
-               Files.write(target, PackSelectionScreen.readZipEntry(zip), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+               try (java.io.OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE,
+                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                  out.write(PackSelectionScreen.readZipEntry(zip));
+               }
+               ++written;
             }
+         }
+         LOGGER.info("Imported resource pack ZIP {} ({} files) to {}", result.fileName, written, destination);
+         if (written == 0 || !Files.isRegularFile(destination.resolve("pack.mcmeta"))) {
+            LOGGER.warn("Imported pack is missing pack.mcmeta after unpack: {}", destination);
+            this.packImportFailed(result.fileName);
+            return;
          }
          this.reload();
       } catch (Exception e) {

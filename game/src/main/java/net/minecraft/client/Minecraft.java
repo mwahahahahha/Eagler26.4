@@ -2052,18 +2052,73 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    ) {
       this.disconnectWithProgressScreen();
       Instant worldLoadStart = Instant.now();
-      LevelLoadTracker loadTracker = new LevelLoadTracker(newWorld ? 500L : 0L);
+      final boolean eaglerHosted = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive();
+      long levelReadyCloseDelay = newWorld ? 500L : 0L;
+      if (eaglerHosted) {
+         // The browser renderer installs nearby chunk meshes over several animation
+         // frames. Keep the terrain screen up long enough to avoid a hollow world.
+         levelReadyCloseDelay = Math.max(levelReadyCloseDelay, 2500L);
+      }
+      LevelLoadTracker loadTracker = new LevelLoadTracker(levelReadyCloseDelay);
       LevelLoadingScreen screen = new LevelLoadingScreen(loadTracker, LevelLoadingScreen.Reason.OTHER);
-      this.gui.setScreen(screen);
+      net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerIntegratedServerBusyScreen eaglerBusyScreen = null;
+      if (eaglerHosted) {
+         eaglerBusyScreen = new net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerIntegratedServerBusyScreen();
+         this.gui.setScreen(eaglerBusyScreen);
+      } else {
+         this.gui.setScreen(screen);
+      }
       int chunkStatusViewRadius = Math.max(5, 3) + ChunkLevel.RADIUS_AROUND_FULL_CHUNK + 1;
 
       try {
-         levelSourceAccess.saveDataTag(worldStem.worldDataAndGenSettings().data());
-         LevelLoadListener loadListener = LevelLoadListener.compose(loadTracker, LoggingLevelLoadListener.forSingleplayer());
-         this.singleplayerServer = MinecraftServer.spin(
-            thread -> new IntegratedServer(thread, this, levelSourceAccess, packRepository, worldStem, gameRules, this.services, loadListener)
-         );
-         loadTracker.setServerChunkStatusView(this.singleplayerServer.createChunkLoadStatusView(chunkStatusViewRadius));
+         LevelLoadListener loadListenerBase = LevelLoadListener.compose(loadTracker, LoggingLevelLoadListener.forSingleplayer());
+         final LevelLoadListener loadListener = eaglerHosted
+            ? LevelLoadListener.compose(loadListenerBase, net.lax1dude.eaglercraft.v1_8.sp.server.EaglerProgressListener.INSTANCE)
+            : loadListenerBase;
+         if (eaglerHosted) {
+            // Eagler: the integrated server runs in a Web Worker or on the shared
+            // single-thread pump. The vanilla in-memory Netty channel is not wired
+            // in the browser, so the controller starts the server and bridges it.
+            boolean workerMode = net.lax1dude.eaglercraft.v1_8.sp.internal.ClientPlatformSingleplayer.isServerWorkerModeRequested();
+            if (workerMode) {
+               // The worker rebuilds the world from the shared VFS, so persist the
+               // newly created level before the launch message reaches it.
+               levelSourceAccess.saveDataTag(worldStem.worldDataAndGenSettings().data());
+               try {
+                  net.minecraft.world.level.storage.LevelStorageSource.writeWorldGenSettings(
+                     worldStem.registries().compositeAccess(), levelSourceAccess.getLevelDirectory().path(),
+                     worldStem.worldDataAndGenSettings().genSettings());
+               } catch (Throwable t) {
+                  LOGGER.warn("serverWorker: failed to persist world_gen_settings.dat for the worker", t);
+               }
+            }
+            if (workerMode && net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isBrowserRuntime()) {
+               net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26
+                  .launchLocalServerWorker(levelSourceAccess.getLevelId());
+            } else {
+               net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.launchLocalServer(() -> {
+                  levelSourceAccess.saveDataTag(worldStem.worldDataAndGenSettings().data());
+                  return MinecraftServer.spin(
+                     thread -> new IntegratedServer(thread, this, levelSourceAccess, packRepository, worldStem, gameRules, this.services, loadListener)
+                  );
+               }, levelSourceAccess.getLevelId());
+            }
+            if (workerMode) {
+               // The worker owns all world I/O now; release this session lock so the
+               // same world can be opened again after a save and quit.
+               try {
+                  levelSourceAccess.close();
+               } catch (Throwable t) {
+                  LOGGER.warn("serverWorker: failed to release the client-side world lock", t);
+               }
+            }
+         } else {
+            levelSourceAccess.saveDataTag(worldStem.worldDataAndGenSettings().data());
+            this.singleplayerServer = MinecraftServer.spin(
+               thread -> new IntegratedServer(thread, this, levelSourceAccess, packRepository, worldStem, gameRules, this.services, loadListener)
+            );
+            loadTracker.setServerChunkStatusView(this.singleplayerServer.createChunkLoadStatusView(chunkStatusViewRadius));
+         }
          this.isLocalServer = true;
          this.updateReportEnvironment(ReportEnvironment.local());
          this.quickPlayLog
@@ -2080,28 +2135,88 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       profiler.push("waitForServer");
       long tickLengthNs = TimeUnit.SECONDS.toNanos(1L) / 60L;
 
-      while (!this.singleplayerServer.isReady() || this.gui.overlay() != null) {
-         long finishTime = Util.getNanos() + tickLengthNs;
-         RenderSystem.pumpEvents(this.sdlEventHandler);
-         screen.tick();
-         if (this.gui.overlay() != null) {
-            this.gui.overlay().tick();
+      if (eaglerHosted) {
+         while (!net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldReady()
+               || this.gui.overlay() != null) {
+            net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
+            RenderSystem.pumpEvents(this.sdlEventHandler);
+            String eaglerLoadCrash = net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getAndClearCrashReport();
+            if (eaglerLoadCrash != null) {
+               this.gui.setScreen(new net.lax1dude.eaglercraft.v1_8.sp.gui.EaglerServerCrashedScreen(eaglerLoadCrash));
+               return;
+            }
+            if (net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getState()
+                  == net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.STATE_FAILED) {
+               throw new IllegalStateException("Eagler integrated server worker reported a launch failure (see log)");
+            }
+            if (net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()) {
+               return;
+            }
+            if (this.singleplayerServer == null) {
+               this.singleplayerServer = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerWorkerHandoff.getCurrentServer();
+               if (this.singleplayerServer != null) {
+                  loadTracker.setServerChunkStatusView(this.singleplayerServer.createChunkLoadStatusView(chunkStatusViewRadius));
+                  this.gui.setScreen(screen);
+                  eaglerBusyScreen = null;
+               }
+            }
+            long finishTime = Util.getNanos() + tickLengthNs;
+            if (eaglerBusyScreen != null) {
+               eaglerBusyScreen.tick();
+            } else {
+               screen.tick();
+            }
+            if (this.gui.overlay() != null) {
+               this.gui.overlay().tick();
+            }
+
+            this.renderFrame(false);
+            this.runAllTasks();
+            this.managedBlock(() -> Util.getNanos() > finishTime);
          }
 
-         this.renderFrame(false);
-         this.runAllTasks();
-         this.managedBlock(() -> Util.getNanos() > finishTime);
+         // In worker mode the client realm has no IntegratedServer object, so put
+         // the terrain screen in place before login starts.
+         this.gui.setScreen(screen);
+      } else {
+         while (!this.singleplayerServer.isReady() || this.gui.overlay() != null) {
+            long finishTime = Util.getNanos() + tickLengthNs;
+            RenderSystem.pumpEvents(this.sdlEventHandler);
+            screen.tick();
+            if (this.gui.overlay() != null) {
+               this.gui.overlay().tick();
+            }
+
+            this.renderFrame(false);
+            this.runAllTasks();
+            this.managedBlock(() -> Util.getNanos() > finishTime);
+         }
       }
 
       profiler.pop();
       Duration worldLoadDuration = Duration.between(worldLoadStart, Instant.now());
-      SocketAddress socketAddress = this.singleplayerServer.getConnection().startMemoryChannel();
-      Connection connection = Connection.connectToLocalServer(socketAddress);
+      final Connection connection;
+      final SocketAddress socketAddress;
+      if (net.lax1dude.eaglercraft.v1_8.sp.internal.ClientPlatformSingleplayer.isServerWorkerMode()) {
+         connection = net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getOrCreateClientBridgeConnection();
+         socketAddress = new java.net.InetSocketAddress("127.0.0.1", 0);
+      } else {
+         socketAddress = eaglerHosted
+            ? net.lax1dude.eaglercraft.v1_8.sp.server.EaglerWorkerHandoff.getLocalSocketAddress()
+            : this.singleplayerServer.getConnection().startMemoryChannel();
+         connection = Connection.connectToLocalServer(socketAddress);
+      }
       connection.initiateServerboundPlayConnection(
          ServerConnectionDetails.local(socketAddress),
          new ClientHandshakePacketListenerImpl(connection, this, null, null, newWorld, worldLoadDuration, var0 -> {}, loadTracker, null)
       );
-      connection.send(new ServerboundHelloPacket(this.getUser().getName(), this.getUser().getProfileId()));
+      if (eaglerHosted) {
+         net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();
+         String eaglerName = net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.getName();
+         connection.send(new ServerboundHelloPacket(eaglerName, net.minecraft.core.UUIDUtil.createOfflinePlayerUUID(eaglerName)));
+      } else {
+         connection.send(new ServerboundHelloPacket(this.getUser().getName(), this.getUser().getProfileId()));
+      }
       this.pendingConnection = connection;
    }
 
