@@ -34,7 +34,7 @@ concurrency:
 env:
   # The release Wasm link runs in its own JVM. On a 16 GiB runner 10 GiB leaves
   # room for the Gradle daemon, Node and the OS; the linker rejects < 8 GiB.
-  EAGLER_LINK_HEAP_MIB: "10240"
+  EAGLER_LINK_HEAP_MIB: "12288"
   EAGLER_SERVER_LINK_HEAP_MIB: "10240"
   # NODE_OPTIONS is deliberately not global: the standalone link cache treats it
   # as an untracked runtime option and then never stores or reuses a receipt.
