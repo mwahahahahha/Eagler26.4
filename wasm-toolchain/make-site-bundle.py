@@ -23,7 +23,7 @@ KEEP = [
 ]
 
 
-def split_wasm(src, out, build_id):
+def split_wasm(src, out, build_id, prefix="classes.wasm"):
     names = []
     with open(src, "rb") as f:
         index = 0
@@ -31,7 +31,7 @@ def split_wasm(src, out, build_id):
             data = f.read(CHUNK)
             if not data:
                 break
-            name = "classes.wasm.%d?v=%s" % (index, build_id)
+            name = "%s.%d?v=%s" % (prefix, index, build_id)
             with open(os.path.join(out, name.split("?")[0]), "wb") as part:
                 part.write(data)
             names.append(name)
@@ -49,6 +49,12 @@ def main():
 
     html = open(os.path.join(web, "index.html"), encoding="utf-8").read()
     html = html.replace("Eaglercraft 26.4", "Educated")
+    # Run the integrated server in its Web Worker: the shared-heap fallback needs
+    # Netty local channels that the wasm build does not have.
+    html = html.replace("singleThreadMode: true", "singleThreadMode: false")
+    html = html.replace("serverWorker: false", "serverWorker: true")
+    html = html.replace('serverWorker: window.location.search.indexOf("singlethread") < 0',
+                        "serverWorker: true")
     match = re.search(r'classes\.wasm\?v=([0-9a-f]+)', html)
     if not match:
         print("no build id in index.html")
@@ -63,12 +69,13 @@ def main():
         shutil.copytree(lang_src, os.path.join(out, "lang"), dirs_exist_ok=True)
 
     chunks = split_wasm(os.path.join(web, "classes.wasm"), out, build_id)
+    server_wasm = os.path.join(web, "server-worker.wasm")
+    server_chunks = split_wasm(server_wasm, out, build_id, "server-worker.wasm") if os.path.isfile(server_wasm) else []
 
-    # The page cannot preload a single client wasm any more, and the dedicated
-    # server image is not part of this bundle: the client reuses the full image.
+    # One asset must stay below the host's 25 MiB limit, so both wasm images are
+    # split. The page joins each image and compiles it once.
     html = re.sub(r'\s*<link rel="preload" href="classes\.wasm\?v=[0-9a-f]+"[^>]*/>', "", html)
     html = re.sub(r'\s*<link rel="preload" href="server-worker\.wasm\?v=[0-9a-f]+"[^>]*/>', "", html)
-    html = html.replace("serverModulePromise = true ?", "serverModulePromise = false ?")
 
     loader = (
         "<script>\n"
@@ -95,7 +102,32 @@ def main():
         "\t\t};\n"
         "\t</script>\n"
     ) % (chunks,)
+    loader += (
+        "<script>\n"
+        "\t\twindow.__eaglerServerWasmChunks = %r;\n"
+        "\t\twindow.__eaglerLoadServerWasm = function () {\n"
+        "\t\t\tif (window.__eaglerServerWasmURL) return Promise.resolve(window.__eaglerServerWasmURL);\n"
+        "\t\t\tif (window.__eaglerServerWasmURLPromise) return window.__eaglerServerWasmURLPromise;\n"
+        "\t\t\twindow.__eaglerServerWasmURLPromise = (async function () {\n"
+        "\t\t\t\tvar parts = [];\n"
+        "\t\t\t\tfor (var i = 0; i < window.__eaglerServerWasmChunks.length; ++i) {\n"
+        "\t\t\t\t\tvar name = window.__eaglerServerWasmChunks[i];\n"
+        "\t\t\t\t\tvar resp = await fetch(name, { cache: \"force-cache\" });\n"
+        "\t\t\t\t\tif (!resp.ok) throw new Error(\"part \" + name + \" failed: HTTP \" + resp.status);\n"
+        "\t\t\t\t\tparts.push(await resp.arrayBuffer());\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tvar blob = new Blob(parts, { type: \"application/wasm\" });\n"
+        "\t\t\t\twindow.__eaglerServerWasmURL = URL.createObjectURL(blob);\n"
+        "\t\t\t\treturn window.__eaglerServerWasmURL;\n"
+        "\t\t\t})();\n"
+        "\t\t\treturn window.__eaglerServerWasmURLPromise;\n"
+        "\t\t};\n"
+        "\t</script>\n"
+    ) % (server_chunks,)
     html = html.replace('\t<script type="module">', loader + '\t<script type="module">', 1)
+
+    html = html.replace('fetch("server-worker.wasm?v=%s")' % build_id,
+                        'fetch(await window.__eaglerLoadServerWasm())')
 
     old_compile = 'WebAssembly.compileStreaming(fetch("classes.wasm?v=%s"), { builtins: ["js-string"] })' % build_id
     new_compile = 'WebAssembly.compileStreaming(fetch(await window.__eaglerLoadClientWasm()), { builtins: ["js-string"] })'

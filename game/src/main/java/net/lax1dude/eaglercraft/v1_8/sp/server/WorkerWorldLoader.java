@@ -114,8 +114,11 @@ public class WorkerWorldLoader {
 
 		access.saveDataTag(worldStem.worldDataAndGenSettings().data());
 
+		// The worker has no network. The online discovery service retries its fetch on
+		// an executor that runs scheduled work inline, so the retry recurses until the
+		// wasm stack overflows and the world build dies. Use the offline service.
 		Services services = Services.create(
-				MinecraftServicesDiscoveryService.create(java.net.Proxy.NO_PROXY, net.minecraft.SharedConstants.getCurrentVersion().id()),
+				MinecraftServicesDiscoveryService.createOffline(java.net.Proxy.NO_PROXY, net.minecraft.SharedConstants.getCurrentVersion().id()),
 				new File("."));
 		LevelLoadListener loadListener = LevelLoadListener.compose(LoggingLevelLoadListener.forSingleplayer(),
 				EaglerProgressListener.INSTANCE);

@@ -305,7 +305,9 @@ public class PackSelectionScreen extends Screen {
             baseName = baseName.substring(0, baseName.length() - 4);
          }
          String folderName = baseName + "-" + Integer.toHexString(Arrays.hashCode(data));
-         Path destination = this.packDir.resolve(folderName);
+         // Normalize once: the browser pack dir is relative ("./resourcepacks"),
+         // and a normalized target never startsWith that prefix.
+         Path destination = this.packDir.resolve(folderName).toAbsolutePath().normalize();
          if (Files.exists(destination)) {
             this.deleteDirectory(destination);
          }
