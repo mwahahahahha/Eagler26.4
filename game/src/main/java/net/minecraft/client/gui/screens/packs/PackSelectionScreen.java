@@ -262,11 +262,42 @@ public class PackSelectionScreen extends Screen {
       }
 
       try {
-         String root = PackSelectionScreen.findZipPackRoot(data);
-         if (root == null) {
+         // TeaVM's ZipInputStream only yields entries on the first read of a
+         // buffer, so unpack in one pass and buffer the entries in memory.
+         List<String> entryNames = new ArrayList<>();
+         List<byte[]> entryDatas = new ArrayList<>();
+         long totalBytes = 0L;
+         int rootIndex = -1;
+         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+               if (entry.isDirectory()) {
+                  continue;
+               }
+               String name = entry.getName().replace('\\', '/');
+               if (name.isEmpty() || name.startsWith("/") || name.contains("..")) {
+                  continue;
+               }
+               byte[] bytes = PackSelectionScreen.readZipEntry(zip);
+               totalBytes += bytes.length;
+               if (totalBytes > 128L * 1024L * 1024L) {
+                  this.packImportFailed(result.fileName);
+                  return;
+               }
+               if (rootIndex < 0 && "pack.mcmeta".equals(name.substring(name.lastIndexOf('/') + 1))) {
+                  rootIndex = entryNames.size();
+               }
+               entryNames.add(name);
+               entryDatas.add(bytes);
+            }
+         }
+         if (entryNames.isEmpty() || rootIndex < 0) {
             this.packImportFailed(result.fileName);
             return;
          }
+         String rootName = entryNames.get(rootIndex);
+         String root = rootName.length() > "pack.mcmeta".length()
+               ? rootName.substring(0, rootName.length() - "pack.mcmeta".length()) : "";
 
          Files.createDirectories(this.packDir);
          String baseName = PackSelectionScreen.sanitizePackFileName(result.fileName);
@@ -285,33 +316,30 @@ public class PackSelectionScreen extends Screen {
          // not reach the IndexedDB store in the browser, but newOutputStream()
          // does (NbtIo saves worlds this way), so stream every entry to disk.
          int written = 0;
-         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-               String name = entry.getName().replace('\\', '/');
-               if (!root.isEmpty()) {
-                  if (!name.startsWith(root)) {
-                     continue;
-                  }
-                  name = name.substring(root.length());
-               }
-               if (entry.isDirectory() || name.isEmpty() || name.startsWith("/")) {
+         for (int i = 0, l = entryNames.size(); i < l; ++i) {
+            String name = entryNames.get(i);
+            if (!root.isEmpty()) {
+               if (!name.startsWith(root)) {
                   continue;
                }
-               Path target = destination.resolve(name).normalize();
-               if (!target.startsWith(destination) || name.contains("..")) {
-                  continue;
-               }
-               Path parent = target.getParent();
-               if (parent != null) {
-                  Files.createDirectories(parent);
-               }
-               try (java.io.OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE,
-                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-                  out.write(PackSelectionScreen.readZipEntry(zip));
-               }
-               ++written;
+               name = name.substring(root.length());
             }
+            if (name.isEmpty() || name.startsWith("/")) {
+               continue;
+            }
+            Path target = destination.resolve(name).normalize();
+            if (!target.startsWith(destination) || name.contains("..")) {
+               continue;
+            }
+            Path parent = target.getParent();
+            if (parent != null) {
+               Files.createDirectories(parent);
+            }
+            try (java.io.OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE,
+                  StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+               out.write(entryDatas.get(i));
+            }
+            ++written;
          }
          LOGGER.info("Imported resource pack ZIP {} ({} files) to {}", result.fileName, written, destination);
          if (written == 0 || !Files.isRegularFile(destination.resolve("pack.mcmeta"))) {
