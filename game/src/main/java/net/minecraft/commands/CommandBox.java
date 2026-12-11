@@ -40,19 +40,46 @@ public class CommandBox<C extends ParseContext> {
          Predicate<? extends PermissionSetSupplier> requirement = node.getRequirement();
          if (requirement instanceof PermissionProviderCheck<?> check) {
             return check.test(context);
+         } else if (isDefaultRequirement(requirement)) {
+            return true;
          } else {
-            throw new UnsupportedOperationException("Unsupported predicate: " + requirement + ", use PermissionProviderCheck instead");
+            return testRaw(requirement, context);
          }
       }
+   }
+
+   private static boolean isDefaultRequirement(final Predicate<?> predicate) {
+      return predicate == DEFAULT_ARGUMENT_PREDICATE
+         || predicate.getClass().getName().startsWith("com.mojang.brigadier.builder.ArgumentBuilder");
+   }
+
+   @SuppressWarnings({"unchecked", "rawtypes"})
+   private static boolean testRaw(final Predicate requirement, final PermissionSetSupplier context) {
+      try {
+         return requirement.test(context);
+      } catch (Throwable ignored) {
+         return false;
+      }
+   }
+
+   @SuppressWarnings({"unchecked", "rawtypes"})
+   private static <T extends PermissionSetSupplier> Predicate<T> wrapRaw(final Predicate original) {
+      return target -> {
+         try {
+            return original.test(target);
+         } catch (Throwable ignored) {
+            return false;
+         }
+      };
    }
 
    protected static <T extends PermissionSetSupplier> Predicate<T> convertNodePermissionCheck(final Predicate<? extends PermissionSetSupplier> original) {
       if (original instanceof PermissionProviderCheck<?> check) {
          return check.cast();
-      } else if (original == DEFAULT_ARGUMENT_PREDICATE) {
+      } else if (isDefaultRequirement(original)) {
          return PermissionProviderCheck.ALWAYS_PASS.cast();
       } else {
-         throw new UnsupportedOperationException("Unsupported predicate: " + original + ", use PermissionProviderCheck instead");
+         return wrapRaw(original);
       }
    }
 
