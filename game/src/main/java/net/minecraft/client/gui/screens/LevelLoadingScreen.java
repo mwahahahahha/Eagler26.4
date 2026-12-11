@@ -79,6 +79,10 @@ public class LevelLoadingScreen extends Screen {
    @Override
    public void tick() {
       super.tick();
+      // The worker bridge does not deliver LEVEL_CHUNKS_LOAD_START, so the tracker
+      // must be ticked here. Its WaitingForServer state then promotes when the
+      // player chunk is present instead of waiting for a packet that never comes.
+      this.loadTracker.tickClientLoad();
       this.smoothedProgress = this.smoothedProgress + (this.loadTracker.serverProgress() - this.smoothedProgress) * 0.2F;
       if (this.loadTracker.isLevelReady()) {
 		 net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.terrainReady();

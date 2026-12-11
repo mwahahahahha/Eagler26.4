@@ -1911,6 +1911,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          if (connection != null && !this.pause) {
             connection.send(ServerboundClientTickEndPacket.INSTANCE);
          }
+         // The connection listener owns the client side of the world load tracker.
+         // Without this tick it never advances past WaitingForServer and the
+         // "Loading terrain..." screen stays up after the world is visible. Run it
+         // only while the terrain screen is up so the normal level flow is unchanged.
+         if (connection != null && this.gui.screen() instanceof LevelLoadingScreen) {
+            connection.tick();
+         }
       } else if (this.pendingConnection != null) {
          profiler.popPush("pendingConnection");
          this.pendingConnection.tick();
