@@ -103,7 +103,7 @@ def main():
         Image.fromarray(pixels).save(os.path.join(out, "panorama_%d.png" % index), optimize=True)
         print("panorama_%d.png" % index, name, size)
 
-    Image.new("RGBA", (1, 1), (255, 255, 255, 255)).save(
+    Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(
         os.path.join(out, "panorama_overlay.png"), optimize=True)
     print("wrote", out)
     return 0
