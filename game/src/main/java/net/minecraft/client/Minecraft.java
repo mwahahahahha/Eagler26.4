@@ -349,6 +349,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private @Nullable IntegratedServer singleplayerServer;
    private @Nullable Connection pendingConnection;
    private boolean isLocalServer;
+   /** Eagler hosted worlds: time at which the terrain screen may close, or -1
+    *  when it is not armed. The screen shown by doWorldLoad has no tracker that
+    *  receives startClientLoad in the worker path, so it is closed here instead. */
+   private long hostedTerrainCloseAt = -1L;
    private @Nullable Section tracyLevelSection;
    public @Nullable Entity crosshairPickEntity;
    public @Nullable HitResult hitResult;
@@ -1818,6 +1822,18 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       this.tutorial.onLookAt(this.level, this.hitResult);
       profiler.push("gui");
       this.gui.tick();
+      if (this.hostedTerrainCloseAt >= 0L && this.player != null && this.level != null) {
+         long now = Util.getMillis();
+         if (this.hostedTerrainCloseAt == 0L) {
+            // Keep the screen up briefly so nearby chunk meshes are in place.
+            this.hostedTerrainCloseAt = now + 2500L;
+         } else if (now >= this.hostedTerrainCloseAt) {
+            this.hostedTerrainCloseAt = -1L;
+            if (this.gui.screen() instanceof LevelLoadingScreen) {
+               this.gui.setScreen(null);
+            }
+         }
+      }
       if (this.gui.screen() != null) {
          this.missTime = 10000;
       }
@@ -2178,6 +2194,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          // In worker mode the client realm has no IntegratedServer object, so put
          // the terrain screen in place before login starts.
          this.gui.setScreen(screen);
+         this.hostedTerrainCloseAt = 0L;
       } else {
          while (!this.singleplayerServer.isReady() || this.gui.overlay() != null) {
             long finishTime = Util.getNanos() + tickLengthNs;
