@@ -19,6 +19,9 @@ public class EaglerServerState {
 	private static volatile int simulationDistance = 10;
 	private static volatile float entityDistanceScaling = 1.0f;
 	private static volatile boolean interactiveWorldgen = false;
+	/** Hosted worlds set the spawn from the generator base height instead of a
+	 *  121-candidate full-chunk search. */
+	private static volatile boolean cheapSpawn = false;
 	private static volatile long nextServerTickDeadlineMillis = -1L;
 	private static volatile long lastWorldgenTimerHandoffMillis = -1L;
 	private static final long WORLDGEN_TIMER_HANDOFF_MIN_INTERVAL_MILLIS = 40L;
@@ -50,6 +53,14 @@ public class EaglerServerState {
 		lastWorldgenTimerHandoffMillis = -1L;
 		resetWorldgenThroughputController();
 		clearSparseStoredChunk();
+	}
+
+	public static void setCheapSpawn(boolean cheap) {
+		cheapSpawn = cheap;
+	}
+
+	public static boolean isCheapSpawn() {
+		return cheapSpawn;
 	}
 
 	public static void setLANPublished(boolean published) {

@@ -504,7 +504,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          int dXChunk = 0;
          int dZChunk = -1;
 
-         for (int i = 0; i < Mth.square(11); i++) {
+         // Eagler hosted worlds: the candidate search forces up to 121 full-status
+         // chunks before prepareLevels runs. In the wasm worker that is tens of
+         // minutes, so the spawn stays on the generator's base height instead.
+         for (int i = 0; i < (net.lax1dude.eaglercraft.v1_8.sp.server.EaglerServerState.isCheapSpawn() ? 0 : Mth.square(11)); i++) {
             if (xChunkOffset >= -5 && xChunkOffset <= 5 && zChunkOffset >= -5 && zChunkOffset <= 5) {
                BlockPos testedPos = PlayerSpawnFinder.getSpawnPosInChunk(level, new ChunkPos(spawnChunk.x() + xChunkOffset, spawnChunk.z() + zChunkOffset));
                if (testedPos != null) {

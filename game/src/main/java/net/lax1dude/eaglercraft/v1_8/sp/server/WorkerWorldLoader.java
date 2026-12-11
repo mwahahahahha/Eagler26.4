@@ -127,6 +127,8 @@ public class WorkerWorldLoader {
 		final LevelStorageSource.LevelStorageAccess fAccess = access;
 		final PackRepository fPackRepository = packRepository;
 		final WorldStem fWorldStem = worldStem;
+		// The wasm worker cannot afford the vanilla spawn search; see setInitialSpawn.
+		EaglerServerState.setCheapSpawn(true);
 		logger.info("World '{}' data loaded; spinning integrated server core", worldName);
 		return MinecraftServer.spin(thread -> new IntegratedServer(thread, host, fAccess, fPackRepository, fWorldStem,
 				Optional.empty(), services, loadListener));
