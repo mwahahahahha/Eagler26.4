@@ -313,10 +313,20 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          configMessage = configMessage.andThen(ctx -> ctx.pipeline().addAfter("encoder", "unbundler", newUnbundler));
       }
 
-      this.channel
-         .writeAndFlush(
-            configMessage.andThen(ctx -> this.disconnectPacketType = Connection.ClientboundDisconnectPacketType.STRICT)
-         );
+      // The Eagler login path sends the brand payload right after this call. A queued
+      // pipeline task would leave the old LOGIN encoder in place for that send, so the
+      // encoder would reject 'serverbound/minecraft:custom_payload' as an unknown
+      // packet. Swap the encoder in place before any packet goes out.
+      ChannelHandlerContext encoderCtx = this.channel.pipeline().context("encoder");
+      if (encoderCtx != null) {
+         configMessage.run(encoderCtx);
+         this.disconnectPacketType = Connection.ClientboundDisconnectPacketType.STRICT;
+      } else {
+         this.channel
+            .writeAndFlush(
+               configMessage.andThen(ctx -> this.disconnectPacketType = Connection.ClientboundDisconnectPacketType.STRICT)
+            );
+      }
    }
 
    public void setListenerForServerboundHandshake(final PacketListener packetListener) {

@@ -1825,17 +1825,19 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       if (this.hostedTerrainCloseAt >= 0L && this.player != null && this.level != null) {
          long now = Util.getMillis();
          if (this.hostedTerrainCloseAt == 0L) {
-            // Keep the screen up briefly so nearby chunk meshes are in place.
+            // Keep the world hidden briefly so nearby chunk meshes are in place.
             this.hostedTerrainCloseAt = now + 2500L;
          } else if (now >= this.hostedTerrainCloseAt) {
-            if (this.gui.screen() instanceof LevelLoadingScreen) {
-               // Close it and stay armed: the login path may put a second terrain
-               // screen in place after this one.
-               this.gui.setScreen(null);
-               this.hostedTerrainCloseAt = now + 5000L;
-            } else {
-               this.hostedTerrainCloseAt = -1L;
+            // A hosted world loads with a LoadingOverlay above the game, not only a
+            // screen. Clear both, then stay armed: the login path can add another
+            // terrain screen or overlay after this one.
+            if (this.gui.overlay() instanceof LoadingOverlay) {
+               this.gui.setOverlay(null);
             }
+            if (this.gui.screen() instanceof LevelLoadingScreen) {
+               this.gui.setScreen(null);
+            }
+            this.hostedTerrainCloseAt = now + 5000L;
          }
       }
       if (this.gui.screen() != null) {
