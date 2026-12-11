@@ -273,7 +273,23 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          configMessage = configMessage.andThen(ctx -> ctx.pipeline().addAfter("decoder", "bundler", newBundler));
       }
 
-      this.channel.writeAndFlush(configMessage);
+      syncAfterConfigurationChange(this.channel.writeAndFlush(configMessage));
+   }
+
+   /**
+    * Waits for a queued pipeline swap to finish. 26.2 did this and the port lost
+    * it, so a packet sent right after a protocol change used the old encoder.
+    */
+   private static void syncAfterConfigurationChange(final ChannelFuture future) {
+      try {
+         future.syncUninterruptibly();
+      } catch (Exception e) {
+         if (e instanceof java.nio.channels.ClosedChannelException) {
+            LOGGER.info("Connection closed during protocol change");
+         } else {
+            throw e;
+         }
+      }
    }
 
    public void setupOutboundProtocol(final ProtocolInfo<?> protocol) {
@@ -292,7 +308,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          case LOGIN -> Connection.ClientboundDisconnectPacketType.LOGIN;
          case PLAY, CONFIGURATION -> Connection.ClientboundDisconnectPacketType.STRICT;
       };
-      this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType));
+      syncAfterConfigurationChange(this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType)));
    }
 
    /**
@@ -313,20 +329,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          configMessage = configMessage.andThen(ctx -> ctx.pipeline().addAfter("encoder", "unbundler", newUnbundler));
       }
 
-      // The Eagler login path sends the brand payload right after this call. A queued
-      // pipeline task would leave the old LOGIN encoder in place for that send, so the
-      // encoder would reject 'serverbound/minecraft:custom_payload' as an unknown
-      // packet. Swap the encoder in place before any packet goes out.
-      ChannelHandlerContext encoderCtx = this.channel.pipeline().context("encoder");
-      if (encoderCtx != null) {
-         configMessage.run(encoderCtx);
-         this.disconnectPacketType = Connection.ClientboundDisconnectPacketType.STRICT;
-      } else {
-         this.channel
-            .writeAndFlush(
-               configMessage.andThen(ctx -> this.disconnectPacketType = Connection.ClientboundDisconnectPacketType.STRICT)
-            );
-      }
+      // The Eagler login path sends the brand payload right after this call. Wait for
+      // the encoder swap, as 26.2 did: a queued swap would leave the LOGIN encoder in
+      // place and it would reject 'serverbound/minecraft:custom_payload' as unknown.
+      syncAfterConfigurationChange(
+         this.channel.writeAndFlush(
+            configMessage.andThen(ctx -> this.disconnectPacketType = Connection.ClientboundDisconnectPacketType.STRICT)
+         )
+      );
    }
 
    public void setListenerForServerboundHandshake(final PacketListener packetListener) {
