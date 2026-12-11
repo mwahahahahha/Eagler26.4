@@ -295,6 +295,30 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
       this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType));
    }
 
+   /**
+    * Installs an outbound protocol after an EaglerX WebSocket finished the login
+    * handshake outside Minecraft's packet pipeline. The normal path swaps the
+    * initial handshake encoder when a terminal login packet is encoded, and that
+    * packet never exists on the EaglerX path.
+    */
+   public void setupOutboundProtocolAfterEaglerHandshake(final ProtocolInfo<?> protocol) {
+      if (protocol.flow() != this.getSending()) {
+         throw new IllegalStateException("Invalid outbound protocol: " + protocol.id());
+      }
+
+      UnconfiguredPipelineHandler.OutboundConfigurationTask configMessage = UnconfiguredPipelineHandler.setupOutboundProtocol(protocol);
+      BundlerInfo bundlerInfo = protocol.bundlerInfo();
+      if (bundlerInfo != null) {
+         PacketBundleUnpacker newUnbundler = new PacketBundleUnpacker(bundlerInfo);
+         configMessage = configMessage.andThen(ctx -> ctx.pipeline().addAfter("encoder", "unbundler", newUnbundler));
+      }
+
+      this.channel
+         .writeAndFlush(
+            configMessage.andThen(ctx -> this.disconnectPacketType = Connection.ClientboundDisconnectPacketType.STRICT)
+         );
+   }
+
    public void setListenerForServerboundHandshake(final PacketListener packetListener) {
       if (this.packetListener != null) {
          throw new IllegalStateException("Listener already set");

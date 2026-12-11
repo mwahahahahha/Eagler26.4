@@ -216,6 +216,47 @@ public class ClientHandshakePacketListenerImpl implements ClientLoginPacketListe
       this.connection.send(new ServerboundClientInformationPacket(this.minecraft.options.buildPlayerInformation()));
    }
 
+   /**
+    * Finishes the login of a direct EaglerX WebSocket. The Eagler handshake already
+    * exchanged the profile, so there is no ClientboundLoginFinishedPacket to read.
+    */
+   public static void completeEaglerXLogin(
+      final Connection connection,
+      final Minecraft minecraft,
+      final @Nullable ServerData serverData,
+      final @Nullable Screen parent,
+      final GameProfile localGameProfile
+   ) {
+      connection.setupInboundProtocol(
+         ConfigurationProtocols.CLIENTBOUND,
+         new ClientConfigurationPacketListenerImpl(
+            minecraft,
+            connection,
+            new CommonListenerCookie(
+               new LevelLoadTracker(),
+               localGameProfile,
+               minecraft.getTelemetryManager().createWorldSessionManager(false, null, null, localGameProfile.id()),
+               ClientRegistryLayer.createRegistryAccess().compositeAccess(),
+               FeatureFlags.DEFAULT_FLAGS,
+               null,
+               serverData,
+               parent,
+               new HashMap<>(),
+               null,
+               Map.of(),
+               ServerLinks.EMPTY,
+               Map.of(),
+               false,
+               SuggestionBox.EMPTY
+            )
+         )
+      );
+      connection.setupOutboundProtocolAfterEaglerHandshake(ConfigurationProtocols.SERVERBOUND);
+      connection.send(new ServerboundCustomPayloadPacket(new BrandPayload(ClientBrandRetriever.getClientModName())));
+      connection.send(new ServerboundCustomPayloadPacket(ModListPayload.createClient()));
+      connection.send(new ServerboundClientInformationPacket(minecraft.options.buildPlayerInformation()));
+   }
+
    @Override
    public void onDisconnect(final DisconnectionDetails details) {
       Component title = this.wasTransferredTo ? CommonComponents.TRANSFER_CONNECT_FAILED : CommonComponents.CONNECT_FAILED;

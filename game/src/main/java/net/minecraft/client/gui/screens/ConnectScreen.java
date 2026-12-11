@@ -98,36 +98,92 @@ public class ConnectScreen extends Screen {
                   return;
                }
 
-               Optional<InetSocketAddress> resolvedAddress = ServerNameResolver.DEFAULT
-                  .resolveAddress(hostAndPort)
-                  .map(ResolvedServerAddress::asInetSocketAddress);
-               if (ConnectScreen.this.aborted) {
-                  return;
-               }
-
-               if (resolvedAddress.isEmpty()) {
-                  minecraft.execute(
-                     () -> minecraft.gui
-                        .setScreen(new DisconnectedScreen(ConnectScreen.this.parent, ConnectScreen.this.connectFailedTitle, ConnectScreen.UNKNOWN_HOST_MESSAGE))
-                  );
-                  return;
-               }
-
-               address = resolvedAddress.get();
                Connection pendingConnection;
-               synchronized (ConnectScreen.this) {
+               net.lax1dude.eaglercraft.v1_8.socket.EaglerXHandshake.Result eaglerProfile = null;
+               String multiplayerName = net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.getName();
+               if (multiplayerName == null || multiplayerName.isBlank()) {
+                  multiplayerName = minecraft.getUser().getName();
+               }
+
+               if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isBrowserRuntime()) {
+                  // A browser cannot open TCP sockets, so every server goes through a
+                  // binary WebSocket relay or a direct EaglerX WebSocket.
+                  String relayUri = server.ip;
+                  net.minecraft.client.multiplayer.resolver.ServerAddress targetAddress = net.minecraft.client.multiplayer.resolver.ServerAddress
+                     .parseString(
+                        net.lax1dude.eaglercraft.v1_8.socket.AddressResolver.extractTarget(
+                           server.ip, hostAndPort.getHost() + ":" + hostAndPort.getPort()
+                        )
+                     );
+                  address = InetSocketAddress.createUnresolved(targetAddress.getHost(), targetAddress.getPort());
+                  boolean directEagler = server.connectionMode() == ServerData.ConnectionMode.EAGLERX;
+                  net.lax1dude.eaglercraft.v1_8.socket.WebSocketPacketBridge bridge;
+                  if (directEagler) {
+                     bridge = net.lax1dude.eaglercraft.v1_8.socket.WebSocketPacketBridge.connectEaglerX(
+                        net.lax1dude.eaglercraft.v1_8.socket.AddressResolver.resolveURI(server.ip), 15000, multiplayerName
+                     );
+                  } else {
+                     java.util.List<String> candidates = net.lax1dude.eaglercraft.v1_8.sp.relay.RelaySettings.connectionCandidates(
+                        relayUri, targetAddress.getHost() + ":" + targetAddress.getPort(), server.connectionMode()
+                     );
+                     int attemptTimeout = Math.max(3000, 15000 / Math.max(1, candidates.size()));
+                     RuntimeException lastFailure = null;
+                     bridge = null;
+                     for (int i = 0; i < candidates.size(); ++i) {
+                        if (ConnectScreen.this.aborted) {
+                           return;
+                        }
+
+                        try {
+                           ConnectScreen.LOGGER.info("Connecting through relay {}/{}: {}", i + 1, candidates.size(), candidates.get(i));
+                           bridge = net.lax1dude.eaglercraft.v1_8.socket.WebSocketPacketBridge.connect(candidates.get(i), attemptTimeout);
+                           break;
+                        } catch (RuntimeException failure) {
+                           lastFailure = failure;
+                           ConnectScreen.LOGGER.warn("Relay candidate {}/{} failed: {}", i + 1, candidates.size(), failure.getMessage());
+                        }
+                     }
+
+                     if (bridge == null) {
+                        throw lastFailure != null ? lastFailure : new IllegalStateException("No relay endpoint is configured");
+                     }
+                  }
+
+                  pendingConnection = bridge.getConnection();
+                  pendingConnection.setBandwidthLogger(minecraft.getDebugOverlay().getBandwidthLogger());
+                  eaglerProfile = bridge.getEaglerProfile();
+               } else {
+                  Optional<InetSocketAddress> resolvedAddress = ServerNameResolver.DEFAULT
+                     .resolveAddress(hostAndPort)
+                     .map(ResolvedServerAddress::asInetSocketAddress);
                   if (ConnectScreen.this.aborted) {
                      return;
                   }
 
+                  if (resolvedAddress.isEmpty()) {
+                     minecraft.execute(
+                        () -> minecraft.gui
+                           .setScreen(new DisconnectedScreen(ConnectScreen.this.parent, ConnectScreen.this.connectFailedTitle, ConnectScreen.UNKNOWN_HOST_MESSAGE))
+                     );
+                     return;
+                  }
+
+                  address = resolvedAddress.get();
                   pendingConnection = new Connection(PacketFlow.CLIENTBOUND);
                   pendingConnection.setBandwidthLogger(minecraft.getDebugOverlay().getBandwidthLogger());
-                  ConnectScreen.this.channelFuture = Connection.connect(
-                     address, EventLoopGroupHolder.remote(minecraft.options.useNativeTransport()), pendingConnection
-                  );
+                  synchronized (ConnectScreen.this) {
+                     if (ConnectScreen.this.aborted) {
+                        return;
+                     }
+
+                     ConnectScreen.this.channelFuture = Connection.connect(
+                        address, EventLoopGroupHolder.remote(minecraft.options.useNativeTransport()), pendingConnection
+                     );
+                  }
+
+                  ConnectScreen.this.channelFuture.syncUninterruptibly();
                }
 
-               ConnectScreen.this.channelFuture.syncUninterruptibly();
                synchronized (ConnectScreen.this) {
                   if (ConnectScreen.this.aborted) {
                      pendingConnection.disconnect(ConnectScreen.ABORT_CONNECTION);
@@ -138,25 +194,38 @@ public class ConnectScreen extends Screen {
                   minecraft.getDownloadedPackSource().configureForServerControl(pendingConnection, convertPackStatus(server.getResourcePackStatus()));
                }
 
-               ConnectScreen.this.connection
-                  .initiateServerboundPlayConnection(
-                     hostAndPort.createConnectionDetails(address),
-                     LoginProtocols.SERVERBOUND,
-                     LoginProtocols.CLIENTBOUND,
-                     new ClientHandshakePacketListenerImpl(
-                        ConnectScreen.this.connection,
-                        minecraft,
-                        server,
-                        ConnectScreen.this.parent,
-                        false,
-                        null,
-                        ConnectScreen.this::updateStatus,
-                        new LevelLoadTracker(),
-                        transferState
-                     ),
-                     transferState != null
+               if (eaglerProfile != null) {
+                  ConnectScreen.this.updateStatus(Component.translatable("connect.joining"));
+                  ClientHandshakePacketListenerImpl.completeEaglerXLogin(
+                     ConnectScreen.this.connection,
+                     minecraft,
+                     server,
+                     ConnectScreen.this.parent,
+                     new com.mojang.authlib.GameProfile(eaglerProfile.uuid(), eaglerProfile.username())
                   );
-               ConnectScreen.this.connection.send(new ServerboundHelloPacket(minecraft.getUser().getName(), minecraft.getUser().getProfileId()));
+               } else {
+                  ConnectScreen.this.connection
+                     .initiateServerboundPlayConnection(
+                        hostAndPort.createConnectionDetails(address),
+                        LoginProtocols.SERVERBOUND,
+                        LoginProtocols.CLIENTBOUND,
+                        new ClientHandshakePacketListenerImpl(
+                           ConnectScreen.this.connection,
+                           minecraft,
+                           server,
+                           ConnectScreen.this.parent,
+                           false,
+                           null,
+                           ConnectScreen.this::updateStatus,
+                           new LevelLoadTracker(),
+                           transferState
+                        ),
+                        transferState != null
+                     );
+                  ConnectScreen.this.connection.send(
+                     new ServerboundHelloPacket(multiplayerName, net.minecraft.core.UUIDUtil.createOfflinePlayerUUID(multiplayerName))
+                  );
+               }
             } catch (Exception exception) {
                if (ConnectScreen.this.aborted) {
                   return;
