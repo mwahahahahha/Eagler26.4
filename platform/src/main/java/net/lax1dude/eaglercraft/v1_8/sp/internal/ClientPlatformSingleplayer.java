@@ -66,6 +66,13 @@ public class ClientPlatformSingleplayer {
 
 	public static native void updateSingleThreadMode();
 
+	/**
+	 * Seam for the game module's single-thread integrated server entry points.
+	 * The browser platform stores them and runs them when the local server starts.
+	 */
+	public static void setSingleThreadServerHooks(Runnable main, Runnable update) {
+	}
+
 	public static native void showCrashReportOverlay(String report, int x, int y, int w, int h);
 
 	public static native void hideCrashReportOverlay();

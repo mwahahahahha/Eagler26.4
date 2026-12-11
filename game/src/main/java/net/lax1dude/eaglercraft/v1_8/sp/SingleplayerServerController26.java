@@ -38,6 +38,14 @@ public class SingleplayerServerController26 {
 	public static final String IPC_CHANNEL = "~!IPC";
 	public static final String PLAYER_CHANNEL = "~!LOCAL_PLAYER";
 
+	static {
+		// 26.2 wiring: the single-thread server main and update live in this module,
+		// so hand them to the platform seam before any world launch.
+		ClientPlatformSingleplayer.setSingleThreadServerHooks(
+				net.lax1dude.eaglercraft.v1_8.sp.server.EaglerIntegratedServerWorker26::singleThreadMain,
+				net.lax1dude.eaglercraft.v1_8.sp.server.EaglerIntegratedServerWorker26::singleThreadUpdate);
+	}
+
 	public static final int STATE_NONE = 0;
 	public static final int STATE_WORKER_BOOTING = 1;
 	public static final int STATE_WORKER_IDLE = 2;

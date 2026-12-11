@@ -33,6 +33,10 @@ public class ClientPlatformSingleplayer {
 		DesktopIntegratedServer.startIntegratedServer();
 	}
 
+	/** Desktop runs the server on its own thread, so this seam stays empty. */
+	public static void setSingleThreadServerHooks(Runnable main, Runnable update) {
+	}
+
 	public static void sendPacket(IPCPacketData packet) {
 		synchronized(MemoryConnection.clientToServerQueue) {
 			MemoryConnection.clientToServerQueue.add(packet);

@@ -152,6 +152,7 @@ def main():
     out = sys.argv[2]
 
     html = open(os.path.join(web, "index.html"), encoding="utf-8").read()
+    html = html.replace("Eaglercraft 26.4", "Educated")
     match = re.search(r"classes\.wasm\?v=([0-9a-f]+)", html)
     if not match:
         print("no build id in index.html")

@@ -911,6 +911,12 @@ public class ClientPlatformSingleplayer {
 		return true;
 	}
 
+	/** The game module hands over its single-thread server main and per-frame update. */
+	public static void setSingleThreadServerHooks(Runnable main, Runnable update) {
+		SingleThreadWorker.setSingleThreadServerMain(main);
+		SingleThreadWorker.setSingleThreadServerUpdate(update);
+	}
+
 	public static void updateSingleThreadMode() {
 		if(isSingleThreadMode) {
 			SingleThreadWorker.singleThreadUpdate();
