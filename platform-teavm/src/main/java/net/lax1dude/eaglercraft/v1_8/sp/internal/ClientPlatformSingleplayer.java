@@ -752,7 +752,13 @@ public class ClientPlatformSingleplayer {
 		// Worker. Overrides single-thread mode when enabled and Worker is available;
 		// otherwise falls through to today's single-thread path (the fallback).
 		boolean wasmGC = net.lax1dude.eaglercraft.v1_8.internal.teavm.WasmWorkerBootstrap.isWasmGC();
-		boolean forceServerWorker = workerSupportedJS() && (wasmGC || isServerWorkerFlagJS());
+		// An explicit singleThreadMode opt-out wins over the Wasm-GC default. A
+		// single-file build has no separate server-worker image and cannot let a
+		// blob worker read page-owned assets, so it runs the server on this thread.
+		boolean singleThreadRequested = ((TeaVMClientConfigAdapter)PlatformRuntime.getClientConfigAdapter())
+				.isSingleThreadModeTeaVM();
+		boolean forceServerWorker = workerSupportedJS() && !singleThreadRequested
+				&& (wasmGC || isServerWorkerFlagJS());
 		if(forceServerWorker) {
 			singleThreadMode = false;
 			logger.info("serverWorker mode ENABLED — integrated server will run in a Web Worker");
