@@ -13,6 +13,7 @@ import net.minecraft.server.level.progress.LevelLoadProgressTracker;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -136,6 +137,22 @@ public class LevelLoadTracker implements LevelLoadListener {
       @Override
       public LevelLoadTracker.ClientState loadingPacketsReceived() {
          return new LevelLoadTracker.WaitingForPlayerChunk(this.player, this.level, new AtomicBoolean(), this.timeoutAfter);
+      }
+
+      @Override
+      public LevelLoadTracker.ClientState tick() {
+         // Eagler: the integrated-server worker bridge does not always deliver
+         // LEVEL_CHUNKS_LOAD_START. Promote once the player's chunk is in the
+         // client level, and never wait forever if it never arrives.
+         ChunkPos pos = this.player.chunkPosition();
+         if (this.level.getChunkSource().getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false) != null) {
+            return this.loadingPacketsReceived();
+         }
+         if (Util.getMillis() > this.timeoutAfter) {
+            LevelLoadTracker.LOGGER.warn("Timed out while waiting for the server chunk packets, letting the player into the world anyway");
+            return new LevelLoadTracker.ClientLevelReady(Util.getMillis());
+         }
+         return this;
       }
    }
 }

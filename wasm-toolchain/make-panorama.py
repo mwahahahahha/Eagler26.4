@@ -86,6 +86,18 @@ def main():
     img = Image.open(src).convert("RGB")
     arr = np.asarray(img)
 
+    # The source is one wide photo, so its left and right edges do not match.
+    # Cross-fade a band at each edge with the other edge to close the 360 wrap.
+    width = arr.shape[1]
+    band = max(8, width // 8)
+    left = arr[:, :band].astype(np.float32)
+    right = arr[:, -band:].astype(np.float32)
+    t = (np.linspace(0.0, 1.0, band, dtype=np.float32) ** 2)[None, :, None]
+    arr = arr.astype(np.float32)
+    arr[:, :band] = left * (1.0 - t) + right * t
+    arr[:, -band:] = right * (1.0 - t[:, ::-1]) + left * t[:, ::-1]
+    arr = np.clip(arr, 0, 255).astype(np.uint8)
+
     views = list(FACE_ORDER) + [(0.0, "up"), (0.0, "down")]
     for index, (yaw, name) in enumerate(views):
         pitch = 90.0 if name == "up" else (-90.0 if name == "down" else 0.0)
