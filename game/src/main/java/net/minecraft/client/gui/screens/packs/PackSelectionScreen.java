@@ -4,6 +4,7 @@ import com.google.common.hash.Hashing;
 import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.DirectoryStream;
@@ -16,6 +17,7 @@ import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,6 +27,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.stream.Stream;
 import net.lax1dude.eaglercraft.v1_8.EagRuntime;
 import net.lax1dude.eaglercraft.v1_8.internal.FileChooserResult;
@@ -251,39 +255,108 @@ public class PackSelectionScreen extends Screen {
       if (result == null || result.fileName == null) {
          return;
       }
-      if (!result.fileName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-         SystemToast.add(
-            this.minecraft.gui.toastManager(),
-            SystemToast.SystemToastId.PACK_COPY_FAILURE,
-            Component.translatable("pack.copyFailure"),
-            Component.literal(result.fileName)
-         );
+      byte[] data = result.fileData;
+      if (data == null || data.length < 4 || data[0] != 'P' || data[1] != 'K') {
+         this.packImportFailed(result.fileName);
          return;
       }
 
       try {
+         String root = PackSelectionScreen.findZipPackRoot(data);
+         if (root == null) {
+            this.packImportFailed(result.fileName);
+            return;
+         }
+
          Files.createDirectories(this.packDir);
          String baseName = PackSelectionScreen.sanitizePackFileName(result.fileName);
-         Path target = this.packDir.resolve(baseName);
-         int suffix = 2;
-         while (Files.exists(target)) {
-            int dot = baseName.lastIndexOf('.');
-            String candidate = dot > 0
-               ? baseName.substring(0, dot) + "-" + suffix + baseName.substring(dot)
-               : baseName + "-" + suffix;
-            target = this.packDir.resolve(candidate);
-            suffix++;
+         if (baseName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+            baseName = baseName.substring(0, baseName.length() - 4);
          }
-         Files.write(target, result.fileData, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+         String folderName = baseName + "-" + Integer.toHexString(Arrays.hashCode(data));
+         Path destination = this.packDir.resolve(folderName);
+         if (Files.exists(destination)) {
+            this.deleteDirectory(destination);
+         }
+         Files.createDirectories(destination);
+
+         // Eagler: the browser disk cannot open a ZIP as a pack directly, so
+         // unpack it into a normal folder pack, like 26.2 did.
+         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+               String name = entry.getName().replace('\\', '/');
+               if (!root.isEmpty()) {
+                  if (!name.startsWith(root)) {
+                     continue;
+                  }
+                  name = name.substring(root.length());
+               }
+               if (entry.isDirectory() || name.isEmpty() || name.startsWith("/")) {
+                  continue;
+               }
+               Path target = destination.resolve(name).normalize();
+               if (!target.startsWith(destination) || name.contains("..")) {
+                  continue;
+               }
+               Path parent = target.getParent();
+               if (parent != null) {
+                  Files.createDirectories(parent);
+               }
+               Files.write(target, PackSelectionScreen.readZipEntry(zip), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            }
+         }
          this.reload();
       } catch (Exception e) {
          LOGGER.warn("Failed to import resource pack ZIP {}", result.fileName, e);
-         SystemToast.add(
-            this.minecraft.gui.toastManager(),
-            SystemToast.SystemToastId.PACK_COPY_FAILURE,
-            Component.translatable("pack.copyFailure"),
-            Component.literal(result.fileName)
-         );
+         this.packImportFailed(result.fileName);
+      }
+   }
+
+   private void packImportFailed(final String fileName) {
+      SystemToast.add(
+         this.minecraft.gui.toastManager(),
+         SystemToast.SystemToastId.PACK_COPY_FAILURE,
+         Component.translatable("pack.copyFailure"),
+         Component.literal(fileName)
+      );
+   }
+
+   private static byte[] readZipEntry(final ZipInputStream zip) throws IOException {
+      java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+      byte[] buffer = new byte[16384];
+      int count;
+      while ((count = zip.read(buffer)) != -1) {
+         out.write(buffer, 0, count);
+      }
+      return out.toByteArray();
+   }
+
+   /** Find the folder that holds pack.mcmeta, or null when the ZIP has no pack. */
+   private static @Nullable String findZipPackRoot(final byte[] data) throws IOException {
+      try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))) {
+         ZipEntry entry;
+         while ((entry = zip.getNextEntry()) != null) {
+            String name = entry.getName().replace('\\', '/');
+            int slash = name.lastIndexOf('/');
+            String fileName = slash >= 0 ? name.substring(slash + 1) : name;
+            if (!entry.isDirectory() && "pack.mcmeta".equals(fileName)) {
+               return slash >= 0 ? name.substring(0, slash + 1) : "";
+            }
+         }
+      }
+      return null;
+   }
+
+   private void deleteDirectory(final Path directory) {
+      try (Stream<Path> paths = Files.walk(directory)) {
+         paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+            try {
+               Files.deleteIfExists(path);
+            } catch (IOException ignored) {
+            }
+         });
+      } catch (IOException ignored) {
       }
    }
 
