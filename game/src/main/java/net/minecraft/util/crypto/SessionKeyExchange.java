@@ -127,7 +127,8 @@ public class SessionKeyExchange {
       public ServerSideFactory(final SecureRandom secureRandom, final long minRekeyTimeMs) {
          this.secureRandom = secureRandom;
          this.minRekeyTimeMs = minRekeyTimeMs;
-         this.rekey();
+         // Eagler: create the key pair on first use. The browser has no XDH
+         // KeyPairGenerator, and singleplayer logins never ask for one.
       }
 
       private void rekey() {
@@ -137,7 +138,7 @@ public class SessionKeyExchange {
       }
 
       private void rekeyIfNeeded() {
-         if (this.minRekeyTimeMs == 0L) {
+         if (this.keyPair == null || this.minRekeyTimeMs == 0L) {
             this.rekey();
          } else {
             long currentTime = Util.getMillis();
