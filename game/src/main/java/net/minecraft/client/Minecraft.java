@@ -1828,9 +1828,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             // Keep the screen up briefly so nearby chunk meshes are in place.
             this.hostedTerrainCloseAt = now + 2500L;
          } else if (now >= this.hostedTerrainCloseAt) {
-            this.hostedTerrainCloseAt = -1L;
             if (this.gui.screen() instanceof LevelLoadingScreen) {
+               // Close it and stay armed: the login path may put a second terrain
+               // screen in place after this one.
                this.gui.setScreen(null);
+               this.hostedTerrainCloseAt = now + 5000L;
+            } else {
+               this.hostedTerrainCloseAt = -1L;
             }
          }
       }
