@@ -307,6 +307,10 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
                         );
                      this.minecraft.execute(this::refreshStatus);
                   },
+                  () -> {
+                     this.serverData.setState(ServerData.State.UNREACHABLE);
+                     this.minecraft.execute(this::refreshStatus);
+                  },
                   EventLoopGroupHolder.remote(this.minecraft.options.useNativeTransport())
                );
          } catch (UnknownHostException ignored) {
