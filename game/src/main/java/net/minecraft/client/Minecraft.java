@@ -1218,7 +1218,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             profiler.push("scheduledPacketProcessing");
             this.packetProcessor.processQueuedPackets();
             profiler.popPush("scheduledExecutables");
-            this.runAllTasks();
+            // Browser: drain with a budget. Tasks can enqueue more tasks (chunk uploads,
+            // worker results), and the unbounded drain turned a backlog into a multi-second
+            // freeze of the single JavaScript thread. What is left over runs next frame.
+            this.runTasksFor(16000000L, 50000);
             profiler.pop();
          }
 

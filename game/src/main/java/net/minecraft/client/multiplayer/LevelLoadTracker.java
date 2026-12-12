@@ -19,7 +19,10 @@ import org.slf4j.Logger;
 
 public class LevelLoadTracker implements LevelLoadListener {
    private static final Logger LOGGER = LogUtils.getLogger();
-   private static final long CLIENT_WAIT_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(30L);
+   // Eagler: the worker bridge can drop the load-start packet, and a missed player
+   // section callback would otherwise hold the terrain screen for 30 s. A shorter
+   // cap keeps a stuck load from looking like a frozen game.
+   private static final long CLIENT_WAIT_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(12L);
    public static final long LEVEL_LOAD_CLOSE_DELAY_MS = 500L;
    private final LevelLoadProgressTracker serverProgressTracker = new LevelLoadProgressTracker(true);
    private @Nullable ChunkLoadStatusView serverChunkStatusView;

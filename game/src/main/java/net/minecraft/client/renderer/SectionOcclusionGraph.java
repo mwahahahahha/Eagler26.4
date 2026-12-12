@@ -62,15 +62,26 @@ public class SectionOcclusionGraph {
    private double prevCamZ = Double.NaN;
    private int prevFov = Integer.MAX_VALUE;
    private boolean lastSmartCull = true;
+   private static final long FULL_UPDATE_STALL_MILLIS = 1500L;
+   private int fullUpdateGeneration = 0;
+   private long fullUpdateRequestedAtMillis = -1L;
+   private boolean loggedStalledFullUpdate = false;
 
    public void waitAndReset(final @Nullable ViewArea viewArea) {
       if (this.fullUpdateTask != null) {
-         try {
-            this.fullUpdateTask.get();
-            this.fullUpdateTask = null;
-         } catch (Exception e) {
-            LOGGER.warn("Full update failed", e);
+         // Never block the caller (the browser render thread) on a background graph
+         // build: a pending task for the old view area is abandoned below through the
+         // generation check instead of being waited for.
+         if (this.fullUpdateTask.isDone()) {
+            try {
+               this.fullUpdateTask.get();
+            } catch (Exception e) {
+               LOGGER.warn("Full update failed", e);
+            }
          }
+
+         this.fullUpdateTask = null;
+         this.fullUpdateGeneration++;
       }
 
       this.viewArea = viewArea;
@@ -151,6 +162,27 @@ public class SectionOcclusionGraph {
          this.invalidateIfNeeded(camera, fov);
          if (this.needsFullUpdate && (this.fullUpdateTask == null || this.fullUpdateTask.isDone())) {
             this.scheduleFullUpdate(camera);
+         } else if (this.fullUpdateTask != null && !this.fullUpdateTask.isDone()
+               && this.fullUpdateRequestedAtMillis > 0L
+               && Util.getMillis() - this.fullUpdateRequestedAtMillis > FULL_UPDATE_STALL_MILLIS) {
+            // Some browser runtimes never run (or never complete) the background graph
+            // build. Without it the octree stays empty and only the handful of sections
+            // reached by chunk-load propagation ever render, so most of the world is
+            // missing. Build the graph here instead of leaving the level half drawn.
+            if (!this.loggedStalledFullUpdate) {
+               this.loggedStalledFullUpdate = true;
+               LOGGER.warn("Section graph build did not finish within {} ms, building it on the render thread",
+                  FULL_UPDATE_STALL_MILLIS);
+            }
+
+            this.fullUpdateGeneration++;
+            this.fullUpdateTask = null;
+            this.needsFullUpdate = false;
+            // The incremental added/removed chunk bookkeeping can miss chunks that
+            // streamed in before the graph existed (the browser client joins after the
+            // terrain screen). Walk every section in range instead; compilation is still
+            // gated on real chunks by SectionUpdateTracker.hasAllNeighbors.
+            this.runFullUpdate(this.fullUpdateGeneration, camera, this.emptySections.clone(), (LongSet)null);
          }
 
          this.runPartialUpdate(camera, chunkLoadingRenderState.loadedExpectedChunks);
@@ -159,19 +191,41 @@ public class SectionOcclusionGraph {
 
    private void scheduleFullUpdate(final CameraRenderState camera) {
       this.needsFullUpdate = false;
+      final int generation = ++this.fullUpdateGeneration;
+      this.fullUpdateRequestedAtMillis = Util.getMillis();
       LongOpenHashSet clonedEmptySections = this.emptySections.clone();
       LongOpenHashSet clonedLoadedChunks = this.loadedChunks.clone();
-      this.fullUpdateTask = CompletableFuture.runAsync(() -> {
-         SectionOcclusionGraph.GraphState newState = new SectionOcclusionGraph.GraphState(this.viewArea);
-         this.nextSectionsToPropagateFrom = newState.sectionsToPropagateFrom;
-         Queue<SectionOcclusionGraph.Node> queue = new ArrayDeque<>();
-         this.initializeQueueForFullUpdate(camera.blockPos, queue);
-         queue.forEach(node -> newState.storage.sectionToNodeMap.put(node.section, node));
-         this.runUpdates(newState.storage, camera.pos, queue, camera.smartCull, node -> {}, clonedEmptySections, clonedLoadedChunks);
-         this.currentGraph.set(newState);
-         this.nextSectionsToPropagateFrom = null;
-         this.needsFrustumUpdate.set(true);
-      }, Util.backgroundExecutor());
+      this.fullUpdateTask = CompletableFuture.runAsync(
+         () -> this.runFullUpdate(generation, camera, clonedEmptySections, clonedLoadedChunks), Util.backgroundExecutor()
+      );
+   }
+
+   /** Walks the whole visible graph once and installs it, unless a newer build started. */
+   private void runFullUpdate(
+      final int generation,
+      final CameraRenderState camera,
+      final LongOpenHashSet clonedEmptySections,
+      final LongSet clonedLoadedChunks
+   ) {
+      ViewArea area = this.viewArea;
+      if (area == null) {
+         return;
+      }
+
+      SectionOcclusionGraph.GraphState newState = new SectionOcclusionGraph.GraphState(area);
+      Queue<SectionOcclusionGraph.Node> queue = new ArrayDeque<>();
+      this.initializeQueueForFullUpdate(area, camera.blockPos, queue);
+      queue.forEach(node -> newState.storage.sectionToNodeMap.put(node.section, node));
+      this.runUpdates(newState.storage, camera.pos, queue, camera.smartCull, node -> {}, clonedEmptySections, clonedLoadedChunks);
+      if (generation != this.fullUpdateGeneration) {
+         return;
+      }
+
+      // Publish the propagation queue and the graph together, then drop the hand-off.
+      this.nextSectionsToPropagateFrom = newState.sectionsToPropagateFrom;
+      this.currentGraph.set(newState);
+      this.nextSectionsToPropagateFrom = null;
+      this.needsFrustumUpdate.set(true);
    }
 
    private void runPartialUpdate(final CameraRenderState camera, final LongSet loadedExpectedChunks) {
@@ -208,21 +262,21 @@ public class SectionOcclusionGraph {
       }
    }
 
-   private void initializeQueueForFullUpdate(final BlockPos cameraPosition, final Queue<SectionOcclusionGraph.Node> queue) {
+   private void initializeQueueForFullUpdate(final ViewArea viewArea, final BlockPos cameraPosition, final Queue<SectionOcclusionGraph.Node> queue) {
       long cameraSectionNode = SectionPos.asLong(cameraPosition);
       int cameraSectionY = SectionPos.y(cameraSectionNode);
-      SectionRenderDispatcher.RenderSection cameraSection = this.viewArea.getRenderSection(cameraSectionNode);
+      SectionRenderDispatcher.RenderSection cameraSection = viewArea.getRenderSection(cameraSectionNode);
       if (cameraSection == null) {
-         boolean isBelowTheWorld = cameraSectionY < this.viewArea.minSectionY();
-         int sectionY = isBelowTheWorld ? this.viewArea.minSectionY() : this.viewArea.maxSectionY();
-         int viewDistance = this.viewArea.getViewDistance();
+         boolean isBelowTheWorld = cameraSectionY < viewArea.minSectionY();
+         int sectionY = isBelowTheWorld ? viewArea.minSectionY() : viewArea.maxSectionY();
+         int viewDistance = viewArea.getViewDistance();
          List<SectionOcclusionGraph.Node> toAdd = new ArrayList<>();
          int cameraSectionX = SectionPos.x(cameraSectionNode);
          int cameraSectionZ = SectionPos.z(cameraSectionNode);
 
          for (int sectionX = -viewDistance; sectionX <= viewDistance; sectionX++) {
             for (int sectionZ = -viewDistance; sectionZ <= viewDistance; sectionZ++) {
-               SectionRenderDispatcher.RenderSection renderSectionAt = this.viewArea
+               SectionRenderDispatcher.RenderSection renderSectionAt = viewArea
                   .getRenderSection(SectionPos.asLong(sectionX + cameraSectionX, sectionY, sectionZ + cameraSectionZ));
                if (renderSectionAt != null && this.isInViewDistance(cameraSectionNode, renderSectionAt.getSectionNode())) {
                   Direction sourceDirection = isBelowTheWorld ? Direction.UP : Direction.DOWN;
@@ -259,7 +313,7 @@ public class SectionOcclusionGraph {
       final boolean smartCull,
       final Consumer<SectionRenderDispatcher.RenderSection> onSectionAdded,
       final LongOpenHashSet emptySections,
-      final LongOpenHashSet loadedChunks
+      final LongSet loadedChunks
    ) {
       SectionPos cameraSectionPos = SectionPos.of(cameraPos);
       long cameraSectionNode = cameraSectionPos.asLong();
@@ -270,7 +324,7 @@ public class SectionOcclusionGraph {
          SectionRenderDispatcher.RenderSection currentSection = node.section;
          long sectionNode = currentSection.getSectionNode();
          long chunkNode = ChunkPos.fromSectionNode(sectionNode);
-         if (!loadedChunks.contains(chunkNode)) {
+         if (loadedChunks != null && !loadedChunks.contains(chunkNode)) {
             ((LongList)storage.sectionsWaitingForChunkLoads.computeIfAbsent(chunkNode, var0 -> new LongArrayList())).add(sectionNode);
          } else {
             if (!emptySections.contains(node.section.getSectionNode())) {
@@ -290,7 +344,10 @@ public class SectionOcclusionGraph {
                if (renderSectionAt != null && (!smartCull || !node.hasDirection(direction.getOpposite()))) {
                   if (smartCull && node.hasSourceDirections()) {
                      SectionMesh sectionMesh = currentSection.getSectionMesh();
-                     boolean visible = false;
+                     // A section with no mesh yet must not block the walk: it has no
+                     // visibility data, so stopping here left most of the world outside
+                     // the octree (and therefore never compiled or drawn).
+                     boolean visible = sectionMesh == CompiledSectionMesh.UNCOMPILED;
 
                      for (int i = 0; i < DIRECTIONS.length; i++) {
                         if (node.hasSourceDirection(i) && sectionMesh.facesCanSeeEachother(DIRECTIONS[i].getOpposite(), direction)) {

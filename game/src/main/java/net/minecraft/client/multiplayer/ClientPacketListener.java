@@ -1228,7 +1228,10 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
       Holder<DimensionType> dimensionType = spawnInfo.dimensionType();
       LocalPlayer oldPlayer = this.minecraft.player;
       ResourceKey<Level> oldDimensionKey = oldPlayer.level().dimension();
-      boolean dimensionChanged = dimensionKey != oldDimensionKey;
+      // Compare the identifiers by value. ResourceKey has no equals(), so identity
+      // comparison depends on the interning table. When that misses, a same-dimension
+      // respawn builds a whole new ClientLevel and reloads every chunk on screen.
+      boolean dimensionChanged = !dimensionKey.identifier().equals(oldDimensionKey.identifier());
       LevelLoadingScreen.Reason levelLoadingReason = this.determineLevelLoadingReason(oldPlayer.isDeadOrDying(), dimensionKey, oldDimensionKey);
       if (dimensionChanged) {
          Map<MapId, MapItemSavedData> mapData = this.level.getAllMapData();
@@ -1260,8 +1263,19 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
          newPlayer = this.minecraft.gameMode.createPlayer(this.level, oldPlayer.getStats(), oldPlayer.getRecipeBook(), oldPlayer.itemActivation());
       }
 
-      this.setClientLoaded(false);
-      this.startWaitingForNewLevel(newPlayer, this.level, levelLoadingReason);
+      if (dimensionChanged) {
+         // A new dimension needs the chunk view and the terrain screen.
+         this.setClientLoaded(false);
+         this.startWaitingForNewLevel(newPlayer, this.level, levelLoadingReason);
+      } else {
+         // Same-dimension respawn (death or /kill): the level and its chunk meshes
+         // are already here, so keep them. Showing the terrain screen and clearing
+         // clientLoaded made the world drop out, rebuild and come back a few times.
+         // The server restarts its 60-tick load gate on every respawn, so report the
+         // client ready now and let the DeathScreen close below.
+         this.setClientLoaded(true);
+         this.connection.send(new ServerboundPlayerLoadedPacket());
+      }
       newPlayer.setId(oldPlayer.getId());
       this.minecraft.player = newPlayer;
       if (dimensionChanged) {
@@ -1310,9 +1324,12 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
    ) {
       LevelLoadingScreen.Reason levelLoadingReason = LevelLoadingScreen.Reason.OTHER;
       if (!playerDied) {
-         if (dimensionKey == Level.NETHER || oldDimensionKey == Level.NETHER) {
+         // Value comparison, for the same interning reason as dimensionChanged above.
+         if (dimensionKey.identifier().equals(Level.NETHER.identifier())
+               || oldDimensionKey.identifier().equals(Level.NETHER.identifier())) {
             levelLoadingReason = LevelLoadingScreen.Reason.NETHER_PORTAL;
-         } else if (dimensionKey == Level.END || oldDimensionKey == Level.END) {
+         } else if (dimensionKey.identifier().equals(Level.END.identifier())
+               || oldDimensionKey.identifier().equals(Level.END.identifier())) {
             levelLoadingReason = LevelLoadingScreen.Reason.END_PORTAL;
          }
       }

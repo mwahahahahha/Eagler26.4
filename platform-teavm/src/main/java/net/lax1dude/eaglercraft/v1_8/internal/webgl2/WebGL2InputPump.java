@@ -152,6 +152,15 @@ public final class WebGL2InputPump {
 				}
 			}
 		}
+		// Pointer Lock drops the absolute move events above: while the cursor is locked
+		// PlatformInput only accumulates relative motion. Feed it to MouseHandler as
+		// grabbed motion, or the player can never turn. PlatformInput reports Y up
+		// positive and the game wants GLFW's Y down positive, so negate it.
+		int relDX = PlatformInput.mouseGetDX();
+		int relDY = PlatformInput.mouseGetDY();
+		if (relDX != 0 || relDY != 0) {
+			minecraft.mouseHandler.onMove(handle, lastX, lastY, relDX, -relDY);
+		}
 		count(keyCount, mouseCount, lastKey, lastButton);
 		report(window.getWidth(), window.getHeight(),
 				window.getGuiScaledWidth(), window.getGuiScaledHeight(),

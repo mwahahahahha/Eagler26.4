@@ -109,6 +109,8 @@ public class PlatformInput {
 	private static EventListener<?> touchKeyboardOpenZoneTouchEnd = null;
 	private static EventListener<?> focus = null;
 	private static EventListener<?> blur = null;
+	private static EventListener<?> visibility = null;
+	private static EventListener<?> pageshow = null;
 	private static EventListener<?> pointerlock = null;
 	private static EventListener<?> pointerlockerr = null;
 	private static EventListener<?> fullscreen = null;
@@ -689,6 +691,8 @@ public class PlatformInput {
 			@Override
 			public void handleEvent(Event evt) {
 				isWindowFocused = false;
+				// A rAF wait armed while the window had focus may never complete now.
+				wakeFromBrowserEvent();
 				for(int i = 0; i < buttonStates.length; ++i) {
 					buttonStates[i] = false;
 				}
@@ -702,6 +706,21 @@ public class PlatformInput {
 			@Override
 			public void handleEvent(Event evt) {
 				isWindowFocused = true;
+				wakeFromBrowserEvent();
+			}
+		});
+		win.getDocument().addEventListener("visibilitychange", visibility = new EventListener<Event>() {
+			@Override
+			public void handleEvent(Event evt) {
+				syncTimer = 0.0;
+				wakeFromBrowserEvent();
+			}
+		});
+		win.addEventListener("pageshow", pageshow = new EventListener<Event>() {
+			@Override
+			public void handleEvent(Event evt) {
+				syncTimer = 0.0;
+				wakeFromBrowserEvent();
 			}
 		});
 
@@ -1361,15 +1380,63 @@ public class PlatformInput {
 		// TODO(3.3): WebGLBackBuffer.flipBuffer / PlatformScreenRecord.captureFrameHook /
 		//            PlatformOpenGL.ctx.finish (classes not copied yet)
 		if(getVisibilityState(win.getDocument())) {
-			boolean yieldedForVsync = vsyncSupport && vsync;
+			// The browser stops requestAnimationFrame in a hidden tab and pauses or
+			// throttles it while another window covers this one. Waiting on it there
+			// froze the whole game until the browser woke the page again, which looked
+			// random because the wake depended on a throttled timer. Only wait on rAF
+			// while this window really owns the screen; otherwise yield through the
+			// timer/channel path below, which the focus and visibility hooks can wake.
+			boolean yieldedForVsync = vsyncSupport && vsync && isWindowFocused;
 			if(yieldedForVsync) {
 				asyncRequestAnimationFrame();
 			}
 			paceFrameLimit(fpsLimit, yieldedForVsync);
 		}else {
 			syncTimer = 0.0;
-			PlatformRuntime.sleep(50);
+			eaglerIdleWait(250);
 		}
+	}
+
+	private static AsyncCallback<Void> idleWaiter = null;
+	private static int idleTimeout = -1;
+
+	/**
+	 * Sleep that the focus/visibility hooks can cut short. PlatformRuntime.sleep()
+	 * cannot be cancelled, so a tab that stayed hidden for minutes left a throttled
+	 * timer pending and the game stayed frozen for up to a minute after the player
+	 * came back.
+	 */
+	@Async
+	private static native void eaglerIdleWait(int millis);
+
+	private static void eaglerIdleWait(int millis, final AsyncCallback<Void> cb) {
+		idleWaiter = cb;
+		idleTimeout = Window.setTimeout(new TimerHandler() {
+			@Override
+			public void onTimer() {
+				completeIdleWait();
+			}
+		}, Math.max(1, millis));
+	}
+
+	private static void completeIdleWait() {
+		if(idleTimeout != -1) {
+			Window.clearTimeout(idleTimeout);
+			idleTimeout = -1;
+		}
+		AsyncCallback<Void> waiter = idleWaiter;
+		idleWaiter = null;
+		if(waiter != null) {
+			waiter.complete(null);
+		}
+	}
+
+	/** Resume a frame or idle wait as soon as the browser signals the tab is usable again. */
+	private static void wakeFromBrowserEvent() {
+		if(vsyncPrearmed) {
+			completeRequestAnimationFrame();
+		}
+		completeIdleWait();
 	}
 
 	private static void paceFrameLimit(int fpsLimit, boolean alreadyYielded) {
@@ -1402,10 +1469,10 @@ public class PlatformInput {
 				millis = PlatformRuntime.steadyTimeMillisTeaVM();
 				remaining = (int)(syncTimer - millis);
 				if(remaining > 0) {
-					PlatformRuntime.sleep(remaining);
+					eaglerIdleWait(remaining);
 				}
 			}else {
-				PlatformRuntime.sleep(remaining);
+				eaglerIdleWait(remaining);
 			}
 		}else if(!alreadyYielded) {
 			PlatformRuntime.swapDelayTeaVM();
@@ -2060,6 +2127,14 @@ public class PlatformInput {
 		if(blur != null) {
 			win.removeEventListener("blur", blur);
 			blur = null;
+		}
+		if(visibility != null) {
+			win.getDocument().removeEventListener("visibilitychange", visibility);
+			visibility = null;
+		}
+		if(pageshow != null) {
+			win.removeEventListener("pageshow", pageshow);
+			pageshow = null;
 		}
 		if(wheel != null) {
 			canvas.removeEventListener("wheel", wheel);

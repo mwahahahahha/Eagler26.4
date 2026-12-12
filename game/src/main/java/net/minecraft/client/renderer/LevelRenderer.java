@@ -936,7 +936,10 @@ public class LevelRenderer implements AutoCloseable {
          }
 
          System.err.println("eagler-probe terrain: sections=" + sectionInfos.size() + " groups=" + probeGroups
-               + " draws=" + probeDraws + " indexSum=" + probeIndices + " largest=" + largestIndexCount);
+               + " draws=" + probeDraws + " indexSum=" + probeIndices + " largest=" + largestIndexCount
+               + " vis=" + this.visibleSections.size()
+               + " queue=" + (this.sectionRenderDispatcher != null ? this.sectionRenderDispatcher.getCompileQueueSize() : -1)
+               + " area=" + (this.viewArea != null ? this.viewArea.size() : -1));
       }
       Map<ChunkSectionLayer, List<ChunkSectionsToRender.DrawSeparateDrawGroup>> destDrawGroups = Util.makeEnumMap(
          ChunkSectionLayer.class, layerx -> new ReferenceArrayList()
