@@ -166,13 +166,19 @@ public class WebGL2Program implements AutoCloseable {
 				case TEXEL_BUFFER -> {
 					// WebGL2 has no buffer textures: the shader was rewritten to sample a
 					// 2D integer texture, and the encoder uploads the buffer into it.
+					// Keep the table entry even if the driver reports no location, so the
+					// encoder still binds the texture and the unit stays distinct from the
+					// sampler2D units. A missing location means the driver kept the default
+					// binding 0, and the texture still goes to this unit.
 					WebGLUniformLocation location = this.gl.getUniformLocation(this.programId, description.name());
+					int samplerIndex = nextSamplerIndex++;
 					if (location != null) {
-						int samplerIndex = nextSamplerIndex++;
 						this.gl.uniform1i(location, samplerIndex);
-						this.uniforms[description.binding()] = new WebGL2Uniform.TexelBuffer(location, samplerIndex,
-								description.gpuFormat());
 					}
+					this.uniforms[description.binding()] = new WebGL2Uniform.TexelBuffer(location, samplerIndex,
+							description.gpuFormat());
+					System.err.println("eagler-webgl2: texel buffer " + description.name() + " location="
+							+ (location != null ? "found" : "MISSING") + " unit=" + samplerIndex);
 				}
 			}
 		}

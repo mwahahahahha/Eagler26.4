@@ -522,7 +522,9 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 			this.texelBufferTextures.put(buffer, texture);
 		}
 		texture.update(buffer);
-		this.gl.uniform1i(uniform.location(), uniform.samplerIndex());
+		if (uniform.location() != null) {
+			this.gl.uniform1i(uniform.location(), uniform.samplerIndex());
+		}
 		this.gl.activeTexture(WebGL2Const.GL_TEXTURE0 + uniform.samplerIndex());
 		this.gl.bindTexture(WebGL2Const.GL_TEXTURE_2D, texture.id);
 		this.gl.bindSampler(uniform.samplerIndex(), null);
