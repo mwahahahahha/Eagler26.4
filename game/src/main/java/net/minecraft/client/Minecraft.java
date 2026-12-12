@@ -288,8 +288,6 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private final DeltaTracker.Timer deltaTracker = new DeltaTracker.Timer(20.0F, 0L, this::getTickTargetMillis);
    /** Temporary singleplayer diagnosis: reports tick pace to the browser console. */
    private static long eaglerProbeLastMs = 0L;
-   /** Last frame time used to detect a stall (tab switch, long task). */
-   private static long eaglerLastTickMs = 0L;
    /** Set while the game is crashing, so the disconnect path does not pump frames. */
    private boolean eaglerCrashSaving;
    public final LevelExtractor levelExtractor;
@@ -1215,15 +1213,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             && !net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()) {
          net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
       }
-      long eaglerNowMs = Util.getMillis();
-      int ticksToDo = advanceGameTime ? this.deltaTracker.advanceGameTime(eaglerNowMs) : 0;
-      // After a tab switch or a long stall the clock reports many missed ticks. The
-      // first frame back already has to rebuild the frame, so replaying ticks there
-      // makes the pause longer. Drop this frame's ticks and continue from now.
-      if (eaglerNowMs - eaglerLastTickMs > 750L) {
-         ticksToDo = 0;
-      }
-      eaglerLastTickMs = eaglerNowMs;
+      int ticksToDo = advanceGameTime ? this.deltaTracker.advanceGameTime(Util.getMillis()) : 0;
       if (Util.getMillis() - eaglerProbeLastMs >= 2000L) {
          eaglerProbeLastMs = Util.getMillis();
          System.err.println("eagler-probe tick: ticksToDo=" + ticksToDo
@@ -1253,21 +1243,11 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             profiler.pop();
          }
 
-         long eaglerTickStart = System.nanoTime();
          for (int i = 0; i < Math.min(10, ticksToDo); i++) {
             profiler.incrementCounter("clientTick");
 
             try (Gizmos.TemporaryCollection ignored = this.collectPerTickGizmos()) {
                this.tick();
-            }
-
-            // A heavy world tick can take 100 ms or more in the browser. Running ten
-            // of them in one frame stopped the game for over a second after a tab
-            // switch, when a backlog of ticks is pending. Stop the batch when it has
-            // used its time. The delta tracker drops the rest, so the game runs in
-            // slow motion instead of freezing.
-            if (i >= 1 && System.nanoTime() - eaglerTickStart > 25000000L) {
-               break;
             }
          }
 
