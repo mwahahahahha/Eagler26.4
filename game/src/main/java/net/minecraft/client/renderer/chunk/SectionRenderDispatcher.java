@@ -69,8 +69,10 @@ public class SectionRenderDispatcher {
       int texelFormatSize = BindGroupLayouts.TERRAIN_VERTEX_TEXEL_FORMAT.blockSize();
       long maxTexelBufferSize = (long)deviceLimits.maxTexelBufferElements() * texelFormatSize;
       int clampedMaxTexelBufferSize = Long.compareUnsigned(maxTexelBufferSize, 2147483647L) >= 0 ? Integer.MAX_VALUE : (int)maxTexelBufferSize;
-      int stagingBufferSize = Math.min(clampedMaxTexelBufferSize, 67108864);
-      int vertexBufferHeapSize = Math.min(clampedMaxTexelBufferSize, 67108864);
+      // A backend that reports no texel-buffer limit must still get a usable
+      // staging buffer; zero made the first chunk upload throw.
+      int stagingBufferSize = Math.max(1 << 20, Math.min(clampedMaxTexelBufferSize, 67108864));
+      int vertexBufferHeapSize = Math.max(1 << 20, Math.min(clampedMaxTexelBufferSize, 67108864));
       this.stagingBuffer = StagingBuffer.create("Chunk", gpuDevice, stagingBufferSize);
       this.chunkUberBuffers = Util.makeEnumMap(ChunkSectionLayer.class, layer -> {
          if (layer.vertexBufferFaceSize() % texelFormatSize != 0) {

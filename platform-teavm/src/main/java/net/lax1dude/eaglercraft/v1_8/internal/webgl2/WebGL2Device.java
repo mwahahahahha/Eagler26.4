@@ -88,7 +88,11 @@ public class WebGL2Device implements GpuDeviceBackend {
 			uboAlign = 256;
 		}
 
-		DeviceLimits limits = new DeviceLimits(maxAnisotropy, uboAlign, maxTextureSize, Long.MAX_VALUE, 0, 0, 0);
+		// WebGL2 has no texel-buffer query. The backend emulates texel buffers with
+		// ordinary buffers, so report a 16 MiB budget. A zero here made the chunk
+		// staging buffer zero bytes and the first terrain upload crashed.
+		int maxTexelBufferElements = (16 * 1024 * 1024) / 16;
+		DeviceLimits limits = new DeviceLimits(maxAnisotropy, uboAlign, maxTextureSize, Long.MAX_VALUE, 0, 0, maxTexelBufferElements);
 		DeviceFeatures features = new DeviceFeatures(false, false, false, false, false, false, false, false, false);
 		this.deviceInfo = new DeviceInfo(renderer, vendor, version, false, "WebGL2", 0.0F, limits, features,
 				Collections.unmodifiableSet(enabledExtensions), new HintsAndWorkarounds(false, false, false, false), DeviceType.OTHER);
