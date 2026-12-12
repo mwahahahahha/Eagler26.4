@@ -1197,9 +1197,12 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       // consumed it, so the game still believed the mouse was grabbed: the cursor
       // was free, deltas were no longer collected, and the player could not turn.
       // Open the pause screen, which releases the game-side grab; Back to Game
-      // requests Pointer Lock again with a fresh click.
-      if (this.player != null && this.level != null && this.gui.screen() == null
-            && net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.consumeUnexpectedPointerLockLoss()) {
+      // requests Pointer Lock again with a fresh click. Drain the edge every frame
+      // so a lock loss while a screen is open cannot fire later on resume.
+      boolean eaglerLostPointerLock = net.lax1dude.eaglercraft.v1_8.internal.PlatformInput
+            .consumeUnexpectedPointerLockLoss();
+      if (eaglerLostPointerLock && this.player != null && this.level != null
+            && this.gui.screen() == null && this.gui.overlay() == null) {
          this.pauseGame(false);
       }
 
