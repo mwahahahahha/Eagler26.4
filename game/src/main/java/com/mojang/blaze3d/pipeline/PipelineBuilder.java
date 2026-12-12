@@ -149,6 +149,22 @@ public class PipelineBuilder implements UncheckedAutoCloseable {
             }
          }
 
+         // Buffer-texture descriptors are sometimes dropped from the SPIR-V
+         // reflection even when the shader samples them. Keep every layout
+         // uniform in the table so the backend binds it and its unit stays
+         // separate from the sampler units.
+         for (BindGroupLayout.UniformDescription layoutUniform : pipelineUniforms) {
+            if (!uniformBindings.containsKey(layoutUniform.name())) {
+               int newBinding = uniformBindings.size();
+               uniformBindings.put(layoutUniform.name(), newBinding);
+               uniforms.add(
+                  new CompiledRenderPipeline.CreateInfo.Uniform(
+                     layoutUniform.name(), 0, newBinding, layoutUniform.type(), layoutUniform.gpuFormat()
+                  )
+               );
+            }
+         }
+
          return new CompiledRenderPipeline.CreateInfo(
             pipeline.getLocation().toString(),
             List.copyOf(shaderSources.values()),
