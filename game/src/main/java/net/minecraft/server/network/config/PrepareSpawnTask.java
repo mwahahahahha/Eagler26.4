@@ -50,7 +50,10 @@ public class PrepareSpawnTask implements ConfigurationTask {
 		// marked interactive. This moves mandatory work behind the loading screen; it does
 		// not increase the user's render distance or the later interactive worldgen budget.
 		if (firstJoinWithoutSavedPosition) {
-			return 2;
+			// A 5x5 spawn wait is many minutes of wasm generation before the player
+			// can enter. The 3x3 bootstrap plus the login timeout gets the player in,
+			// then the client's view tickets stream the rest.
+			return 1;
 		}
 		if (net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSWorldStorage.isImportedWorld(server.eaglerLevelId())) {
 			// Sparse EPKs may intentionally contain only the player's center chunk. Do not
@@ -186,6 +189,8 @@ public class PrepareSpawnTask implements ConfigurationTask {
 	      private final boolean firstJoinWithoutSavedPosition;
       private @Nullable CompletableFuture<?> chunkLoadFuture;
       private final ChunkLoadCounter chunkLoadCounter = new ChunkLoadCounter();
+      private long chunkWaitStartedMillis;
+      private boolean spawnTimedOut;
 
 	      private Preparing(final ServerLevel spawnLevel, final CompletableFuture<Vec3> spawnPosition,
 	            final Vec2 spawnAngle, final boolean firstJoinWithoutSavedPosition) {
@@ -217,6 +222,7 @@ public class PrepareSpawnTask implements ConfigurationTask {
                      .getChunkSource()
                      .addTicketAndLoadWithRadius(TicketType.PLAYER_SPAWN, spawnChunk, this.prepareChunkRadius)
                );
+            this.chunkWaitStartedMillis = net.minecraft.util.Util.getMillis();
             PrepareSpawnTask.this.loadListener.start(LevelLoadListener.Stage.LOAD_PLAYER_CHUNKS, this.chunkLoadCounter.totalChunks());
             PrepareSpawnTask.this.loadListener.updateFocus(this.spawnLevel.dimension(), spawnChunk);
          }
@@ -224,11 +230,21 @@ public class PrepareSpawnTask implements ConfigurationTask {
          PrepareSpawnTask.this.loadListener
             .update(LevelLoadListener.Stage.LOAD_PLAYER_CHUNKS, this.chunkLoadCounter.readyChunks(), this.chunkLoadCounter.totalChunks());
          if (!this.chunkLoadFuture.isDone()) {
-            return null;
+            if (!this.spawnTimedOut
+                  && net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
+                  && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
+                        != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP
+                  && net.minecraft.util.Util.getMillis() - this.chunkWaitStartedMillis >= 30000L) {
+               this.spawnTimedOut = true;
+               PrepareSpawnTask.LOGGER.warn("Spawn chunks took over 30 s; entering the world with the chunks that are ready");
+            }
+            if (!this.spawnTimedOut) {
+               return null;
+            }
          }
 
          PrepareSpawnTask.this.loadListener.finish(LevelLoadListener.Stage.LOAD_PLAYER_CHUNKS);
-         return PrepareSpawnTask.this.new Ready(this.spawnLevel, spawnPosition, this.spawnAngle, this.prepareChunkRadius);
+         return PrepareSpawnTask.this.new Ready(this.spawnLevel, spawnPosition, this.spawnAngle, this.prepareChunkRadius, this.spawnTimedOut);
       }
    }
 
@@ -237,12 +253,14 @@ public class PrepareSpawnTask implements ConfigurationTask {
       private final Vec3 spawnPosition;
       private final Vec2 spawnAngle;
       private final int prepareChunkRadius;
+      private final boolean spawnTimedOut;
 
-      private Ready(final ServerLevel spawnLevel, final Vec3 spawnPosition, final Vec2 spawnAngle, final int prepareChunkRadius) {
+      private Ready(final ServerLevel spawnLevel, final Vec3 spawnPosition, final Vec2 spawnAngle, final int prepareChunkRadius, final boolean spawnTimedOut) {
          this.spawnLevel = spawnLevel;
          this.spawnPosition = spawnPosition;
          this.spawnAngle = spawnAngle;
          this.prepareChunkRadius = prepareChunkRadius;
+         this.spawnTimedOut = spawnTimedOut;
       }
 
       public void keepAlive() {
@@ -253,7 +271,9 @@ public class PrepareSpawnTask implements ConfigurationTask {
 
       public ServerPlayer spawn(final Connection connection, final CommonListenerCookie cookie) {
          ChunkPos spawnChunk = ChunkPos.containing(BlockPos.containing(this.spawnPosition));
-         this.spawnLevel.waitForEntities(spawnChunk, this.prepareChunkRadius);
+         if (!this.spawnTimedOut) {
+            this.spawnLevel.waitForEntities(spawnChunk, this.prepareChunkRadius);
+         }
          ServerPlayer player = new ServerPlayer(PrepareSpawnTask.this.server, this.spawnLevel, cookie.gameProfile(), cookie.clientInformation());
 
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(player.problemPath(), PrepareSpawnTask.LOGGER)) {
