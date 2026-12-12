@@ -37,7 +37,13 @@ public class IOWorker implements AutoCloseable, ChunkScanAccess {
    private static final int REGION_CACHE_SIZE = 1024;
 
    protected IOWorker(final RegionStorageInfo info, final Path dir, final boolean sync) {
-      this.storage = new RegionFileStorage(info, dir, sync);
+      // Hosted worlds store chunks, POI and entities as gzip blobs on the Eagler VFS.
+      // A plain RegionFileStorage writes .mca files, which the browser NIO shim cannot
+      // create (Files.getFileStore is unsupported): chunk reads then miss and every
+      // save fails, so a world reload regenerates its spawn and stalls at 16%.
+      this.storage = net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
+            ? new net.lax1dude.eaglercraft.v1_8.sp.server.EaglerVFSChunkStorage(info, dir, sync)
+            : new RegionFileStorage(info, dir, sync);
       this.consecutiveExecutor = new PriorityConsecutiveExecutor(IOWorker.Priority.values().length, Util.ioPool(), "IOWorker-" + info.type());
    }
 
