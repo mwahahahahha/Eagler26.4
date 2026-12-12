@@ -1232,11 +1232,21 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             profiler.pop();
          }
 
+         long eaglerTickStart = System.nanoTime();
          for (int i = 0; i < Math.min(10, ticksToDo); i++) {
             profiler.incrementCounter("clientTick");
 
             try (Gizmos.TemporaryCollection ignored = this.collectPerTickGizmos()) {
                this.tick();
+            }
+
+            // A heavy world tick can take 100 ms or more in the browser. Running ten
+            // of them in one frame stopped the game for over a second after a tab
+            // switch, when a backlog of ticks is pending. Stop the batch when it has
+            // used its time. The delta tracker drops the rest, so the game runs in
+            // slow motion instead of freezing.
+            if (i >= 1 && System.nanoTime() - eaglerTickStart > 25000000L) {
+               break;
             }
          }
 
