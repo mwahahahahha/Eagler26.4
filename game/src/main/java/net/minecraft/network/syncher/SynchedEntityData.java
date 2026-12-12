@@ -37,12 +37,7 @@ public class SynchedEntityData {
          }
       }
 
-      int id = ID_REGISTRY.define(clazz);
-      if (id > 254) {
-         throw new IllegalArgumentException("Data value id is too big with " + id + "! (Max is 254)");
-      } else {
-         return type.createAccessor(id);
-      }
+      return ID_REGISTRY.define(clazz, type);
    }
 
    private <T> SynchedEntityData.DataItem<T> getItem(final EntityDataAccessor<T> accessor) {
@@ -136,39 +131,46 @@ public class SynchedEntityData {
 
    public static class Builder {
       private final SyncedDataHolder entity;
-      private final SynchedEntityData.@Nullable DataItem<?>[] itemsById;
+      private final List<SynchedEntityData.DataItem<?>> items = new ArrayList<>();
 
       public Builder(final SyncedDataHolder entity) {
          this.entity = entity;
-         this.itemsById = new SynchedEntityData.DataItem[SynchedEntityData.ID_REGISTRY.getCount(entity.getClass())];
       }
 
       public <T> SynchedEntityData.Builder define(final EntityDataAccessor<T> accessor, final T value) {
-         int id = accessor.id();
-         if (id >= this.itemsById.length) {
-            throw new IllegalArgumentException("Data value id is too big with " + id + "! (Max is " + (this.itemsById.length - 1) + ")");
-         }
-
-         if (this.itemsById[id] != null) {
-            throw new IllegalArgumentException("Duplicate id value for " + id + "!");
-         }
-
          if (EntityDataSerializers.getSerializedId(accessor.serializer()) < 0) {
-            throw new IllegalArgumentException("Unregistered serializer " + accessor.serializer() + " for " + id + "!");
+            throw new IllegalArgumentException("Unregistered serializer " + accessor.serializer() + " for " + accessor.id() + "!");
          }
 
-         this.itemsById[accessor.id()] = new SynchedEntityData.DataItem<>(accessor, value);
+         this.items.add(new SynchedEntityData.DataItem<>(accessor, value));
          return this;
       }
 
       public SynchedEntityData build() {
-         for (int i = 0; i < this.itemsById.length; i++) {
-            if (this.itemsById[i] == null) {
+         SynchedEntityData.DataItem<?>[] itemsById = new SynchedEntityData.DataItem[
+            SynchedEntityData.ID_REGISTRY.resolve(this.entity.getClass())
+         ];
+
+         for (SynchedEntityData.DataItem<?> item : this.items) {
+            int id = item.getAccessor().id();
+            if (id < 0 || id >= itemsById.length) {
+               throw new IllegalArgumentException("Data value id is too big with " + id + "! (Max is " + (itemsById.length - 1) + ")");
+            }
+
+            if (itemsById[id] != null) {
+               throw new IllegalArgumentException("Duplicate id value for " + id + " on " + this.entity.getClass().getName() + "!");
+            }
+
+            itemsById[id] = item;
+         }
+
+         for (int i = 0; i < itemsById.length; i++) {
+            if (itemsById[i] == null) {
                throw new IllegalStateException("Entity " + this.entity.getClass() + " has not defined synched data value " + i);
             }
          }
 
-         return new SynchedEntityData(this.entity, this.itemsById);
+         return new SynchedEntityData(this.entity, itemsById);
       }
    }
 

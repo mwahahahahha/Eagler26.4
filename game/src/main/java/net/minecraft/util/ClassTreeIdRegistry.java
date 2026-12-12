@@ -1,41 +1,54 @@
 package net.minecraft.util;
 
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializer;
 
 public class ClassTreeIdRegistry {
    public static final int NO_ID_VALUE = -1;
-   // Key by class name: TeaVM can return a fresh Class wrapper from
-   // getSuperclass(), so an identity-keyed map misses the superclass entry and
-   // two classes then hand out the same synched data id.
-   private final Object2IntMap<String> classToLastIdCache = Util.make(new Object2IntOpenHashMap<String>(), map -> map.defaultReturnValue(-1));
+   // Accessors are grouped by declaring class. The final ids are assigned when the
+   // first entity of a class tree is built, after every class in the tree has run
+   // its static initializer. TeaVM wasm-gc can run a subclass initializer before
+   // its parent, so assigning ids while classes load gives two classes id 0.
+   private final Map<String, List<EntityDataAccessor<?>>> classToAccessors = new HashMap<>();
 
-   public int getLastIdFor(final Class<?> clazz) {
-      int id = this.classToLastIdCache.getInt(clazz.getName());
-      if (id != -1) {
-         return id;
+   public <T> EntityDataAccessor<T> define(final Class<?> clazz, final EntityDataSerializer<T> type) {
+      EntityDataAccessor<T> accessor = type.createAccessor(NO_ID_VALUE);
+      this.classToAccessors.computeIfAbsent(clazz.getName(), name -> new ArrayList<>()).add(accessor);
+      return accessor;
+   }
+
+   public int resolve(final Class<?> clazz) {
+      List<Class<?>> hierarchy = new ArrayList<>();
+
+      for (Class<?> current = clazz; current != null && current != Object.class; current = current.getSuperclass()) {
+         hierarchy.add(current);
       }
 
-      Class<?> superclass = clazz;
+      int nextId = 0;
 
-      while ((superclass = superclass.getSuperclass()) != null && superclass != Object.class) {
-         int newId = this.classToLastIdCache.getInt(superclass.getName());
-         if (newId != -1) {
-            return newId;
+      for (int i = hierarchy.size() - 1; i >= 0; i--) {
+         List<EntityDataAccessor<?>> accessors = this.classToAccessors.get(hierarchy.get(i).getName());
+         if (accessors == null) {
+            continue;
+         }
+
+         for (EntityDataAccessor<?> accessor : accessors) {
+            if (accessor.id() == NO_ID_VALUE) {
+               if (nextId > 254) {
+                  throw new IllegalArgumentException("Data value id is too big with " + nextId + "! (Max is 254)");
+               }
+
+               accessor.setId(nextId);
+            }
+
+            nextId = accessor.id() + 1;
          }
       }
 
-      return -1;
-   }
-
-   public int getCount(final Class<?> clazz) {
-      return this.getLastIdFor(clazz) + 1;
-   }
-
-   public int define(final Class<?> clazz) {
-      int id = this.getLastIdFor(clazz);
-      int nextId = id == -1 ? 0 : id + 1;
-      this.classToLastIdCache.put(clazz.getName(), nextId);
       return nextId;
    }
 }

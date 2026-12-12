@@ -3,7 +3,6 @@ package net.minecraft.world.entity;
 import com.mojang.logging.LogUtils;
 import com.mojang.math.Transformation;
 import com.mojang.serialization.Codec;
-import it.unimi.dsi.fastutil.ints.IntSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.IntFunction;
@@ -64,18 +63,16 @@ public abstract class Display extends Entity {
    private static final EntityDataAccessor<Float> DATA_WIDTH_ID = SynchedEntityData.defineId(Display.class, EntityDataSerializers.FLOAT);
    private static final EntityDataAccessor<Float> DATA_HEIGHT_ID = SynchedEntityData.defineId(Display.class, EntityDataSerializers.FLOAT);
    private static final EntityDataAccessor<Integer> DATA_GLOW_COLOR_OVERRIDE_ID = SynchedEntityData.defineId(Display.class, EntityDataSerializers.INT);
-   private static final IntSet RENDER_STATE_IDS = IntSet.of(
-      new int[]{
-         DATA_TRANSLATION_ID.id(),
-         DATA_SCALE_ID.id(),
-         DATA_LEFT_ROTATION_ID.id(),
-         DATA_RIGHT_ROTATION_ID.id(),
-         DATA_BILLBOARD_RENDER_CONSTRAINTS_ID.id(),
-         DATA_BRIGHTNESS_OVERRIDE_ID.id(),
-         DATA_SHADOW_RADIUS_ID.id(),
-         DATA_SHADOW_STRENGTH_ID.id()
-      }
-   );
+   private static boolean isRenderStateAccessor(final EntityDataAccessor<?> accessor) {
+      return accessor == DATA_TRANSLATION_ID
+         || accessor == DATA_SCALE_ID
+         || accessor == DATA_LEFT_ROTATION_ID
+         || accessor == DATA_RIGHT_ROTATION_ID
+         || accessor == DATA_BILLBOARD_RENDER_CONSTRAINTS_ID
+         || accessor == DATA_BRIGHTNESS_OVERRIDE_ID
+         || accessor == DATA_SHADOW_RADIUS_ID
+         || accessor == DATA_SHADOW_STRENGTH_ID;
+   }
    private static final int INITIAL_TRANSFORMATION_INTERPOLATION_DURATION = 0;
    private static final int INITIAL_TRANSFORMATION_START_INTERPOLATION = 0;
    private static final int INITIAL_POS_ROT_INTERPOLATION_DURATION = 0;
@@ -132,7 +129,7 @@ public abstract class Display extends Entity {
          this.updateInterpolationDuration = true;
       }
 
-      if (RENDER_STATE_IDS.contains(accessor.id())) {
+      if (isRenderStateAccessor(accessor)) {
          this.updateRenderState = true;
       }
    }
@@ -688,9 +685,13 @@ public abstract class Display extends Entity {
       );
       private static final EntityDataAccessor<Byte> DATA_TEXT_OPACITY_ID = SynchedEntityData.defineId(Display.TextDisplay.class, EntityDataSerializers.BYTE);
       private static final EntityDataAccessor<Byte> DATA_STYLE_FLAGS_ID = SynchedEntityData.defineId(Display.TextDisplay.class, EntityDataSerializers.BYTE);
-      private static final IntSet TEXT_RENDER_STATE_IDS = IntSet.of(
-         new int[]{DATA_TEXT_ID.id(), DATA_LINE_WIDTH_ID.id(), DATA_BACKGROUND_COLOR_ID.id(), DATA_TEXT_OPACITY_ID.id(), DATA_STYLE_FLAGS_ID.id()}
-      );
+      private static boolean isTextRenderStateAccessor(final EntityDataAccessor<?> accessor) {
+         return accessor == DATA_TEXT_ID
+            || accessor == DATA_LINE_WIDTH_ID
+            || accessor == DATA_BACKGROUND_COLOR_ID
+            || accessor == DATA_TEXT_OPACITY_ID
+            || accessor == DATA_STYLE_FLAGS_ID;
+      }
       private Display.TextDisplay.@Nullable CachedInfo clientDisplayCache;
       private Display.TextDisplay.@Nullable TextRenderState textRenderState;
 
@@ -711,7 +712,7 @@ public abstract class Display extends Entity {
       @Override
       public void onSyncedDataUpdated(final EntityDataAccessor<?> accessor) {
          super.onSyncedDataUpdated(accessor);
-         if (TEXT_RENDER_STATE_IDS.contains(accessor.id())) {
+         if (isTextRenderStateAccessor(accessor)) {
             this.updateRenderState = true;
          }
       }
