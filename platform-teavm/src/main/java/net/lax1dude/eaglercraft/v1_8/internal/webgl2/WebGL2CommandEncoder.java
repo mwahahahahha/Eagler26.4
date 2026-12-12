@@ -276,6 +276,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 		this.gl.bindBuffer(buffer.target(), buffer.handle());
 		this.gl.bufferSubData(buffer.target(), (int) slice.offset(), asInt8(data));
 		this.gl.bindBuffer(buffer.target(), null);
+		buffer.markWritten(slice.offset(), data.remaining());
 	}
 
 	@Override
@@ -297,6 +298,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 			this.gl.bindBuffer(dst.target(), dst.handle());
 			this.gl.bufferSubData(dst.target(), (int) target.offset(), view);
 			this.gl.bindBuffer(dst.target(), null);
+			dst.markWritten(target.offset(), source.length());
 			return;
 		}
 		this.gl.bindBuffer(WebGL2Const.GL_COPY_READ_BUFFER, src.handle());
@@ -305,6 +307,7 @@ public class WebGL2CommandEncoder implements CommandEncoderBackend, AutoCloseabl
 				(int) target.offset(), (int) source.length());
 		this.gl.bindBuffer(WebGL2Const.GL_COPY_READ_BUFFER, null);
 		this.gl.bindBuffer(WebGL2Const.GL_COPY_WRITE_BUFFER, null);
+		dst.markWritten(target.offset(), source.length());
 	}
 
 	@Override

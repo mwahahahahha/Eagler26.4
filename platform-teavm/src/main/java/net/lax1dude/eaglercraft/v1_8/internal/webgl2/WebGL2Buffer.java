@@ -33,6 +33,11 @@ public class WebGL2Buffer extends BaseGpuBuffer {
 	int mappingRefCount;
 	/** Bumped on every data write, so texel-buffer textures know when to re-upload. */
 	private int version = 1;
+	/** Highest byte written so far. Texel textures only mirror this much. */
+	private long writtenBytes;
+	/** Dirty byte range [dirtyLo, dirtyHi) since the last texel texture sync. */
+	private int dirtyLo = Integer.MAX_VALUE;
+	private int dirtyHi = -1;
 
 	public WebGL2Buffer(final WebGL2RenderingContextExt gl, final @GpuBuffer.Usage int usage, final long size, final ByteBuffer initialData) {
 		super(usage, initialData != null ? initialData.remaining() : size);
@@ -43,6 +48,7 @@ public class WebGL2Buffer extends BaseGpuBuffer {
 		this.glCapacity = (usage & 128) != 0 ? ((logical + 15) & ~15) : logical;
 		gl.bindBuffer(this.target, this.handle);
 		if (initialData != null) {
+			this.writtenBytes = initialData.remaining();
 			if (this.glCapacity > initialData.remaining()) {
 				gl.bufferData(this.target, this.glCapacity, WebGL2Const.bufferUsageToGlEnum(usage));
 				gl.bufferSubData(this.target, 0, Int8Array.fromJavaBuffer(initialData));
@@ -63,11 +69,59 @@ public class WebGL2Buffer extends BaseGpuBuffer {
 		return this.version;
 	}
 
+	/** Highest byte written so far, clamped to the buffer size. */
+	public long writtenBytes() {
+		return this.writtenBytes;
+	}
+
+	public int dirtyLo() {
+		return this.dirtyLo;
+	}
+
+	public int dirtyHi() {
+		return this.dirtyHi;
+	}
+
+	public void clearDirty() {
+		this.dirtyLo = Integer.MAX_VALUE;
+		this.dirtyHi = -1;
+	}
+
+	/**
+	 * Records a write so texel-buffer textures re-upload the touched bytes. Every
+	 * GPU-side write path must call this; WebGL2 has no way to watch a buffer.
+	 */
+	public void markWritten(final long offset, final long length) {
+		if (length <= 0L) {
+			return;
+		}
+		long end = Math.min(offset + length, Integer.MAX_VALUE);
+		if (end > this.writtenBytes) {
+			this.writtenBytes = end;
+		}
+		int lo = (int) Math.max(0L, offset);
+		int hi = (int) Math.max(lo, end);
+		if (this.dirtyHi < this.dirtyLo) {
+			this.dirtyLo = lo;
+			this.dirtyHi = hi;
+		} else {
+			this.dirtyLo = Math.min(this.dirtyLo, lo);
+			this.dirtyHi = Math.max(this.dirtyHi, hi);
+		}
+		this.version++;
+	}
+
 	/** Reads byteLength bytes from the start of the buffer into dst (texel uploads). */
 	public void readInto(final Int8Array dst, final int byteLength) {
-		if (byteLength > 0 && !this.closed) {
+		this.readInto(dst, 0, 0, byteLength);
+	}
+
+	/** Reads length bytes at srcOffset into dst at dstOffset (texel uploads). */
+	public void readInto(final Int8Array dst, final int srcOffset, final int dstOffset, final int length) {
+		int len = (int) Math.min(length, Math.max(0L, this.size() - srcOffset));
+		if (len > 0 && !this.closed) {
 			this.gl.bindBuffer(this.target, this.handle);
-			this.gl.getBufferSubData(this.target, 0, dst, 0, byteLength);
+			this.gl.getBufferSubData(this.target, srcOffset, dst, dstOffset, len);
 			this.gl.bindBuffer(this.target, null);
 		}
 	}
@@ -148,7 +202,7 @@ public class WebGL2Buffer extends BaseGpuBuffer {
 						WebGL2Buffer.this.gl.bindBuffer(WebGL2Buffer.this.target, WebGL2Buffer.this.handle);
 						WebGL2Buffer.this.gl.bufferSubData(WebGL2Buffer.this.target, (int) offset, Int8Array.fromJavaBuffer(shadow));
 						WebGL2Buffer.this.gl.bindBuffer(WebGL2Buffer.this.target, null);
-						WebGL2Buffer.this.version++;
+						WebGL2Buffer.this.markWritten(offset, length);
 					}
 					WebGL2Buffer.this.mappingRefCount--;
 				}
