@@ -288,6 +288,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private final DeltaTracker.Timer deltaTracker = new DeltaTracker.Timer(20.0F, 0L, this::getTickTargetMillis);
    /** Temporary singleplayer diagnosis: reports tick pace to the browser console. */
    private static long eaglerProbeLastMs = 0L;
+   /** Last frame time used to detect a stall (tab switch, long task). */
+   private static long eaglerLastTickMs = 0L;
    /** Set while the game is crashing, so the disconnect path does not pump frames. */
    private boolean eaglerCrashSaving;
    public final LevelExtractor levelExtractor;
@@ -1192,6 +1194,17 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          this.reloadResourcePacks().thenRun(() -> future.complete(null));
       }
 
+      // The browser can drop Pointer Lock on its own (Escape, tab switch, another
+      // window, a browser prompt). The input layer reports that edge, but nothing
+      // consumed it, so the game still believed the mouse was grabbed: the cursor
+      // was free, deltas were no longer collected, and the player could not turn.
+      // Open the pause screen, which releases the game-side grab; Back to Game
+      // requests Pointer Lock again with a fresh click.
+      if (this.player != null && this.level != null && this.gui.screen() == null
+            && net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.consumeUnexpectedPointerLockLoss()) {
+         this.pauseGame(false);
+      }
+
       this.playerSocialManager.getPresenceHandler().tick();
       // The integrated-server worker only advances when the client pumps it. The
       // doWorldLoad wait loop does that until the server is ready; without a pump
@@ -1202,7 +1215,15 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             && !net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()) {
          net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
       }
-      int ticksToDo = advanceGameTime ? this.deltaTracker.advanceGameTime(Util.getMillis()) : 0;
+      long eaglerNowMs = Util.getMillis();
+      int ticksToDo = advanceGameTime ? this.deltaTracker.advanceGameTime(eaglerNowMs) : 0;
+      // After a tab switch or a long stall the clock reports many missed ticks. The
+      // first frame back already has to rebuild the frame, so replaying ticks there
+      // makes the pause longer. Drop this frame's ticks and continue from now.
+      if (eaglerNowMs - eaglerLastTickMs > 750L) {
+         ticksToDo = 0;
+      }
+      eaglerLastTickMs = eaglerNowMs;
       if (Util.getMillis() - eaglerProbeLastMs >= 2000L) {
          eaglerProbeLastMs = Util.getMillis();
          System.err.println("eagler-probe tick: ticksToDo=" + ticksToDo

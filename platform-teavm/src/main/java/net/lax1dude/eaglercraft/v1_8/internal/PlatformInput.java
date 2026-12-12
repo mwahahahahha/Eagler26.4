@@ -1152,6 +1152,11 @@ public class PlatformInput {
 			isWindowFocused = true;
 		}
 		isMouseOverWindow = true;
+		// The first click after a tab switch must also release a frame or idle wait
+		// that was armed while the browser had throttled timers. Without this the
+		// game only resumed on the next timer tick, which looked like a freeze that
+		// ended when the player clicked.
+		wakeFromBrowserEvent();
 	}
 
 	@JSFunctor
