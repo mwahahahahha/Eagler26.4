@@ -1263,19 +1263,8 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
          newPlayer = this.minecraft.gameMode.createPlayer(this.level, oldPlayer.getStats(), oldPlayer.getRecipeBook(), oldPlayer.itemActivation());
       }
 
-      if (dimensionChanged) {
-         // A new dimension needs the chunk view and the terrain screen.
-         this.setClientLoaded(false);
-         this.startWaitingForNewLevel(newPlayer, this.level, levelLoadingReason);
-      } else {
-         // Same-dimension respawn (death or /kill): the level and its chunk meshes
-         // are already here, so keep them. Showing the terrain screen and clearing
-         // clientLoaded made the world drop out, rebuild and come back a few times.
-         // The server restarts its 60-tick load gate on every respawn, so report the
-         // client ready now and let the DeathScreen close below.
-         this.setClientLoaded(true);
-         this.connection.send(new ServerboundPlayerLoadedPacket());
-      }
+      this.setClientLoaded(false);
+      this.startWaitingForNewLevel(newPlayer, this.level, levelLoadingReason);
       newPlayer.setId(oldPlayer.getId());
       this.minecraft.player = newPlayer;
       if (dimensionChanged) {

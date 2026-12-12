@@ -1410,6 +1410,13 @@ public class PlatformInput {
 	private static native void eaglerIdleWait(int millis);
 
 	private static void eaglerIdleWait(int millis, final AsyncCallback<Void> cb) {
+		if(idleWaiter != null) {
+			// Another cooperative thread already owns the wake slot. Do not steal it:
+			// that would leave the first waiter suspended forever. Use the plain timer.
+			PlatformRuntime.sleep(Math.max(1, millis));
+			cb.complete(null);
+			return;
+		}
 		idleWaiter = cb;
 		idleTimeout = Window.setTimeout(new TimerHandler() {
 			@Override

@@ -63,7 +63,7 @@ public class SectionOcclusionGraph {
    private int prevFov = Integer.MAX_VALUE;
    private boolean lastSmartCull = true;
    private static final long FULL_UPDATE_STALL_MILLIS = 1500L;
-   private int fullUpdateGeneration = 0;
+   private volatile int fullUpdateGeneration = 0;
    private long fullUpdateRequestedAtMillis = -1L;
    private boolean loggedStalledFullUpdate = false;
 
@@ -160,6 +160,27 @@ public class SectionOcclusionGraph {
       this.updateEmptySections(chunkLoadingRenderState.addedEmptySections, chunkLoadingRenderState.removedEmptySections);
       if (!camera.isFrustumCaptured) {
          this.invalidateIfNeeded(camera, fov);
+         boolean fullUpdateFailed = false;
+         if (this.fullUpdateTask != null && this.fullUpdateTask.isDone()) {
+            try {
+               // The task is done, so this only collects its result or its failure.
+               this.fullUpdateTask.get();
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
+               fullUpdateFailed = true;
+            } catch (InterruptedException e) {
+               Thread.currentThread().interrupt();
+            }
+         }
+         if (fullUpdateFailed) {
+            // The executor rejected the job or the build threw. A finished-but-failed
+            // task used to leave needsFullUpdate false with no graph installed, so the
+            // level stayed half drawn forever. Build this one on the render thread.
+            LOGGER.warn("Section graph build failed in the background, rebuilding it on the render thread");
+            this.fullUpdateGeneration++;
+            this.fullUpdateTask = null;
+            this.needsFullUpdate = false;
+            this.runFullUpdate(this.fullUpdateGeneration, camera, this.emptySections.clone(), (LongSet)null);
+         }
          if (this.needsFullUpdate && (this.fullUpdateTask == null || this.fullUpdateTask.isDone())) {
             this.scheduleFullUpdate(camera);
          } else if (this.fullUpdateTask != null && !this.fullUpdateTask.isDone()

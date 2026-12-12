@@ -1414,7 +1414,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    }
 
    private void pauseIfInactive() {
-      if (!this.window.isFocused() && this.options.pauseOnLostFocus) {
+      // Browser: the window loses focus for harmless reasons (address bar, DevTools,
+      // another window on top) while the game stays on screen. Pausing there put the
+      // game menu over a live frame, which looked like a random freeze until the
+      // player clicked back in. Web builds only auto-pause when the tab is hidden;
+      // the desktop platform still returns true from isPageVisible().
+      boolean pageHidden = !net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.isPageVisible();
+      if (!this.window.isFocused() && pageHidden && this.options.pauseOnLostFocus) {
          if (Util.getMillis() - this.lastActiveTime > 500L) {
             this.pauseGame(false);
          }
