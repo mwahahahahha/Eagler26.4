@@ -45,11 +45,7 @@ public final class WebGL2ShaderTranslator {
 		int versionIdx = body.indexOf("#version");
 		StringBuilder sb = new StringBuilder(body.length() + 256);
 		if (versionIdx < 0) {
-			sb.append(ES_HEADER).append(EAGLER_PACK_HEADER);
-			if (!body.contains("precision ")) {
-				sb.append(precision);
-			}
-			sb.append(body);
+			sb.append(ES_HEADER).append(EAGLER_PACK_HEADER).append(precision).append(body);
 			return sb.toString();
 		}
 		int lineEnd = body.indexOf('\n', versionIdx);
@@ -58,11 +54,10 @@ public final class WebGL2ShaderTranslator {
 		}
 		String before = body.substring(0, versionIdx);
 		String after = lineEnd < body.length() ? body.substring(lineEnd + 1) : "";
-		sb.append(before).append(ES_HEADER).append(EAGLER_PACK_HEADER);
-		if (!after.contains("precision ")) {
-			sb.append(precision);
-		}
-		sb.append(after);
+		// Always declare the sampler precisions: a shader that already has a
+		// "precision highp float;" line still needs usampler2D/isampler2D
+		// precision for the texel-buffer rewrite, and GLSL ES has no default.
+		sb.append(before).append(ES_HEADER).append(EAGLER_PACK_HEADER).append(precision).append(after);
 		return sb.toString();
 	}
 

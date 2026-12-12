@@ -29,12 +29,14 @@ layout(location = 3) out vec2 texCoord0;
 layout(location = 4) out float chunkVisibility;
 
 vec3 unpackPosition(int packed) {
-    return vec3((packed & 0xFF) - 7, ((packed >> 8) & 0xFF) - 7, ((packed >> 16) & 0xFF) - 7) / 15.0f;
+    // float(...): GLSL ES 3.00 does not convert int vector components to float.
+    return vec3(float((packed & 0xFF) - 7), float(((packed >> 8) & 0xFF) - 7), float(((packed >> 16) & 0xFF) - 7)) / 15.0f;
 }
 
 // unpackUnorm4x8 intrinsic requires OpenGL 4.0+, this "should" be lowered down to same gpu instructions as unpackUnorm4x8
 vec4 unpackUnorm(uint packed) {
-    return vec4((packed & 0xFFu), ((packed >> 8u) & 0xFFu), ((packed >> 16u) & 0xFFu), ((packed >> 24u) & 0xFFu)) / 255.0f;
+    // float(...): GLSL ES 3.00 does not convert uint vector components to float.
+    return vec4(float(packed & 0xFFu), float((packed >> 8u) & 0xFFu), float((packed >> 16u) & 0xFFu), float((packed >> 24u) & 0xFFu)) / 255.0f;
 }
 
 struct VertexData {
