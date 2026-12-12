@@ -28,6 +28,8 @@ final class WebGL2TexelTexture {
 	final GpuFormat format;
 	private final int bytesPerTexel;
 	private int version = -1;
+	/** Temporary singleplayer diagnosis: limits the texel head dumps. */
+	private static int eaglerTexelProbes = 0;
 
 	WebGL2TexelTexture(final WebGL2RenderingContextExt gl, final GpuFormat format) {
 		this.gl = gl;
@@ -59,6 +61,14 @@ final class WebGL2TexelTexture {
 		int paddedBytes = rows * width * this.bytesPerTexel;
 		Int8Array data = Int8Array.create(paddedBytes);
 		buffer.readInto(data, total);
+		if (this.bytesPerTexel == 16 && eaglerTexelProbes < 3) {
+			++eaglerTexelProbes;
+			StringBuilder head = new StringBuilder();
+			for (int i = 0; i < Math.min(32, total); ++i) {
+				head.append(data.get(i)).append(' ');
+			}
+			System.err.println("eagler-probe texel: bytes=" + total + " texels=" + texels + " rows=" + rows + " head=" + head);
+		}
 		int internal = WebGL2Const.toGlInternalId(this.format);
 		int external = WebGL2Const.toGlExternalId(this.format);
 		int type = WebGL2Const.toGlType(this.format);

@@ -64,6 +64,8 @@ public class ChatComponent {
    private ChatComponent.@Nullable Draft latestDraft;
    private @Nullable ChatScreen preservedScreen;
    private final List<ChatComponent.DelayedMessageDeletion> messageDeletionQueue = new ArrayList<>();
+   /** Temporary singleplayer diagnosis: reports chat draw state to the console. */
+   private static long eaglerProbeLastMs = 0L;
    private Predicate<GuiMessage> visibleMessageFilter = var0 -> true;
 
    public ChatComponent(final Minecraft minecraft) {
@@ -131,6 +133,14 @@ public class ChatComponent {
       boolean isForeground = displayMode.foreground;
       ChatComponent.RestrictedPrompt restrictedPrompt = displayMode.restrictedPrompt;
       int total = this.trimmedMessages.size();
+      if (!isForeground && net.minecraft.util.Util.getMillis() - eaglerProbeLastMs >= 2000L) {
+         eaglerProbeLastMs = net.minecraft.util.Util.getMillis();
+         System.err.println("eagler-probe chat: lines=" + total + " all=" + this.allMessages.size()
+               + " focused=" + this.isChatFocused() + " guiHeight=" + screenHeight
+               + " scale=" + this.getScale() + " width=" + this.getWidth()
+               + " opacity=" + this.minecraft.options.chatOpacity().get()
+               + " bg=" + this.minecraft.options.textBackgroundOpacity().get());
+      }
       if (total != 0 || restrictedPrompt != null) {
          ProfilerFiller profiler = Profiler.get();
          profiler.push("chat");

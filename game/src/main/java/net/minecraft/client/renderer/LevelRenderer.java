@@ -100,6 +100,8 @@ import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
 
 public class LevelRenderer implements AutoCloseable {
+   /** Temporary singleplayer diagnosis: reports visible terrain draw counts. */
+   private static long eaglerTerrainProbeLastMs = 0L;
    public static final int OIT_NUMBER_OF_DEPTH_BINS = 8;
    public static final int OIT_TRANSMITTANCE_TARGET_COUNT = 2;
    private static final Identifier ENTITY_OUTLINE_POST_CHAIN_ID = Identifier.withDefaultNamespace("entity_outline");
@@ -914,6 +916,28 @@ public class LevelRenderer implements AutoCloseable {
       int textureAtlasWidth = blockAtlas.getWidth(0);
       int textureAtlasHeight = blockAtlas.getHeight(0);
       int largestIndexCount = this.extractSectionDrawGroups(respectTranslucentOrder, sectionInfos, drawGroups);
+      if (Util.getMillis() - eaglerTerrainProbeLastMs >= 2000L) {
+         eaglerTerrainProbeLastMs = Util.getMillis();
+         int probeGroups = 0;
+         int probeDraws = 0;
+         long probeIndices = 0L;
+
+         for (ChunkSectionLayer probeLayer : ChunkSectionLayer.values()) {
+            List<LevelRenderer.ChunkDrawGroup> probeList = drawGroups.get(probeLayer);
+            probeGroups += probeList.size();
+
+            for (LevelRenderer.ChunkDrawGroup probeGroup : probeList) {
+               probeDraws += probeGroup.draws.size();
+
+               for (DynamicGpuData.IndexedDraw probeDraw : probeGroup.draws) {
+                  probeIndices += probeDraw.indexCount();
+               }
+            }
+         }
+
+         System.err.println("eagler-probe terrain: sections=" + sectionInfos.size() + " groups=" + probeGroups
+               + " draws=" + probeDraws + " indexSum=" + probeIndices + " largest=" + largestIndexCount);
+      }
       Map<ChunkSectionLayer, List<ChunkSectionsToRender.DrawSeparateDrawGroup>> destDrawGroups = Util.makeEnumMap(
          ChunkSectionLayer.class, layerx -> new ReferenceArrayList()
       );

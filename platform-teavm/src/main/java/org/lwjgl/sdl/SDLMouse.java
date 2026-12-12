@@ -26,6 +26,10 @@ public class SDLMouse {
 	}
 
 	public static boolean SDL_SetWindowRelativeMouseMode(final long window, final boolean enabled) {
+		// The browser wants Pointer Lock for relative mouse input. The old Eagler
+		// input layer owns that request (and retries it on a real click), so bridge
+		// the SDL call into it instead of faking success.
+		net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.mouseSetGrabbed(enabled);
 		return true;
 	}
 

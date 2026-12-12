@@ -240,7 +240,10 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
 
    @Override
    public void onAdvancementsUpdated() {
-      Map<AdvancementHolder, AdvancementTab> oldTabs = Map.copyOf(this.tabs);
+      // TeaVM 0.13 returns a hash-backed Map.copyOf() even for an empty map, and a
+      // lookup in that map traps with "remainder by zero" (its table has no rows).
+      // A plain copy keeps the same read-only use of this snapshot.
+      Map<AdvancementHolder, AdvancementTab> oldTabs = new LinkedHashMap<>(this.tabs);
       this.tabs.clear();
       AdvancementTree tree = this.advancements.tree();
 

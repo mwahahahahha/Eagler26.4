@@ -286,6 +286,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private final SDLEventHandler sdlEventHandler;
    private final TextInputManager textInputManager;
    private final DeltaTracker.Timer deltaTracker = new DeltaTracker.Timer(20.0F, 0L, this::getTickTargetMillis);
+   /** Temporary singleplayer diagnosis: reports tick pace to the browser console. */
+   private static long eaglerProbeLastMs = 0L;
    public final LevelExtractor levelExtractor;
    public final LevelRenderer levelRenderer;
    private final EntityRenderDispatcher entityRenderDispatcher;
@@ -1199,6 +1201,15 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
       }
       int ticksToDo = advanceGameTime ? this.deltaTracker.advanceGameTime(Util.getMillis()) : 0;
+      if (Util.getMillis() - eaglerProbeLastMs >= 2000L) {
+         eaglerProbeLastMs = Util.getMillis();
+         System.err.println("eagler-probe tick: ticksToDo=" + ticksToDo
+               + " guiTicks=" + this.gui.hud.getGuiTicks()
+               + " fps=" + getFps()
+               + " levelTime=" + (this.level != null ? this.level.getGameTime() : -1L)
+               + " serverTps=" + net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getWorkerTicksPerSecond()
+               + " tickRate=" + (this.level != null ? this.level.tickRateManager().tickrate() : -1.0F));
+      }
       ProfilerFiller profiler = Profiler.get();
       if (advanceGameTime) {
          try (Gizmos.TemporaryCollection ignored = this.collectPerTickGizmos()) {
@@ -2348,6 +2359,26 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             }
 
             profiler.pop();
+         } else if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
+               && net.lax1dude.eaglercraft.v1_8.sp.internal.ClientPlatformSingleplayer.isServerWorkerMode()
+               && (net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldReady()
+                     || net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.getState()
+                           == net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.STATE_STARTING)) {
+            // In server-worker mode the client has no IntegratedServer object, so the
+            // branch above never stops the worker. The worker keeps the world open
+            // (and its in-process session lock held), which then makes the next join
+            // fail with 'Level is already open'. Ask it to save and stop, and pump
+            // frames until it acknowledges, exactly like the in-process wait above.
+            net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.shutdownServer();
+            this.gui.setScreen(new GenericMessageScreen(Gui.SAVING_LEVEL));
+            long workerStopDeadline = Util.getMillis() + 35000L;
+
+            while (!net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()
+                  && Util.getMillis() < workerStopDeadline) {
+               net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
+               RenderSystem.pumpEvents(this.sdlEventHandler);
+               this.renderFrame(false);
+            }
          }
 
          this.setScreenAndShow(screen);
