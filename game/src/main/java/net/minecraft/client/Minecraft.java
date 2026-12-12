@@ -288,6 +288,8 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
    private final DeltaTracker.Timer deltaTracker = new DeltaTracker.Timer(20.0F, 0L, this::getTickTargetMillis);
    /** Temporary singleplayer diagnosis: reports tick pace to the browser console. */
    private static long eaglerProbeLastMs = 0L;
+   /** Set while the game is crashing, so the disconnect path does not pump frames. */
+   private boolean eaglerCrashSaving;
    public final LevelExtractor levelExtractor;
    public final LevelRenderer levelRenderer;
    private final EntityRenderDispatcher entityRenderDispatcher;
@@ -1511,6 +1513,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
 
    private void emergencySave() {
       MemoryReserve.release();
+      this.eaglerCrashSaving = true;
 
       try {
          if (this.isLocalServer && this.singleplayerServer != null) {
@@ -2371,13 +2374,19 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             // frames until it acknowledges, exactly like the in-process wait above.
             net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.shutdownServer();
             this.gui.setScreen(new GenericMessageScreen(Gui.SAVING_LEVEL));
-            long workerStopDeadline = Util.getMillis() + 35000L;
+            // On the crash path, only ask for the shutdown: pumping frames there can
+            // hang the report for the whole timeout.
+            long workerStopDeadline = this.eaglerCrashSaving ? 0L : Util.getMillis() + 35000L;
 
-            while (!net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()
-                  && Util.getMillis() < workerStopDeadline) {
-               net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
-               RenderSystem.pumpEvents(this.sdlEventHandler);
-               this.renderFrame(false);
+            try {
+               while (!net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()
+                     && Util.getMillis() < workerStopDeadline) {
+                  net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
+                  RenderSystem.pumpEvents(this.sdlEventHandler);
+                  this.renderFrame(false);
+               }
+            } catch (Throwable t) {
+               LOGGER.error("Failed to wait for the integrated server worker to stop", t);
             }
          }
 

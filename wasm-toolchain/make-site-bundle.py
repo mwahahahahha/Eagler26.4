@@ -51,8 +51,7 @@ def main():
     os.makedirs(site, exist_ok=True)
 
     html = open(os.path.join(web, "index.html"), encoding="utf-8").read()
-    html = html.replace("Eaglercraft 26.4", "Educated")
-    html = html.replace("Loading Educated…", "Loading 26.4…")
+    # Keep the game's own name and tab title ("Eaglercraft 26.4").
     # Run the integrated server in its Web Worker: the shared-heap fallback needs
     # Netty local channels that the wasm build does not have.
     html = html.replace("singleThreadMode: true", "singleThreadMode: false")
@@ -157,7 +156,7 @@ def main():
         return 1
 
     open(os.path.join(site, "index.html"), "w", encoding="utf-8").write(html)
-    print("wrote", out, "chunks:", len(chunks), "total bytes:", os.path.getsize(os.path.join(out, "classes.wasm.0")) * (len(chunks) - 1) + os.path.getsize(os.path.join(out, "classes.wasm.%d" % (len(chunks) - 1))))
+    print("wrote", out, "chunks:", len(chunks), "total bytes:", os.path.getsize(os.path.join(site, "classes.wasm.0")) * (len(chunks) - 1) + os.path.getsize(os.path.join(site, "classes.wasm.%d" % (len(chunks) - 1))))
     return 0
 
 
