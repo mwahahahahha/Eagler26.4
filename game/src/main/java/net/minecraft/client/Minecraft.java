@@ -2174,6 +2174,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
       long tickLengthNs = TimeUnit.SECONDS.toNanos(1L) / 60L;
 
       if (eaglerHosted) {
+         long eaglerLoadDeadline = Util.getMillis() + 180000L;
          while (!net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldReady()
                || this.gui.overlay() != null) {
             net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.runTick();
@@ -2189,6 +2190,10 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             }
             if (net.lax1dude.eaglercraft.v1_8.sp.SingleplayerServerController26.isWorldStopped()) {
                return;
+            }
+            if (Util.getMillis() > eaglerLoadDeadline) {
+               LOGGER.warn("World load took over 180 s; continuing with the chunks that are ready");
+               break;
             }
             if (this.singleplayerServer == null) {
                this.singleplayerServer = net.lax1dude.eaglercraft.v1_8.sp.server.EaglerWorkerHandoff.getCurrentServer();

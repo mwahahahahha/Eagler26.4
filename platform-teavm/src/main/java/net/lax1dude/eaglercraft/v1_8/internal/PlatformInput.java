@@ -293,6 +293,7 @@ public class PlatformInput {
 	private static long mouseGrabTimer = 0l;
 	private static int mouseUngrabTimeout = -1;
 	private static boolean pointerLockFlag = false;
+	private static boolean skipNextPointerLockMove = false;
 	private static boolean pointerLockRequested = false;
 	private static boolean pointerLockWaiting = false;
 	private static boolean unexpectedPointerLockLoss = false;
@@ -434,7 +435,11 @@ public class PlatformInput {
 				int eventTopY = sourceHeight - eventY - 1;
 				int nextMouseY = windowHeight - scaleCoordinate(eventTopY, sourceHeight, windowHeight) - 1;
 				if(pointerLockFlag) {
-					if(remoteDesktopMouseMode) {
+					if(skipNextPointerLockMove) {
+						// The first relative event after Pointer Lock engages carries the
+						// jump from the click position to the canvas center. Drop it.
+						skipNextPointerLockMove = false;
+					}else if(remoteDesktopMouseMode) {
 						// Remote desktop clients frequently synthesize broken relative movement
 						// while Pointer Lock is active. Use the stable absolute cursor instead.
 						// Alt temporarily suspends look so the cursor can be recentered after it
@@ -1835,6 +1840,9 @@ public class PlatformInput {
 				pointerLockFlag = false;
 				callExitPointerLock(win.getDocument());
 			}else {
+				if(!pointerLockFlag) {
+					skipNextPointerLockMove = true;
+				}
 				pointerLockFlag = true;
 			}
 		}else {

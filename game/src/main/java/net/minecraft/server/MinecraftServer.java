@@ -551,6 +551,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
 
    private void prepareLevels() {
       ChunkLoadCounter chunkLoadCounter = new ChunkLoadCounter();
+      long prepareStartMillis = Util.getMillis();
 
       for (ServerLevel level : this.levels.values()) {
          chunkLoadCounter.track(level, () -> {
@@ -567,6 +568,13 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          this.levelLoadListener.update(LevelLoadListener.Stage.LOAD_INITIAL_CHUNKS, chunkLoadCounter.readyChunks(), chunkLoadCounter.totalChunks());
          this.nextTickTimeNanos = Util.getNanos() + PREPARE_LEVELS_DEFAULT_DELAY_NANOS;
          this.waitUntilNextTick();
+         if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()
+               && net.lax1dude.eaglercraft.v1_8.EagRuntime.getPlatformType()
+                     != net.lax1dude.eaglercraft.v1_8.internal.EnumPlatformType.DESKTOP
+               && Util.getMillis() - prepareStartMillis >= 30000L) {
+            LOGGER.warn("Initial spawn chunks took over 30 s; starting the server with the chunks that are ready");
+            break;
+         }
       } while (chunkLoadCounter.pendingChunks() > 0);
 
       this.levelLoadListener.finish(LevelLoadListener.Stage.LOAD_INITIAL_CHUNKS);
