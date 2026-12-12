@@ -98,6 +98,13 @@ public class RegistryDataCollector {
          long end = Util.getMillis();
          LOGGER.debug("Loading network data took {} ms", end - start);
       } catch (Exception e) {
+         // The browser console only shows the top of a crash report, so print the real
+         // cause chain here before the crash screen takes over.
+         Throwable cause = e instanceof java.util.concurrent.CompletionException && e.getCause() != null ? e.getCause() : e;
+         System.err.println("[registry] network registry load failed: " + cause);
+         for (Throwable next = cause.getCause(); next != null; next = next.getCause()) {
+            System.err.println("[registry] caused by: " + next);
+         }
          CrashReport report = CrashReport.forThrowable(e, "Network Registry Load");
          addCrashDetails(report, entriesToLoad, pendingStaticTags);
          throw new ReportedException(report);

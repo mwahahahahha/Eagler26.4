@@ -96,6 +96,18 @@ public class ClientConfigurationPacketListenerImpl extends ClientCommonPacketLis
    @Override
    public void handleSelectKnownPacks(final ClientboundSelectKnownPacks packet) {
       PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());
+      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isBrowserRuntime()) {
+         // The browser pack source only has client assets (EPK), so it cannot serve the
+         // SERVER_DATA files that the registry loader reads from a known pack. Claiming
+         // to know minecraft:core made a matching server send known-pack references
+         // instead of full registry data, and the configuration phase then died with a
+         // ReportedException "Network Registry Load". Answer with an empty list so the
+         // server sends the full element data over the wire.
+         this.knownPacks = null;
+         this.send(new ServerboundSelectKnownPacks(java.util.List.of()));
+         return;
+      }
+
       if (this.knownPacks == null) {
          this.knownPacks = new KnownPacksManager();
       }
